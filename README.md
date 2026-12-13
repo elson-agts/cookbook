@@ -1,1 +1,27 @@
-# cookbook
+# cookbook — 我的食譜
+
+個人食譜蒐集網站。食譜資料存在 Google Sheets，網站以 Google 登入（OAuth）唯讀存取；
+只有被分享該 Sheet 的 Google 帳號能讀取，程式碼公開不影響資料權限。
+
+- Sheet 分頁：`recipes`，欄位 id / title / tags / ingredients / steps / notes / source_name / source_url / added_date
+- 一道食譜一列；ingredients、steps、notes 內以換行分項；tags 以逗號分隔。
+
+## 檔案
+
+- `index.html`：App 本體（列表、搜尋、標籤、詳細頁、離線快取）
+- `config.js`：GOOGLE_CLIENT_ID 與 DEFAULT_SHEET_ID
+- `manifest.webmanifest`、`sw.js`、`icons/`：安裝到主畫面與離線殼層
+
+## 設定
+
+1. Google Cloud：建專案、啟用 Google Sheets API、設定 OAuth 同意畫面（測試模式，加入使用者 email）、
+   建立「網頁應用程式」OAuth 用戶端，授權的重新導向 URI 填網站網址。
+2. 把用戶端 ID 填入 `config.js` 的 GOOGLE_CLIENT_ID。
+3. iPhone Safari 開啟網站 → 分享 → 加入主畫面。
+
+## 分享給別人
+
+1. 在 Google Sheets 把食譜 Sheet 分享給對方的 Google 帳號（檢視權限）。
+2. 把對方 email 加入 Google Cloud OAuth 同意畫面的測試使用者。
+3. 傳網站網址給對方（可帶 `?sheet=<Sheet ID>`）；對方用自己的帳號登入即可讀取。
+   取消 Sheet 分享後，對方立即無法再讀取（離線快取除外）。

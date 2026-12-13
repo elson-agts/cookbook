@@ -1,0 +1,1 @@
+{"background_color": "#fffaf3", "description": "個人食譜蒐集，資料來自 Google Sheets", "display": "standalone", "icons": [{"purpose": "any", "sizes": "any", "src": "icons/icon.svg", "type": "image/svg+xml"}], "lang": "zh-Hant", "name": "我的食譜", "scope": "./", "short_name": "食譜", "start_url": "./index.html", "theme_color": "#b34724"}
