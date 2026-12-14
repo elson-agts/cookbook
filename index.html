@@ -174,7 +174,7 @@
 
   function fetchRecipes(){
     var id = sheetId();
-    if (!id) { state.view = "settings"; state.error = "還沒有指定要讀取的 Google Sheet，請在設定裡貼上 Sheet 連結或 ID。"; render(); return; }
+    if (!id) { state.view = "settings"; state.error = "還沒有指定要讀取的 Google Sheet。請用帶 ?sheet=<Sheet ID> 的分享連結開啟，或在下方貼上 Sheet 連結或 ID。"; render(); return; }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
     state.loading = true; state.error = ""; render();
@@ -327,6 +327,21 @@
         fetchRecipes();
       });
       wrap.appendChild(save);
+      var shareBox = $('<div style="margin-top:26px"></div>');
+      shareBox.innerHTML = "<h3 style='margin:0 0 6px'>分享這個應用</h3>"
+        + "<p class='hint'>複製的連結會帶上目前的 Sheet ID，對方開啟後就能讀取同一份食譜（前提是 Sheet 已分享給對方的 Google 帳號，並已把對方加入 OAuth 測試使用者）。</p>";
+      var shareBtn = $('<button class="primary" style="margin-top:6px">複製分享連結</button>');
+      shareBtn.addEventListener("click", function(){
+        var id = sheetId();
+        if (!id) { toast("還沒有設定 Sheet ID"); return; }
+        var url = location.origin + location.pathname + "?sheet=" + encodeURIComponent(id);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function(){ toast("已複製分享連結"); },
+            function(){ toast("複製失敗"); });
+        } else toast("這個瀏覽器不支援複製");
+      });
+      shareBox.appendChild(shareBtn);
+      wrap.appendChild(shareBox);
       var out = $('<p style="margin-top:22px"><button class="icon-btn">登出 Google 帳號</button></p>');
       out.querySelector("button").addEventListener("click", function(){ logout(); state.view="login"; render(); });
       wrap.appendChild(out);
