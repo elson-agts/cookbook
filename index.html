@@ -103,9 +103,10 @@
     sheetId: "recipeApp.sheetId",
     cache: "recipeApp.cache",
     cacheAt: "recipeApp.cacheAt",
-    scope: "recipeApp.scope"
+    scope: "recipeApp.scope",
+    pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false };
+  var state = { recipes: [], query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -133,6 +134,7 @@
       localStorage.setItem(LS.token, t);
       localStorage.setItem(LS.tokenExp, String(Date.now() + expires*1000));
       localStorage.setItem(LS.scope, p.get("scope") || "");
+      state.justLoggedIn = true;
     }
     history.replaceState(null, "", location.pathname + location.search);
   }
@@ -195,6 +197,7 @@
     }).then(function(data){
       state.recipes = rowsToRecipes(data.values);
       state.fromCache = false;
+      state.needsPick = false;
       localStorage.setItem(LS.cache, JSON.stringify(state.recipes));
       localStorage.setItem(LS.cacheAt, new Date().toISOString());
       state.loading = false;
@@ -202,6 +205,10 @@
       render();
     }).catch(function(err){
       state.loading = false;
+      if (String(err.message||"").indexOf("授權") !== -1) {
+        state.needsPick = true;
+        if (state.justLoggedIn) { state.justLoggedIn = false; setTimeout(openPicker, 400); }
+      }
       state.error = err.message || String(err);
       if (!state.recipes.length) loadCache();
       if (state.error.indexOf("登入已過期") !== -1 && !state.recipes.length) state.view = "login";
@@ -328,6 +335,8 @@
         .setCallback(function(data){
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
             localStorage.setItem(LS.sheetId, data.docs[0].id);
+            localStorage.setItem(LS.pickedSheetId, data.docs[0].id);
+            state.needsPick = false;
             state.view = "list"; state.error = "";
             fetchRecipes();
           }
@@ -393,6 +402,22 @@
       });
       shareBox.appendChild(shareBtn);
       wrap.appendChild(shareBox);
+      var clearBox = $('<div style="margin-top:26px"></div>');
+      clearBox.innerHTML = "<h3 style='margin:0 0 6px'>離線快取</h3>"
+        + "<p class='hint'>清除這台裝置上快取的食譜與購買清單勾選狀態，不會影響 Google Sheet 裡的資料。</p>";
+      var clearBtn = $('<button class="icon-btn">清除離線快取</button>');
+      clearBtn.addEventListener("click", function(){
+        localStorage.removeItem(LS.cache);
+        localStorage.removeItem(LS.cacheAt);
+        Object.keys(localStorage).forEach(function(k){
+          if (k.indexOf("recipeApp.shopping.") === 0) localStorage.removeItem(k);
+        });
+        state.recipes = []; state.fromCache = false;
+        toast("已清除離線快取");
+        render();
+      });
+      clearBox.appendChild(clearBtn);
+      wrap.appendChild(clearBox);
       var out = $('<p style="margin-top:22px"><button class="icon-btn">登出 Google 帳號</button></p>');
       out.querySelector("button").addEventListener("click", function(){ logout(); state.view="login"; render(); });
       wrap.appendChild(out);
@@ -435,6 +460,14 @@
     }
 
     // list view
+    if (state.needsPick) {
+      var pickCard = $('<div class="card" style="cursor:default;text-align:center"></div>');
+      pickCard.innerHTML = "<h2>還差一步</h2><div class='sub'>選一次你的食譜 Sheet，之後就會自動讀取。</div>";
+      var pickNow = $('<button class="primary">選擇我的食譜 Sheet</button>');
+      pickNow.addEventListener("click", openPicker);
+      pickCard.appendChild(pickNow);
+      app.appendChild(pickCard);
+    }
     var search = $('<input class="search" type="search" placeholder="搜尋食譜、食材…" value="' + esc(state.query) + '">');
     search.addEventListener("input", function(){
       state.query = search.value;
@@ -491,7 +524,9 @@
 
   handleAuthRedirect();
   loadCache();
+  if (token() && sheetId() && localStorage.getItem(LS.pickedSheetId) !== sheetId()) state.needsPick = true;
   if (token() && sheetId()) fetchRecipes();
+  else if (token() && !sheetId()) { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
   else if (!sheetId()) { state.view = "settings"; render(); }
   else { state.view = "login"; render(); }
 
