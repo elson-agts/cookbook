@@ -371,36 +371,33 @@
     if (state.view === "settings") {
       var wrap = $('<div></div>');
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
-        + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取。</p>";
-        + "<div class='field'><label>Google Sheet 連結或 ID</label>"
-        + "<input id='sheet-input' placeholder='貼上 Sheet 連結，或 ID' value='" + esc(sheetId()) + "'></div>"
-        + "<p class='hint'>Sheet 必須已分享給你登入的 Google 帳號（檢視權限即可）。換一張 Sheet 就能讀別人的食譜蒐集，前提是對方有分享給你。</p>";
+        + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取；想換一張表，再選一次即可。</p>"
+        + (sheetId() ? "<p class='hint'>目前使用的 Sheet ID：" + esc(sheetId()) + "</p>" : "");
       var pickBtn = $('<button class="primary">選擇我的食譜 Sheet</button>');
       pickBtn.addEventListener("click", openPicker);
       wrap.appendChild(pickBtn);
-      var save = $('<button class="primary">儲存並載入</button>');
-      save.addEventListener("click", function(){
-        var v = document.getElementById("sheet-input").value.trim();
-        var m = v.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-        localStorage.setItem(LS.sheetId, m ? m[1] : v);
-        state.view = "list"; state.error = "";
-        fetchRecipes();
-      });
-      wrap.appendChild(save);
       var shareBox = $('<div style="margin-top:26px"></div>');
       shareBox.innerHTML = "<h3 style='margin:0 0 6px'>分享這個應用</h3>"
-        + "<p class='hint'>複製的連結會帶上目前的 Sheet ID，對方開啟後就能讀取同一份食譜（前提是 Sheet 已分享給對方的 Google 帳號，並已把對方加入 OAuth 測試使用者）。</p>";
-      var shareBtn = $('<button class="primary" style="margin-top:6px">複製分享連結</button>');
-      shareBtn.addEventListener("click", function(){
-        var id = sheetId();
-        if (!id) { toast("還沒有設定 Sheet ID"); return; }
-        var url = location.origin + location.pathname + "?sheet=" + encodeURIComponent(id);
+        + "<p class='hint'>把應用連結傳給對方，他登入後選自己的食譜 Sheet 就能用，不需要共用你的資料。</p>"
+        + "<p class='hint'>若想讓對方讀你這張表：先把 Sheet 分享給對方的 Google 帳號，再傳「帶 Sheet ID 的連結」，對方開啟後在檔案選擇器裡選那張表即可。</p>";
+      function copyText(text, msg){
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(url).then(function(){ toast("已複製分享連結"); },
+          navigator.clipboard.writeText(text).then(function(){ toast(msg); },
             function(){ toast("複製失敗"); });
         } else toast("這個瀏覽器不支援複製");
+      }
+      var shareBtn = $('<button class="primary" style="margin-top:6px;margin-right:8px">複製應用連結</button>');
+      shareBtn.addEventListener("click", function(){
+        copyText(location.origin + location.pathname, "已複製應用連結");
       });
       shareBox.appendChild(shareBtn);
+      var shareSheetBtn = $('<button class="icon-btn" style="margin-top:6px">複製帶 Sheet ID 的連結</button>');
+      shareSheetBtn.addEventListener("click", function(){
+        var id = sheetId();
+        if (!id) { toast("還沒有選擇 Sheet"); return; }
+        copyText(location.origin + location.pathname + "?sheet=" + encodeURIComponent(id), "已複製帶 Sheet ID 的連結");
+      });
+      shareBox.appendChild(shareSheetBtn);
       wrap.appendChild(shareBox);
       var clearBox = $('<div style="margin-top:26px"></div>');
       clearBox.innerHTML = "<h3 style='margin:0 0 6px'>離線快取</h3>"
