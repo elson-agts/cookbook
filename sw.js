@@ -1,4 +1,4 @@
-const CACHE = "recipe-pwa-v1";
+const CACHE = "cookbook-v2";
 const ASSETS = [
   "./",
   "./index.html",
