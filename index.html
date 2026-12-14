@@ -517,7 +517,7 @@
 
   function render(){
     var loggedIn = !!token();
-    document.getElementById("btn-refresh").style.display = loggedIn ? "" : "none";
+    document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").style.display = loggedIn ? "" : "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
     var app = document.getElementById("app");
@@ -775,6 +775,7 @@
   }
 
   document.getElementById("btn-refresh").addEventListener("click", function(){
+    if (!token()) { login(); return; }
     state.view = state.view === "detail" ? "detail" : "list";
     fetchRecipes();
   });
@@ -788,9 +789,10 @@
   if (location.hash.indexOf("access_token=") !== -1)
     history.replaceState(null, "", location.pathname + location.search);
   if (localStorage.getItem(LS.token)) localStorage.setItem("recipeApp.authorized", "1");
-  loadCache();
-  state.view = "login"; render();
-  silentLogin();
+  // iOS 會擋非使用者手勢觸發的 GIS 彈窗，靜默續期不可行；
+  // 有離線快取就先顯示列表，token 等使用者按「更新／登入」時再取。
+  state.view = loadCache() ? "list" : "login";
+  render();
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
