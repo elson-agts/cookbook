@@ -1,8 +1,8 @@
-const CACHE = "cookbook-v2";
+const CACHE = "cookbook-v3";
 const ASSETS = [
   "./",
   "./index.html",
-  "./config.js",
+  "./config.js", "./images.js",
   "./manifest.webmanifest",
   "./icons/icon.svg"
 ];
