@@ -102,7 +102,8 @@
     tokenExp: "recipeApp.tokenExp",
     sheetId: "recipeApp.sheetId",
     cache: "recipeApp.cache",
-    cacheAt: "recipeApp.cacheAt"
+    cacheAt: "recipeApp.cacheAt",
+    scope: "recipeApp.scope"
   };
   var state = { recipes: [], query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false };
 
@@ -115,6 +116,7 @@
     return localStorage.getItem(LS.sheetId) || CFG.DEFAULT_SHEET_ID || "";
   }
   function token(){
+    if ((localStorage.getItem(LS.scope)||"").indexOf("drive.file") === -1) return "";
     var t = localStorage.getItem(LS.token);
     var exp = parseInt(localStorage.getItem(LS.tokenExp)||"0",10);
     if (t && Date.now() < exp - 60000) return t;
@@ -130,6 +132,7 @@
     if (t) {
       localStorage.setItem(LS.token, t);
       localStorage.setItem(LS.tokenExp, String(Date.now() + expires*1000));
+      localStorage.setItem(LS.scope, p.get("scope") || "");
     }
     history.replaceState(null, "", location.pathname + location.search);
   }
@@ -141,13 +144,14 @@
       + "?client_id=" + encodeURIComponent(CFG.GOOGLE_CLIENT_ID)
       + "&redirect_uri=" + encodeURIComponent(redirect)
       + "&response_type=token"
-      + "&scope=" + encodeURIComponent("https://www.googleapis.com/auth/spreadsheets.readonly")
+      + "&scope=" + encodeURIComponent("https://www.googleapis.com/auth/drive.file")
       + "&prompt=select_account";
     location.href = url;
   }
   function logout(){
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
+    localStorage.removeItem(LS.scope);
   }
 
   function rowsToRecipes(values){
@@ -184,7 +188,7 @@
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
       if (res.status === 401) { logout(); throw new Error("登入已過期，請重新登入。"); }
-      if (res.status === 403) throw new Error("這個 Google 帳號沒有這張 Sheet 的讀取權限。請確認擁有者已把 Sheet 分享給你登入的帳號。");
+      if (res.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
       if (res.status === 404) throw new Error("找不到這張 Sheet，請檢查 Sheet ID 是否正確。");
       if (!res.ok) throw new Error("讀取失敗（HTTP " + res.status + "），請稍後再試。");
       return res.json();
@@ -290,6 +294,49 @@
     document.body.appendChild(overlay);
   }
 
+  var pickerReady = false;
+  function loadPicker(cb){
+    if (pickerReady) { cb(); return; }
+    var script = document.createElement("script");
+    script.src = "https://apis.google.com/js/api.js";
+    script.onload = function(){
+      gapi.load("picker", function(){ pickerReady = true; cb(); });
+    };
+    script.onerror = function(){ toast("Picker 載入失敗，請檢查網路"); };
+    document.head.appendChild(script);
+  }
+  function openPicker(){
+    if (!CFG.GOOGLE_API_KEY || !CFG.GOOGLE_PROJECT_NUMBER) {
+      toast("尚未設定 Picker API 金鑰與專案編號"); return;
+    }
+    var t = token();
+    if (!t) { state.view = "login"; render(); return; }
+    loadPicker(function(){
+      var view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS)
+        .setMimeTypes("application/vnd.google-apps.spreadsheet")
+        .setIncludeFolders(true);
+      var sharedView = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS)
+        .setMimeTypes("application/vnd.google-apps.spreadsheet")
+        .setOwnedByMe(false);
+      var picker = new google.picker.PickerBuilder()
+        .setAppId(CFG.GOOGLE_PROJECT_NUMBER)
+        .setDeveloperKey(CFG.GOOGLE_API_KEY)
+        .setOAuthToken(t)
+        .setTitle("選擇你的食譜 Sheet")
+        .addView(view)
+        .addView(sharedView)
+        .setCallback(function(data){
+          if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
+            localStorage.setItem(LS.sheetId, data.docs[0].id);
+            state.view = "list"; state.error = "";
+            fetchRecipes();
+          }
+        })
+        .build();
+      picker.setVisible(true);
+    });
+  }
+
   function render(){
     var app = document.getElementById("app");
     app.innerHTML = "";
@@ -298,8 +345,8 @@
     if (state.view === "login") {
       var box = $('<div class="notice"></div>');
       box.innerHTML = "<p style='font-size:44px;margin:0'>🍳</p>"
-        + "<p>用 Google 帳號登入後，就能讀取分享給你的食譜 Sheet。</p>"
-        + "<p class='hint'>只有被分享那張 Sheet 的帳號看得到內容。</p>";
+        + "<p>用 Google 帳號登入後，選擇你自己的食譜 Sheet 就能開始使用。</p>"
+        + "<p class='hint'>這個應用只能存取你親自選給它的那個檔案。</p>";
       var btn = $('<button class="primary">用 Google 登入</button>');
       btn.addEventListener("click", login);
       box.appendChild(btn);
@@ -315,9 +362,13 @@
     if (state.view === "settings") {
       var wrap = $('<div></div>');
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
+        + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取。</p>";
         + "<div class='field'><label>Google Sheet 連結或 ID</label>"
         + "<input id='sheet-input' placeholder='貼上 Sheet 連結，或 ID' value='" + esc(sheetId()) + "'></div>"
         + "<p class='hint'>Sheet 必須已分享給你登入的 Google 帳號（檢視權限即可）。換一張 Sheet 就能讀別人的食譜蒐集，前提是對方有分享給你。</p>";
+      var pickBtn = $('<button class="primary">選擇我的食譜 Sheet</button>');
+      pickBtn.addEventListener("click", openPicker);
+      wrap.appendChild(pickBtn);
       var save = $('<button class="primary">儲存並載入</button>');
       save.addEventListener("click", function(){
         var v = document.getElementById("sheet-input").value.trim();
