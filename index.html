@@ -173,10 +173,10 @@
   function editorAvatarHtml(r){
     if (!r.editor) return "";
     var av = state.editors[r.editor];
-    if (av) return "<img class='avatar' style='margin:0' src='" + esc(av) + "' alt='' title='" + esc(r.editor) + "'>";
+    if (av) return "<img class='avatar' style='margin:0;width:16px;height:16px;opacity:.85' src='" + esc(av) + "' alt='' title='" + esc(r.editor) + "'>";
     var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"];
     var h = 0; for (var i=0;i<r.editor.length;i++) h = (h*31 + r.editor.charCodeAt(i)) >>> 0;
-    return "<span class='avatar-initial' style='margin:0;background:" + colors[h % colors.length] + "' title='" + esc(r.editor) + "'>"
+    return "<span class='avatar-initial' style='margin:0;width:16px;height:16px;font-size:9px;opacity:.85;background:" + colors[h % colors.length] + "' title='" + esc(r.editor) + "'>"
       + esc(r.editor.trim().charAt(0).toUpperCase()) + "</span>";
   }
 
@@ -636,13 +636,11 @@
     list.forEach(function(r){
       var card = $('<div class="card"></div>');
       var sub = [r.sourceName, r.addedDate].filter(Boolean).map(esc).join("　");
+      if (r.editor) sub = editorAvatarHtml(r) + (sub ? "<span style='margin-left:6px'>" + sub + "</span>" : "");
       var thumb = recipeImage(r);
       card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2>"
         + (sub ? "<div class='sub'>" + sub + "</div>" : "")
-        + "<div style='display:flex;align-items:center;gap:8px;margin-top:8px'>"
-        + "<div class='chips' style='margin-top:0;flex:1'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>"
-        + editorAvatarHtml(r)
-        + "</div>"
+        + (r.tags.length ? "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
         + "</div>"
         + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
       card.addEventListener("click", function(){ state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
