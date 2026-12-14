@@ -116,9 +116,29 @@
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 
   function sheetId(){
-    var q = new URLSearchParams(location.search).get("sheet");
-    if (q) { localStorage.setItem(LS.sheetId, q); return q; }
     return localStorage.getItem(LS.sheetId) || CFG.DEFAULT_SHEET_ID || "";
+  }
+  function consumeSheetParam(){
+    var q = new URLSearchParams(location.search).get("sheet");
+    if (!q) return;
+    if (q !== localStorage.getItem(LS.sheetId)) {
+      localStorage.setItem(LS.sheetId, q);
+      state.recipes = []; state.editors = {}; state.fromCache = false;
+    }
+    var u = new URL(location.href); u.searchParams.delete("sheet");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }
+  function safeHttps(url){
+    try { var u = new URL(String(url||"")); return u.protocol === "https:" ? u.href : ""; }
+    catch(e){ return ""; }
+  }
+  function validDishImage(v){
+    return (typeof v === "string" && v.length <= 45000 && v.indexOf("data:image/jpeg;base64,") === 0) ? v : "";
+  }
+  function validAvatar(v){
+    if (typeof v !== "string") return "";
+    if (v.length <= 20000 && v.indexOf("data:image/") === 0) return v;
+    return safeHttps(v);
   }
   function token(){
     if ((localStorage.getItem(LS.scope)||"").indexOf("drive.file") === -1) return "";
@@ -158,12 +178,16 @@
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
     localStorage.removeItem(LS.scope);
+    Object.keys(localStorage).forEach(function(k){
+      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0) localStorage.removeItem(k);
+    });
+    state.recipes = []; state.editors = {}; state.fromCache = false;
   }
 
   function editorHtml(r){
     if (!r.editor) return "";
-    var av = state.editors[r.editor];
-    if (av) return "<img class='avatar' src='" + esc(av) + "' alt=''>" + esc(r.editor);
+    var av = validAvatar(state.editors[r.editor]);
+    if (av) return "<img class='avatar' referrerpolicy='no-referrer' src='" + esc(av) + "' alt=''>" + esc(r.editor);
     var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"];
     var h = 0; for (var i=0;i<r.editor.length;i++) h = (h*31 + r.editor.charCodeAt(i)) >>> 0;
     return "<span class='avatar-initial' style='background:" + colors[h % colors.length] + "'>"
@@ -194,8 +218,8 @@
 
   function editorAvatarHtml(r){
     if (!r.editor) return "";
-    var av = state.editors[r.editor];
-    if (av) return "<img class='avatar' style='margin:0;width:16px;height:16px;opacity:.85' src='" + esc(av) + "' alt='' title='" + esc(r.editor) + "'>";
+    var av = validAvatar(state.editors[r.editor]);
+    if (av) return "<img class='avatar' referrerpolicy='no-referrer' style='margin:0;width:16px;height:16px;opacity:.85' src='" + esc(av) + "' alt='' title='" + esc(r.editor) + "'>";
     var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"];
     var h = 0; for (var i=0;i<r.editor.length;i++) h = (h*31 + r.editor.charCodeAt(i)) >>> 0;
     return "<span class='avatar-initial' style='margin:0;width:16px;height:16px;font-size:9px;opacity:.85;background:" + colors[h % colors.length] + "' title='" + esc(r.editor) + "'>"
@@ -214,12 +238,14 @@
     });
   }
 
+  function cacheKey(){ return LS.cache + "." + sheetId(); }
   function loadCache(){
     try {
-      var raw = localStorage.getItem(LS.cache);
+      if (!sheetId()) return false;
+      var raw = localStorage.getItem(cacheKey());
       if (!raw) return false;
       state.recipes = JSON.parse(raw);
-      try { state.editors = JSON.parse(localStorage.getItem(LS.cache + ".editors") || "{}"); } catch(e2){}
+      try { state.editors = JSON.parse(localStorage.getItem(cacheKey() + ".editors") || "{}"); } catch(e2){}
       state.fromCache = true;
       return state.recipes.length > 0;
     } catch(e){ return false; }
@@ -227,24 +253,24 @@
 
   function fetchRecipes(){
     var id = sheetId();
-    if (!id) { state.view = "settings"; state.error = "還沒有指定要讀取的 Google Sheet。請用帶 ?sheet=<Sheet ID> 的分享連結開啟，或在下方貼上 Sheet 連結或 ID。"; render(); return; }
+    if (!id) { state.view = "settings"; state.error = "還沒有指定要讀取的 Google Sheet。請按下方「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡選你的食譜表。"; render(); return; }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
     state.loading = true; state.error = ""; render();
     var tab = CFG.SHEET_TAB || "recipes";
-    var ranges = "ranges=" + encodeURIComponent(tab + "!A2:K1000") + "&ranges=" + encodeURIComponent("editors!A2:B1000");
+    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:K1001") + "&ranges=" + encodeURIComponent("editors!A2:B1000");
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
       if (res.status === 401) { logout(); throw new Error("登入已過期，請重新登入。"); }
       if (res.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
-      if (res.status === 404) throw new Error("還沒授權讀取這張 Sheet。請點右上角「設定」→「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡選一次你的食譜表。");
+      if (res.status === 404) throw new Error("找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。");
       if (res.status === 400) {
         // 對方的 Sheet 可能還沒有 editors 分頁，退回只讀 recipes
-        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A2:K1000"), {
+        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A1:K1001"), {
           headers: { "Authorization": "Bearer " + t }
         }).then(function(r2){
-          if (!r2.ok) throw new Error("讀取失敗（HTTP " + r2.status + "），請稍後再試。");
+          if (!r2.ok) throw new Error("讀不到 recipes 分頁。請確認這張表有 recipes 分頁，且表頭是 id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor。");
           return r2.json().then(function(d){ return { valueRanges: [{ values: d.values }] }; });
         });
       }
@@ -252,14 +278,28 @@
       return res.json();
     }).then(function(data){
       var vr = data.valueRanges || [];
-      state.recipes = rowsToRecipes(vr[0] && vr[0].values);
+      var allRows = (vr[0] && vr[0].values) || [];
+      var header = (allRows[0] || []).join(",");
+      state.notice = "";
+      if (header.indexOf("id") !== 0 || header.indexOf("title") === -1)
+        state.notice = "提醒：recipes 表頭與約定格式不同，顯示可能不正確。";
+      if (allRows.length >= 1001)
+        state.notice = (state.notice ? state.notice + " " : "") + "食譜超過 1000 道，目前只顯示前 1000 道。";
+      state.recipes = rowsToRecipes(allRows.slice(1));
+      var seenIds = {}, dup = false;
+      state.recipes.forEach(function(r){ if (r.id && seenIds[r.id]) dup = true; seenIds[r.id] = true; });
+      if (dup) state.notice = (state.notice ? state.notice + " " : "") + "提醒：有重複的食譜 id，詳情可能開到另一道。";
       state.editors = {};
       ((vr[1] && vr[1].values) || []).forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
       state.fromCache = false;
       state.needsPick = false;
-      localStorage.setItem(LS.cache, JSON.stringify(state.recipes));
-      localStorage.setItem(LS.cache + ".editors", JSON.stringify(state.editors));
-      localStorage.setItem(LS.cacheAt, new Date().toISOString());
+      try {
+        localStorage.setItem(cacheKey(), JSON.stringify(state.recipes));
+        localStorage.setItem(cacheKey() + ".editors", JSON.stringify(state.editors));
+        localStorage.setItem(LS.cacheAt, new Date().toISOString());
+      } catch(e3) {
+        state.notice = (state.notice ? state.notice + " " : "") + "這次未能存成離線快照（本機空間不足），資料照常顯示。";
+      }
       state.loading = false;
       if (state.view === "login") state.view = "list";
       render();
@@ -296,7 +336,7 @@
   }
 
   function recipeImage(r){
-    return r.imageUrl || (window.RECIPE_IMAGES||{})[r.id] || "";
+    return validDishImage(r.imageUrl) || (window.RECIPE_IMAGES||{})[r.id] || "";
   }
   function toast(msg){
     var t = $('<div class="toast">' + esc(msg) + "</div>");
@@ -305,7 +345,7 @@
   }
   function openShoppingList(r){
     var items = lines(r.ingredients);
-    var key = "recipeApp.shopping." + r.id;
+    var key = "recipeApp.shopping." + sheetId() + "." + r.id;
     var done = {};
     try { done = JSON.parse(localStorage.getItem(key)||"{}"); } catch(e){}
     var overlay = $('<div class="overlay"></div>');
@@ -439,7 +479,7 @@
       "分頁名稱：recipes（一道食譜一列，不要改動表頭）",
       "",
       "欄位順序與填寫方式：",
-      "1. id：用 r + 日期 + 序號，例如 r20261214-01，不可與現有列重複",
+      "1. id：用 UUID（例如 crypto.randomUUID() 產生的值），不可與現有列重複；無法產生 UUID 才用 r + 日期 + 隨機字串",
       "2. title：料理名稱",
       "3. tags：2–4 個標籤，逗號分隔，例如「豬肉,日式,快炒」",
       "4. ingredients：食材一行一項，有份量就寫份量；來源沒給的份量不要自己編，標明「原貼文未提供份量」",
@@ -592,7 +632,9 @@
         + "<p class='hint'>清除這台裝置上快取的食譜與購買清單勾選狀態，不會影響 Google Sheet 裡的資料。</p>";
       var clearBtn = $('<button class="icon-btn">清除離線快取</button>');
       clearBtn.addEventListener("click", function(){
-        localStorage.removeItem(LS.cache);
+        Object.keys(localStorage).forEach(function(k){
+          if (k.indexOf(LS.cache) === 0) localStorage.removeItem(k);
+        });
         localStorage.removeItem(LS.cacheAt);
         Object.keys(localStorage).forEach(function(k){
           if (k.indexOf("recipeApp.shopping.") === 0) localStorage.removeItem(k);
@@ -635,8 +677,9 @@
         + sub.map(function(x){ return "<div>" + x + "</div>"; }).join("") + "</div>";
       if (r.tags.length) html += "<div class='chips' style='margin-top:8px;display:flex;gap:6px;flex-wrap:wrap'>"
         + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>";
-      if (r.sourceUrl) html += "<div class='source-box'>來源：" + esc(r.sourceName || "原文")
-        + "　<a href='" + esc(r.sourceUrl) + "' target='_blank' rel='noopener'>看原文 ↗</a></div>";
+      var safeUrl = safeHttps(r.sourceUrl);
+      if (safeUrl) html += "<div class='source-box'>來源：" + esc(r.sourceName || "原文")
+        + "　<a href='" + esc(safeUrl) + "' target='_blank' rel='noopener'>看原文 ↗</a></div>";
       var ing = lines(r.ingredients);
       if (ing.length) html += "<div class='ing-head'><h3>食材</h3><button class='buy-btn' id='btn-shopping'>建立購買清單</button></div><ul>"
         + ing.map(function(s){ return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
@@ -727,6 +770,7 @@
     state.error = ""; render(); window.scrollTo(0,0);
   });
 
+  consumeSheetParam();
   handleAuthRedirect();
   loadCache();
   if (token() && sheetId()) fetchRecipes();
