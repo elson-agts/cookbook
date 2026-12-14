@@ -68,8 +68,8 @@
   .ing-head{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px}
   .ing-head h3{margin:0}
   .buy-btn{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
-  .overlay{position:fixed;inset:0;background:rgba(20,12,6,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-  .sheet{background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
+  .overlay{position:fixed;inset:0;overscroll-behavior:contain;touch-action:none;background:rgba(20,12,6,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+  .sheet{overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
   .sheet h3{margin:0 0 4px;font-size:19px}
   .todo{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:16px}
   .todo input{width:22px;height:22px;accent-color:var(--accent);flex:none}
@@ -238,6 +238,9 @@
     var done = {};
     try { done = JSON.parse(localStorage.getItem(key)||"{}"); } catch(e){}
     var overlay = $('<div class="overlay"></div>');
+    var prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function closeOverlay(){ overlay.remove(); document.body.style.overflow = prevOverflow; }
     var sheet = $('<div class="sheet"></div>');
     sheet.innerHTML = "<h3>購買清單</h3><div class='hint'>" + esc(r.title) + "・點項目打勾，買好的會劃掉</div>";
     var listBox = document.createElement("div");
@@ -277,13 +280,13 @@
       location.href = "https://line.me/R/share?text=" + encodeURIComponent(text);
     });
     var closeBtn = $('<button>關閉</button>');
-    closeBtn.addEventListener("click", function(){ overlay.remove(); });
+    closeBtn.addEventListener("click", closeOverlay);
     rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
     sheet.appendChild(rowBtns);
     var closeRow = $('<div class="row"></div>'); closeRow.appendChild(closeBtn);
     sheet.appendChild(closeRow);
     overlay.appendChild(sheet);
-    overlay.addEventListener("click", function(e){ if (e.target === overlay) overlay.remove(); });
+    overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
   }
 
