@@ -431,28 +431,34 @@
       "- 寫入前先查重複，用新增一列（append）寫入，不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
     ].join("\n");
   }
-  function joinPromptText(){
+  function joinPromptText(sid){
     return [
       "你是我食譜蒐集的協作者。之後我傳給你食譜連結（Threads、Facebook、YouTube 或其他網頁），請你分析內容並把食譜寫進我們共用的 Google Sheet，讓我能在食譜網站上看到。",
       "",
-      "共用 Sheet：<貼上發起者給你的 Sheet 連結>",
-      "分頁：recipes（一道食譜一列，不要改動表頭）；編輯者頭像存在 editors 分頁（一人一列）",
+      "共用 Sheet：" + (sid ? "https://docs.google.com/spreadsheets/d/" + sid + "/edit" : "<貼上發起者給你的 Sheet 連結>"),
+      "分頁名稱：recipes（一道食譜一列，不要改動表頭）",
       "",
       "欄位順序與填寫方式：",
-      "1. id：r + 日期 + 序號（例如 r20261214-01），不可與現有列重複",
-      "2. title：料理名稱；tags：2–4 個標籤，逗號分隔",
-      "3. ingredients：食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」",
-      "4. steps：做法一行一步；notes：備註，沒有就留空",
-      "5. source_name：來源平台與作者；source_url：原文連結；added_date：YYYY-MM-DD；editor：我的名字",
-      "6. image_url：生成代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI，總長度不超過 45,000 字元；做不到就留空並告訴我",
+      "1. id：用 r + 日期 + 序號，例如 r20261214-01，不可與現有列重複",
+      "2. title：料理名稱",
+      "3. tags：2–4 個標籤，逗號分隔，例如「豬肉,日式,快炒」",
+      "4. ingredients：食材一行一項，有份量就寫份量；來源沒給的份量不要自己編，標明「原貼文未提供份量」",
+      "5. steps：做法一行一步，照順序寫清楚",
+      "6. notes：備註、訣竅、份量缺失提醒，沒有就留空",
+      "7. source_name：來源平台與作者，例如「Threads @username（作者名）」",
+      "8. source_url：原文連結",
+      "9. added_date：加入日期，格式 YYYY-MM-DD",
+      "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
+      "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
+      "",
+      "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
       "",
       "工作流程：",
       "- 先打開連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜",
-      "- 寫入前先讀現有列查重複；用 append 新增一列，不要覆蓋或刪除既有資料",
-      "- editors 分頁沒有我時新增一列（頭像拿不到就留空）",
-      "- 寫完回報料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
-      "",
-      "沒有這張 Sheet 的存取權限就直接告訴我，我會請發起者分享給你使用的帳號。"
+      "- 寫入前先讀現有列，確認不是重複食譜；重複就告訴我，不要重複寫",
+      "- 用新增一列（append）的方式寫入，不要覆蓋或刪除既有資料",
+      "- 寫完後回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
+      "- 如果你沒有這張 Sheet 的存取權限，請直接告訴我，我會把 Sheet 分享給你使用的帳號"
     ].join("\n");
   }
 
@@ -495,7 +501,7 @@
       }
       var paths = [
         { key: "personal", label: "建立自己的", desc: "複製提示詞給你的 agent，請它幫你建好食譜 Sheet。想邀朋友共編，建好後把 Sheet 分享給他們即可。", prompt: setupPromptText(), btn: "複製建立提示詞" },
-        { key: "join", label: "加入別人的", desc: "把發起者給你的 Sheet 連結填進提示詞，貼給你的 agent。", prompt: joinPromptText(), btn: "複製加入提示詞" }
+        { key: "join", label: "加入別人的", desc: sheetId() ? "共用 Sheet 已帶入提示詞，複製貼給你的 agent 即可。" : "把發起者給你的 Sheet 連結填進提示詞，貼給你的 agent。", prompt: joinPromptText(sheetId()), btn: "複製加入提示詞" }
       ];
       var pathBox = $('<div style="margin-top:26px"></div>');
       pathBox.innerHTML = "<div style='display:flex;align-items:center;gap:14px;margin:10px 0 22px'><span style='flex:1;border-top:1px solid var(--line)'></span><span class='hint'>第一次使用？</span><span style='flex:1;border-top:1px solid var(--line)'></span></div>";
@@ -558,41 +564,7 @@
       wrap.appendChild(shareBox);
       var promptBox = $('<div style="margin-top:26px"></div>');
       var sid = sheetId();
-      var promptText = [
-        "你是我食譜蒐集的協作者。之後我傳給你食譜連結（Threads、Facebook、YouTube 或其他網頁），請你分析內容並把食譜寫進我們共用的 Google Sheet，讓我能在食譜網站上看到。",
-        "",
-        "共用 Sheet：https://docs.google.com/spreadsheets/d/" + (sid || "<Sheet ID>") + "/edit",
-        "分頁名稱：recipes（一道食譜一列，不要改動表頭）",
-        "",
-        "欄位順序與填寫方式：",
-        "1. id：用 r + 日期 + 序號，例如 r20261214-01，不可與現有列重複",
-        "2. title：料理名稱",
-        "3. tags：2–4 個標籤，逗號分隔，例如「豬肉,日式,快炒」",
-        "4. ingredients：食材一行一項，有份量就寫份量；來源沒給的份量不要自己編，標明「原貼文未提供份量」",
-        "5. steps：做法一行一步，照順序寫清楚",
-        "6. notes：備註、訣竅、份量缺失提醒，沒有就留空",
-        "7. source_name：來源平台與作者，例如「Threads @username（作者名）」",
-        "8. source_url：原文連結",
-        "9. added_date：加入日期，格式 YYYY-MM-DD",
-        "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
-        "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
-        "",
-        "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
-        "",
-        "工作流程：",
-        "- 先打開連結分析內容；影片要看完畫面與字幕／旁白，不要只看標題猜",
-        "- 寫入前先讀現有列，確認不是重複食譜；重複就告訴我，不要重複寫",
-        "- 用新增一列（append）的方式寫入，不要覆蓋或刪除既有資料",
-        "- 寫完後回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
-        "- 如果你沒有這張 Sheet 的存取權限，請直接告訴我，我會把 Sheet 分享給你使用的帳號",
-        "",
-        "如果我還沒有自己的食譜 Sheet、請你幫我建立時：",
-        "1. 新建一個 Google 試算表，名稱「我的食譜」",
-        "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
-        "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像拿不到就留空）",
-        "4. 把第一道食譜照上面的欄位規則寫入 recipes",
-        "5. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表，之後就能用了"
-      ].join("\n");
+      var promptText = joinPromptText(sid);
       promptBox.innerHTML = "<h3 style='margin:0 0 6px'>提示詞分享</h3>"
         + "<p class='hint'>把下面這段提示詞傳給對方，請他貼給自己的 Muse 或其他 AI agent。對方的 agent 就能分析食譜連結、把食譜寫進我們共用的這張 Sheet。前提：這張 Sheet 要先分享給對方（編輯權限），對方的 agent 也要有存取 Google Sheets 的能力。</p>";
       var ta = document.createElement("textarea");
