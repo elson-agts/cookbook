@@ -744,14 +744,6 @@
     if (state.fromCache) metaText += "（離線快取）";
     if (list.length !== state.recipes.length) metaText += "，符合 " + list.length + " 道";
     app.appendChild($('<div class="meta">' + esc(metaText) + "</div>"));
-    if (!token()) {
-      var loginBar = $('<div class="notice" style="margin:12px 0;padding:14px"></div>');
-      loginBar.innerHTML = "<p style='margin:0 0 10px'>目前是離線快取，登入後可讀取最新食譜。</p>";
-      var lb = $('<button class="primary">用 Google 登入</button>');
-      lb.addEventListener("click", login);
-      loginBar.appendChild(lb);
-      app.appendChild(loginBar);
-    }
 
     if (!list.length && !state.loading) {
       app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
