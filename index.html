@@ -637,10 +637,10 @@
       app.appendChild(tagBar);
     }
 
-    if (state.loading) app.appendChild($('<div class="empty">載入中…</div>'));
-
     var list = filtered();
+    if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
     var metaText = "共 " + state.recipes.length + " 道食譜";
+    if (state.loading && state.recipes.length) metaText += "（更新中…）";
     if (state.fromCache) metaText += "（離線快取）";
     if (list.length !== state.recipes.length) metaText += "，符合 " + list.length + " 道";
     app.appendChild($('<div class="meta">' + esc(metaText) + "</div>"));
