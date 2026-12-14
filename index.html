@@ -140,41 +140,54 @@
     if (v.length <= 20000 && v.indexOf("data:image/") === 0) return v;
     return safeHttps(v);
   }
+  // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
+  var memToken = "", memTokenExp = 0, tokenClient = null, pendingLogin = false;
   function token(){
-    if ((localStorage.getItem(LS.scope)||"").indexOf("drive.file") === -1) return "";
-    var t = localStorage.getItem(LS.token);
-    var exp = parseInt(localStorage.getItem(LS.tokenExp)||"0",10);
-    if (t && Date.now() < exp - 60000) return t;
-    return "";
+    return (memToken && Date.now() < memTokenExp - 60000) ? memToken : "";
   }
-
-  // OAuth redirect 回來時，token 在網址 fragment 裡
-  function handleAuthRedirect(){
-    if (location.hash.indexOf("access_token=") === -1) return;
-    var p = new URLSearchParams(location.hash.slice(1));
-    var t = p.get("access_token");
-    var expires = parseInt(p.get("expires_in")||"3600",10);
-    if (t) {
-      localStorage.setItem(LS.token, t);
-      localStorage.setItem(LS.tokenExp, String(Date.now() + expires*1000));
-      localStorage.setItem(LS.scope, p.get("scope") || "");
-      state.justLoggedIn = true;
-    }
-    history.replaceState(null, "", location.pathname + location.search);
+  function ensureTokenClient(cb){
+    if (tokenClient) { cb(); return; }
+    var script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.onload = function(){
+      tokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: CFG.GOOGLE_CLIENT_ID,
+        scope: "https://www.googleapis.com/auth/drive.file",
+        callback: function(resp){
+          if (resp && resp.access_token) {
+            memToken = resp.access_token;
+            memTokenExp = Date.now() + (parseInt(resp.expires_in||"3600",10) * 1000);
+            localStorage.setItem("recipeApp.authorized", "1");
+            state.justLoggedIn = pendingLogin; pendingLogin = false;
+            if (sheetId()) fetchRecipes();
+            else { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
+          } else {
+            pendingLogin = false;
+            if (state.view !== "login") { state.view = "login"; render(); }
+          }
+        },
+        error_callback: function(){
+          pendingLogin = false;
+          if (!token() && state.view !== "login") { state.view = "login"; render(); }
+        }
+      });
+      cb();
+    };
+    script.onerror = function(){ state.error = "Google 登入元件載入失敗，請檢查網路後重新整理。"; render(); };
+    document.head.appendChild(script);
   }
-
   function login(){
     if (!CFG.GOOGLE_CLIENT_ID) { state.error = "尚未設定 Google Client ID，請先完成 config.js 設定。"; render(); return; }
-    var redirect = location.origin + location.pathname;
-    var url = "https://accounts.google.com/o/oauth2/v2/auth"
-      + "?client_id=" + encodeURIComponent(CFG.GOOGLE_CLIENT_ID)
-      + "&redirect_uri=" + encodeURIComponent(redirect)
-      + "&response_type=token"
-      + "&scope=" + encodeURIComponent("https://www.googleapis.com/auth/drive.file")
-      + "&prompt=select_account";
-    location.href = url;
+    pendingLogin = true;
+    ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
+  }
+  function silentLogin(){
+    if (!localStorage.getItem("recipeApp.authorized")) return;
+    ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
+    memToken = ""; memTokenExp = 0;
+    localStorage.removeItem("recipeApp.authorized");
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
     localStorage.removeItem(LS.scope);
@@ -772,11 +785,12 @@
   });
 
   consumeSheetParam();
-  handleAuthRedirect();
+  if (location.hash.indexOf("access_token=") !== -1)
+    history.replaceState(null, "", location.pathname + location.search);
+  if (localStorage.getItem(LS.token)) localStorage.setItem("recipeApp.authorized", "1");
   loadCache();
-  if (token() && sheetId()) fetchRecipes();
-  else if (token() && !sheetId()) { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
-  else { state.view = "login"; render(); }
+  state.view = "login"; render();
+  silentLogin();
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
