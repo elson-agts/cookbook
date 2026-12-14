@@ -325,11 +325,17 @@
       var sharedView = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS)
         .setMimeTypes("application/vnd.google-apps.spreadsheet")
         .setOwnedByMe(false);
-      var picker = new google.picker.PickerBuilder()
+      var builder = new google.picker.PickerBuilder()
         .setAppId(CFG.GOOGLE_PROJECT_NUMBER)
         .setDeveloperKey(CFG.GOOGLE_API_KEY)
         .setOAuthToken(t)
-        .setTitle("選擇你的食譜 Sheet")
+        .setTitle("選擇你的食譜 Sheet");
+      var knownId = sheetId();
+      if (knownId) {
+        // 預先導航到指定的 Sheet（例如分享連結帶的 ID），使用者仍需親自點選授權
+        builder.addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setFileIds(knownId));
+      }
+      var picker = builder
         .addView(view)
         .addView(sharedView)
         .setCallback(function(data){
