@@ -755,7 +755,6 @@
   loadCache();
   if (token() && sheetId()) fetchRecipes();
   else if (token() && !sheetId()) { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
-  else if (!sheetId()) { state.view = "settings"; render(); }
   else { state.view = "login"; render(); }
 
   if ("serviceWorker" in navigator) {
