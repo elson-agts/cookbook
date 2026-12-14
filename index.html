@@ -189,7 +189,7 @@
     }).then(function(res){
       if (res.status === 401) { logout(); throw new Error("登入已過期，請重新登入。"); }
       if (res.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
-      if (res.status === 404) throw new Error("找不到這張 Sheet，請檢查 Sheet ID 是否正確。");
+      if (res.status === 404) throw new Error("還沒授權讀取這張 Sheet。請點右上角「設定」→「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡選一次你的食譜表。");
       if (!res.ok) throw new Error("讀取失敗（HTTP " + res.status + "），請稍後再試。");
       return res.json();
     }).then(function(data){
