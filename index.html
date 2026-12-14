@@ -377,7 +377,7 @@
       return;
     }
 
-    if (state.view === "settings") {
+    if (state.view === "settings" && token()) {
       var wrap = $('<div></div>');
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
         + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取；想換一張表，再選一次即可。</p>"
@@ -561,6 +561,7 @@
     fetchRecipes();
   });
   document.getElementById("btn-settings").addEventListener("click", function(){
+    if (!token()) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
     state.view = state.view === "settings" ? "list" : "settings";
     state.error = ""; render(); window.scrollTo(0,0);
   });
