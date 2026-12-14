@@ -1,4 +1,4 @@
-const CACHE = "cookbook-v13";
+const CACHE = "cookbook-v14";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,12 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // cache:"reload" 繞過瀏覽器 HTTP 快取，確保預快取拿到的是最新版
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (e) => {
@@ -24,11 +29,35 @@ self.addEventListener("fetch", (e) => {
   // Google API 一律走網路，不快取
   if (url.hostname.endsWith("googleapis.com") || url.hostname === "accounts.google.com") return;
   if (e.request.method !== "GET") return;
+  if (url.origin !== self.location.origin) return;
+
+  // 頁面本體與程式檔：網路優先（no-cache 強制向伺服器確認新版），
+  // 沒網路時才用快取，保留離線看食譜。避免舊版 cache-first 要刷多次才更新。
+  const isAppShell =
+    e.request.mode === "navigate" ||
+    /\.(html|js|webmanifest)$/.test(url.pathname) ||
+    url.pathname.endsWith("/");
+  if (isAppShell) {
+    e.respondWith(
+      fetch(url.href, { cache: "no-cache", credentials: "same-origin" })
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(e.request, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // 圖示等靜態資源：先給快取，背景更新
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((hit) => {
       const network = fetch(e.request)
         .then((res) => {
-          if (res.ok && url.origin === self.location.origin) {
+          if (res.ok) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put(e.request, copy));
           }
