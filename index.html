@@ -110,7 +110,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false };
+  var state = { recipes: [], editors: {}, query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -412,6 +412,38 @@
     });
   }
 
+  function setupPromptText(){
+    return [
+      "請幫我建立食譜蒐集用的 Google Sheet，之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。",
+      "",
+      "建立步驟：",
+      "1. 新建一個 Google 試算表，名稱「我的食譜」",
+      "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
+      "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
+      "4. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
+      "",
+      "之後寫入食譜的規則：",
+      "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
+      "- id 用 r + 日期 + 序號（例如 r20261214-01），不可重複；title 料理名稱；tags 2–4 個逗號分隔",
+      "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
+      "- source_name 來源平台與作者；source_url 原文連結；added_date 格式 YYYY-MM-DD；editor 填我的名字",
+      "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
+      "- 寫入前先查重複，用新增一列（append）寫入，不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
+    ].join("\n");
+  }
+  function joinPromptText(){
+    return [
+      "你是我食譜蒐集的協作者。之後我傳給你食譜連結（Threads、Facebook、YouTube 或其他網頁），請你分析內容並把食譜寫進我們共用的 Google Sheet，讓我能在食譜網站上看到。",
+      "",
+      "共用 Sheet：<貼上發起者給你的 Sheet 連結>",
+      "分頁：recipes（一道食譜一列，不要改動表頭）；編輯者頭像存在 editors 分頁（一人一列）",
+      "",
+      "欄位：id（r + 日期 + 序號，不可重複）、title、tags（2–4 個逗號分隔）、ingredients（一行一項，來源沒給的份量不要自己編）、steps（一行一步）、notes、source_name（平台與作者）、source_url、added_date（YYYY-MM-DD）、image_url（代表料理圖裁正方形縮到 400×400 以內、JPEG 品質約 65、轉 base64 data URI，總長度不超過 45,000 字元）、editor（我的名字）",
+      "",
+      "寫入前先查重複、用 append 新增一列、不要覆蓋或刪除既有資料；editors 分頁沒有我時新增一列（頭像拿不到就留空）。寫完回報料理名稱、來源與缺失的份量。沒有 Sheet 存取權限就直接告訴我。"
+    ].join("\n");
+  }
+
   function render(){
     var loggedIn = !!token();
     document.getElementById("btn-refresh").style.display = loggedIn ? "" : "none";
@@ -422,11 +454,26 @@
     if (state.error) app.appendChild($('<div class="error">' + esc(state.error) + "</div>"));
 
     if (state.view === "login") {
-      var box = $('<div class="notice"></div>');
-      box.innerHTML = "<p style='font-size:44px;margin:0'>🍳</p>"
-        + "<p>用 Google 帳號登入後，選擇你自己的食譜 Sheet 就能開始使用。</p>"
-        + "<p class='hint'>這個應用只能存取你親自選給它的那個檔案。</p>";
-      var btn = $('<button class="primary">用 Google 登入</button>');
+      var box = $('<div></div>');
+      var heroImgs = Object.keys(window.RECIPE_IMAGES || {}).slice(0,4).map(function(k){ return window.RECIPE_IMAGES[k]; });
+      var heroNames = ["薑汁燒肉","鐵板燒雞腿排","蛤蠣湯","咸蛋黃蝦仁"];
+      var hero = heroImgs.length ? "<div style='display:flex;gap:10px;margin:30px 0 8px'>"
+        + heroImgs.map(function(src,i){
+            return "<figure style='flex:1;min-width:0;margin:" + (i % 2 ? 0 : 28) + "px 0 0'>"
+              + "<img src='" + src + "' alt='' style='width:100%;height:" + (i % 2 ? 124 : 96) + "px;object-fit:cover;border-radius:14px;display:block'>"
+              + "</figure>";
+          }).join("") + "</div>" : "";
+      box.innerHTML =
+        "<div style='padding:26px 2px 0'>"
+        + "<p style='margin:0;font-size:13px;letter-spacing:.35em;color:var(--muted)'>我的食譜</p>"
+        + "<h2 style='margin:18px 0 14px;font-size:32px;line-height:1.4;font-weight:700'>把滑到的食譜，<br>收成自己的<span style='color:var(--accent,#e07a45)'>食譜本</span>。</h2>"
+        + "<p style='margin:0;line-height:2;color:var(--muted)'>傳連結給你的 AI agent，<br>它整理好，你打開就能照著做。</p>"
+        + "</div>"
+        + hero
+        + "<p style='margin:24px 0 0;line-height:2;color:var(--muted);font-size:14px'>Threads、Facebook、YouTube、Instagram 的食譜都能收；食材能一鍵變購買清單，也能邀朋友共編同一本。</p>";
+      var loginHead = $('<div style="margin:34px 0 12px"></div>');
+      box.appendChild(loginHead);
+      var btn = $('<button class="primary" style="display:block;width:100%">用 Google 登入，開啟我的食譜</button>');
       btn.addEventListener("click", login);
       box.appendChild(btn);
       if (state.recipes.length) {
@@ -434,6 +481,42 @@
         off.querySelector("button").addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
         box.appendChild(off);
       }
+      var paths = [
+        { key: "personal", label: "個人蒐集", desc: "複製提示詞給你的 agent，請它幫你建好食譜 Sheet。", prompt: setupPromptText(), btn: "複製建立提示詞" },
+        { key: "organizer", label: "發起共編", desc: "先請你的 agent 建好共用 Sheet，再分享給成員一起共編。", prompt: setupPromptText(), btn: "複製建立提示詞" },
+        { key: "join", label: "加入共編", desc: "把發起者給你的 Sheet 連結填進提示詞，貼給你的 agent。", prompt: joinPromptText(), btn: "複製加入提示詞" }
+      ];
+      var pathBox = $('<div style="margin-top:26px"></div>');
+      pathBox.innerHTML = "<div style='display:flex;align-items:center;gap:14px;margin:10px 0 22px'><span style='flex:1;border-top:1px solid var(--line)'></span><span class='hint'>第一次使用？</span><span style='flex:1;border-top:1px solid var(--line)'></span></div>";
+      var tabRow = $('<div style="display:flex;gap:8px"></div>');
+      paths.forEach(function(pth){
+        var tb = $('<button class="tag' + (state.introPath === pth.key ? " on" : "") + '" style="flex:1;padding:10px 0">' + pth.label + "</button>");
+        tb.addEventListener("click", function(){ state.introPath = pth.key; render(); });
+        tabRow.appendChild(tb);
+      });
+      pathBox.appendChild(tabRow);
+      var cur = paths.filter(function(x){ return x.key === state.introPath; })[0];
+      var desc = $('<p class="hint" style="margin:12px 0"></p>'); desc.textContent = cur.desc;
+      pathBox.appendChild(desc);
+      var det = document.createElement("details");
+      det.style.marginTop = "14px";
+      var sum = document.createElement("summary");
+      sum.textContent = "看提示詞內容";
+      sum.style.cssText = "color:var(--muted);font-size:13px;cursor:pointer";
+      det.appendChild(sum);
+      var pta = document.createElement("textarea");
+      pta.className = "prompt-box"; pta.readOnly = true; pta.value = cur.prompt;
+      pta.style.marginTop = "10px";
+      det.appendChild(pta);
+      pathBox.appendChild(det);
+      var cpBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + cur.btn + "</button>");
+      cpBtn.addEventListener("click", function(){
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cur.prompt).then(function(){ toast("已複製提示詞"); }, function(){ toast("複製失敗"); });
+        } else toast("這個瀏覽器不支援複製");
+      });
+      pathBox.appendChild(cpBtn);
+      box.appendChild(pathBox);
       app.appendChild(box);
       return;
     }
@@ -517,23 +600,7 @@
       if (sheetId()) wrap.appendChild(promptBox);
       if (!sheetId()) {
         var setupBox = $('<div style="margin-top:26px"></div>');
-        var setupText = [
-          "請幫我建立食譜蒐集用的 Google Sheet，之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。",
-          "",
-          "建立步驟：",
-          "1. 新建一個 Google 試算表，名稱「我的食譜」",
-          "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
-          "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
-          "4. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
-          "",
-          "之後寫入食譜的規則：",
-          "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
-          "- id 用 r + 日期 + 序號（例如 r20261214-01），不可重複；title 料理名稱；tags 2–4 個逗號分隔",
-          "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
-          "- source_name 來源平台與作者；source_url 原文連結；added_date 格式 YYYY-MM-DD；editor 填我的名字",
-          "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
-          "- 寫入前先查重複，用新增一列（append）寫入，不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
-        ].join("\n");
+        var setupText = setupPromptText();
         setupBox.innerHTML = "<h3 style='margin:0 0 6px'>還沒有食譜 Sheet？</h3>"
           + "<p class='hint'>把下面這段提示詞貼給你的 Muse 或其他 AI agent，請它幫你建立食譜 Sheet，建好後回來選那張表就能用了。</p>";
         var sta = document.createElement("textarea");
