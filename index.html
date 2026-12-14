@@ -438,9 +438,21 @@
       "共用 Sheet：<貼上發起者給你的 Sheet 連結>",
       "分頁：recipes（一道食譜一列，不要改動表頭）；編輯者頭像存在 editors 分頁（一人一列）",
       "",
-      "欄位：id（r + 日期 + 序號，不可重複）、title、tags（2–4 個逗號分隔）、ingredients（一行一項，來源沒給的份量不要自己編）、steps（一行一步）、notes、source_name（平台與作者）、source_url、added_date（YYYY-MM-DD）、image_url（代表料理圖裁正方形縮到 400×400 以內、JPEG 品質約 65、轉 base64 data URI，總長度不超過 45,000 字元）、editor（我的名字）",
+      "欄位順序與填寫方式：",
+      "1. id：r + 日期 + 序號（例如 r20261214-01），不可與現有列重複",
+      "2. title：料理名稱；tags：2–4 個標籤，逗號分隔",
+      "3. ingredients：食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」",
+      "4. steps：做法一行一步；notes：備註，沒有就留空",
+      "5. source_name：來源平台與作者；source_url：原文連結；added_date：YYYY-MM-DD；editor：我的名字",
+      "6. image_url：生成代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI，總長度不超過 45,000 字元；做不到就留空並告訴我",
       "",
-      "寫入前先查重複、用 append 新增一列、不要覆蓋或刪除既有資料；editors 分頁沒有我時新增一列（頭像拿不到就留空）。寫完回報料理名稱、來源與缺失的份量。沒有 Sheet 存取權限就直接告訴我。"
+      "工作流程：",
+      "- 先打開連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜",
+      "- 寫入前先讀現有列查重複；用 append 新增一列，不要覆蓋或刪除既有資料",
+      "- editors 分頁沒有我時新增一列（頭像拿不到就留空）",
+      "- 寫完回報料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
+      "",
+      "沒有這張 Sheet 的存取權限就直接告訴我，我會請發起者分享給你使用的帳號。"
     ].join("\n");
   }
 
@@ -482,9 +494,8 @@
         box.appendChild(off);
       }
       var paths = [
-        { key: "personal", label: "個人蒐集", desc: "複製提示詞給你的 agent，請它幫你建好食譜 Sheet。", prompt: setupPromptText(), btn: "複製建立提示詞" },
-        { key: "organizer", label: "發起共編", desc: "先請你的 agent 建好共用 Sheet，再分享給成員一起共編。", prompt: setupPromptText(), btn: "複製建立提示詞" },
-        { key: "join", label: "加入共編", desc: "把發起者給你的 Sheet 連結填進提示詞，貼給你的 agent。", prompt: joinPromptText(), btn: "複製加入提示詞" }
+        { key: "personal", label: "建立自己的", desc: "複製提示詞給你的 agent，請它幫你建好食譜 Sheet。想邀朋友共編，建好後把 Sheet 分享給他們即可。", prompt: setupPromptText(), btn: "複製建立提示詞" },
+        { key: "join", label: "加入別人的", desc: "把發起者給你的 Sheet 連結填進提示詞，貼給你的 agent。", prompt: joinPromptText(), btn: "複製加入提示詞" }
       ];
       var pathBox = $('<div style="margin-top:26px"></div>');
       pathBox.innerHTML = "<div style='display:flex;align-items:center;gap:14px;margin:10px 0 22px'><span style='flex:1;border-top:1px solid var(--line)'></span><span class='hint'>第一次使用？</span><span style='flex:1;border-top:1px solid var(--line)'></span></div>";
