@@ -170,6 +170,28 @@
       + esc(r.editor.trim().charAt(0).toUpperCase()) + "</span>" + esc(r.editor);
   }
 
+  function sourceIconHtml(r){
+    var name = (r.sourceName || "").toLowerCase();
+    var url = (r.sourceUrl || "").toLowerCase();
+    var key = name + " " + url;
+    var paths = {
+      threads: "<circle cx='12' cy='12' r='4'/><path d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/>",
+      facebook: "<path d='M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z'/>",
+      youtube: "<path d='M22.54 6.42a2.78 2.78 0 0 0-1.95-2C18.88 4 12 4 12 4s-6.88 0-8.59.46a2.78 2.78 0 0 0-1.95 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33 2.78 2.78 0 0 0 1.95 2c1.71.46 8.59.46 8.59.46s6.88 0 8.59-.46a2.78 2.78 0 0 0 1.95-2 29 29 0 0 0 .46-5.33 29 29 0 0 0-.46-5.33z'/><polygon points='9.75 15.02 15.5 11.75 9.75 8.48' fill='currentColor' stroke='none'/>",
+      instagram: "<rect x='2' y='2' width='20' height='20' rx='5'/><path d='M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z'/><line x1='17.5' y1='6.5' x2='17.51' y2='6.5'/>"
+    };
+    var platform = "";
+    if (key.indexOf("threads") !== -1) platform = "threads";
+    else if (key.indexOf("facebook") !== -1 || key.indexOf("fb.com") !== -1) platform = "facebook";
+    else if (key.indexOf("youtube") !== -1 || key.indexOf("youtu.be") !== -1) platform = "youtube";
+    else if (key.indexOf("instagram") !== -1) platform = "instagram";
+    if (!platform) return "";
+    return "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:14px;height:14px;vertical-align:-2px;margin-right:5px' title='" + platform + "'>" + paths[platform] + "</svg>";
+  }
+  function sourceAuthor(r){
+    return (r.sourceName || "").replace(/^(Threads|Facebook|YouTube|Instagram)\s*/i, "");
+  }
+
   function editorAvatarHtml(r){
     if (!r.editor) return "";
     var av = state.editors[r.editor];
@@ -563,10 +585,11 @@
       var img = recipeImage(r);
       if (img) html += "<img class='hero' src='" + esc(img) + "' alt='" + esc(r.title) + "'>";
       var sub = [];
-      if (r.sourceName) sub.push("來源：" + esc(r.sourceName));
+      if (r.sourceName) sub.push(sourceIconHtml(r) + esc(r.sourceName));
       if (r.addedDate) sub.push("加入：" + esc(r.addedDate));
-      if (r.editor) sub.push("編輯：" + editorHtml(r));
-      if (sub.length) html += "<div class='sub' style='color:var(--muted);font-size:13px'>" + sub.join("　") + "</div>";
+      if (r.editor) sub.push("收錄：" + editorHtml(r));
+      if (sub.length) html += "<div class='sub' style='color:var(--muted);font-size:13px;line-height:1.9'>"
+        + sub.map(function(x){ return "<div>" + x + "</div>"; }).join("") + "</div>";
       if (r.tags.length) html += "<div class='chips' style='margin-top:8px;display:flex;gap:6px;flex-wrap:wrap'>"
         + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>";
       if (r.sourceUrl) html += "<div class='source-box'>來源：" + esc(r.sourceName || "原文")
@@ -585,7 +608,7 @@
     }
 
     // list view
-    if (state.needsPick) {
+    if (state.needsPick && !state.loading) {
       var pickCard = $('<div class="card" style="cursor:default;text-align:center"></div>');
       pickCard.innerHTML = "<h2>還差一步</h2><div class='sub'>選一次你的食譜 Sheet，之後就會自動讀取。</div>";
       var pickNow = $('<button class="primary">選擇我的食譜 Sheet</button>');
@@ -635,11 +658,14 @@
     }
     list.forEach(function(r){
       var card = $('<div class="card"></div>');
-      var sub = [r.sourceName, r.addedDate].filter(Boolean).map(esc).join("　");
-      if (r.editor) sub = editorAvatarHtml(r) + (sub ? "<span style='margin-left:6px'>" + sub + "</span>" : "");
+      var author = sourceAuthor(r);
+      var sub = (r.sourceName ? sourceIconHtml(r) + esc(author) : "");
+      var dateLine = (r.editor ? editorAvatarHtml(r) : "")
+        + (r.addedDate ? "<span style='margin-left:6px'>" + esc(r.addedDate) + "</span>" : "");
       var thumb = recipeImage(r);
       card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2>"
         + (sub ? "<div class='sub'>" + sub + "</div>" : "")
+        + (dateLine ? "<div class='sub' style='margin-top:3px'>" + dateLine + "</div>" : "")
         + (r.tags.length ? "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
         + "</div>"
         + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
@@ -660,7 +686,6 @@
 
   handleAuthRedirect();
   loadCache();
-  if (token() && sheetId() && localStorage.getItem(LS.pickedSheetId) !== sheetId()) state.needsPick = true;
   if (token() && sheetId()) fetchRecipes();
   else if (token() && !sheetId()) { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
   else if (!sheetId()) { state.view = "settings"; render(); }
