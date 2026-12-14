@@ -65,6 +65,8 @@
   .card{display:flex;gap:14px;align-items:center}
   .card .grow{flex:1;min-width:0}
   .thumb{width:88px;height:88px;border-radius:12px;object-fit:cover;flex:none;background:var(--chip)}
+  .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:-5px;margin-right:5px}
+  .avatar-initial{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;vertical-align:-5px;margin-right:5px}
   .hero{width:100%;max-height:300px;object-fit:cover;border-radius:16px;margin:10px 0 4px}
   .source-box{background:var(--chip);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
   .ing-head{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px}
@@ -108,7 +110,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false };
+  var state = { recipes: [], editors: {}, query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -158,14 +160,24 @@
     localStorage.removeItem(LS.scope);
   }
 
+  function editorHtml(r){
+    if (!r.editor) return "";
+    var av = state.editors[r.editor];
+    if (av) return "<img class='avatar' src='" + esc(av) + "' alt=''>" + esc(r.editor);
+    var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"];
+    var h = 0; for (var i=0;i<r.editor.length;i++) h = (h*31 + r.editor.charCodeAt(i)) >>> 0;
+    return "<span class='avatar-initial' style='background:" + colors[h % colors.length] + "'>"
+      + esc(r.editor.trim().charAt(0).toUpperCase()) + "</span>" + esc(r.editor);
+  }
+
   function rowsToRecipes(values){
-    // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url
+    // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor（頭像存在 editors 分頁）
     return (values||[]).filter(function(r){ return r && r[1]; }).map(function(r){
       return {
         id: r[0]||"", title: r[1]||"",
         tags: (r[2]||"").split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
         ingredients: r[3]||"", steps: r[4]||"", notes: r[5]||"",
-        sourceName: r[6]||"", sourceUrl: r[7]||"", addedDate: r[8]||"", imageUrl: r[9]||""
+        sourceName: r[6]||"", sourceUrl: r[7]||"", addedDate: r[8]||"", imageUrl: r[9]||"", editor: r[10]||""
       };
     });
   }
@@ -175,6 +187,7 @@
       var raw = localStorage.getItem(LS.cache);
       if (!raw) return false;
       state.recipes = JSON.parse(raw);
+      try { state.editors = JSON.parse(localStorage.getItem(LS.cache + ".editors") || "{}"); } catch(e2){}
       state.fromCache = true;
       return state.recipes.length > 0;
     } catch(e){ return false; }
@@ -187,20 +200,33 @@
     if (!t) { state.view = "login"; render(); return; }
     state.loading = true; state.error = ""; render();
     var tab = CFG.SHEET_TAB || "recipes";
-    var range = encodeURIComponent(tab + "!A2:J1000");
-    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + range, {
+    var ranges = "ranges=" + encodeURIComponent(tab + "!A2:K1000") + "&ranges=" + encodeURIComponent("editors!A2:B1000");
+    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
       if (res.status === 401) { logout(); throw new Error("登入已過期，請重新登入。"); }
       if (res.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
       if (res.status === 404) throw new Error("還沒授權讀取這張 Sheet。請點右上角「設定」→「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡選一次你的食譜表。");
+      if (res.status === 400) {
+        // 對方的 Sheet 可能還沒有 editors 分頁，退回只讀 recipes
+        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A2:K1000"), {
+          headers: { "Authorization": "Bearer " + t }
+        }).then(function(r2){
+          if (!r2.ok) throw new Error("讀取失敗（HTTP " + r2.status + "），請稍後再試。");
+          return r2.json().then(function(d){ return { valueRanges: [{ values: d.values }] }; });
+        });
+      }
       if (!res.ok) throw new Error("讀取失敗（HTTP " + res.status + "），請稍後再試。");
       return res.json();
     }).then(function(data){
-      state.recipes = rowsToRecipes(data.values);
+      var vr = data.valueRanges || [];
+      state.recipes = rowsToRecipes(vr[0] && vr[0].values);
+      state.editors = {};
+      ((vr[1] && vr[1].values) || []).forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
       state.fromCache = false;
       state.needsPick = false;
       localStorage.setItem(LS.cache, JSON.stringify(state.recipes));
+      localStorage.setItem(LS.cache + ".editors", JSON.stringify(state.editors));
       localStorage.setItem(LS.cacheAt, new Date().toISOString());
       state.loading = false;
       if (state.view === "login") state.view = "list";
@@ -355,6 +381,9 @@
   }
 
   function render(){
+    var loggedIn = !!token();
+    document.getElementById("btn-refresh").style.display = loggedIn ? "" : "none";
+    document.getElementById("btn-settings").style.display = loggedIn ? "" : "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
     var app = document.getElementById("app");
     app.innerHTML = "";
@@ -427,13 +456,23 @@
         "8. source_url：原文連結",
         "9. added_date：加入日期，格式 YYYY-MM-DD",
         "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
+        "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
+        "",
+        "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
         "",
         "工作流程：",
         "- 先打開連結分析內容；影片要看完畫面與字幕／旁白，不要只看標題猜",
         "- 寫入前先讀現有列，確認不是重複食譜；重複就告訴我，不要重複寫",
         "- 用新增一列（append）的方式寫入，不要覆蓋或刪除既有資料",
         "- 寫完後回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
-        "- 如果你沒有這張 Sheet 的存取權限，請直接告訴我，我會把 Sheet 分享給你使用的帳號"
+        "- 如果你沒有這張 Sheet 的存取權限，請直接告訴我，我會把 Sheet 分享給你使用的帳號",
+        "",
+        "如果我還沒有自己的食譜 Sheet、請你幫我建立時：",
+        "1. 新建一個 Google 試算表，名稱「我的食譜」",
+        "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
+        "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像拿不到就留空）",
+        "4. 把第一道食譜照上面的欄位規則寫入 recipes",
+        "5. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表，之後就能用了"
       ].join("\n");
       promptBox.innerHTML = "<h3 style='margin:0 0 6px'>提示詞分享</h3>"
         + "<p class='hint'>把下面這段提示詞傳給對方，請他貼給自己的 Muse 或其他 AI agent。對方的 agent 就能分析食譜連結、把食譜寫進我們共用的這張 Sheet。前提：這張 Sheet 要先分享給對方（編輯權限），對方的 agent 也要有存取 Google Sheets 的能力。</p>";
@@ -444,6 +483,35 @@
       copyPromptBtn.addEventListener("click", function(){ copyText(promptText, "已複製提示詞"); });
       promptBox.appendChild(copyPromptBtn);
       if (sheetId()) wrap.appendChild(promptBox);
+      if (!sheetId()) {
+        var setupBox = $('<div style="margin-top:26px"></div>');
+        var setupText = [
+          "請幫我建立食譜蒐集用的 Google Sheet，之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。",
+          "",
+          "建立步驟：",
+          "1. 新建一個 Google 試算表，名稱「我的食譜」",
+          "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
+          "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
+          "4. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
+          "",
+          "之後寫入食譜的規則：",
+          "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
+          "- id 用 r + 日期 + 序號（例如 r20261214-01），不可重複；title 料理名稱；tags 2–4 個逗號分隔",
+          "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
+          "- source_name 來源平台與作者；source_url 原文連結；added_date 格式 YYYY-MM-DD；editor 填我的名字",
+          "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
+          "- 寫入前先查重複，用新增一列（append）寫入，不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
+        ].join("\n");
+        setupBox.innerHTML = "<h3 style='margin:0 0 6px'>還沒有食譜 Sheet？</h3>"
+          + "<p class='hint'>把下面這段提示詞貼給你的 Muse 或其他 AI agent，請它幫你建立食譜 Sheet，建好後回來選那張表就能用了。</p>";
+        var sta = document.createElement("textarea");
+        sta.className = "prompt-box"; sta.readOnly = true; sta.value = setupText;
+        setupBox.appendChild(sta);
+        var copySetupBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製建立提示詞</button>');
+        copySetupBtn.addEventListener("click", function(){ copyText(setupText, "已複製建立提示詞"); });
+        setupBox.appendChild(copySetupBtn);
+        wrap.appendChild(setupBox);
+      }
       var clearBox = $('<div style="margin-top:26px"></div>');
       clearBox.innerHTML = "<h3 style='margin:0 0 6px'>離線快取</h3>"
         + "<p class='hint'>清除這台裝置上快取的食譜與購買清單勾選狀態，不會影響 Google Sheet 裡的資料。</p>";
@@ -458,14 +526,18 @@
         toast("已清除離線快取");
         render();
       });
-      clearBox.appendChild(clearBtn);
       wrap.appendChild(clearBox);
-      var out = $('<p style="margin-top:22px"><button class="icon-btn">登出 Google 帳號</button></p>');
-      out.querySelector("button").addEventListener("click", function(){ logout(); state.view="login"; render(); });
-      wrap.appendChild(out);
-      var back = $('<p><button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button></p>');
-      back.querySelector("button").addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
-      wrap.appendChild(back);
+      var actions = $('<div style="display:flex;flex-direction:column;gap:10px;margin-top:14px"></div>');
+      var btnStyle = "display:block;width:100%;padding:13px 22px;border-radius:14px;font-size:16px";
+      clearBtn.setAttribute("style", btnStyle);
+      actions.appendChild(clearBtn);
+      var out = $('<button class="icon-btn" style="' + btnStyle + '">登出 Google 帳號</button>');
+      out.addEventListener("click", function(){ logout(); state.view="login"; render(); });
+      actions.appendChild(out);
+      var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
+      back.addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
+      actions.appendChild(back);
+      wrap.appendChild(actions);
       app.appendChild(wrap);
       return;
     }
@@ -483,6 +555,7 @@
       var sub = [];
       if (r.sourceName) sub.push("來源：" + esc(r.sourceName));
       if (r.addedDate) sub.push("加入：" + esc(r.addedDate));
+      if (r.editor) sub.push("編輯：" + editorHtml(r));
       if (sub.length) html += "<div class='sub' style='color:var(--muted);font-size:13px'>" + sub.join("　") + "</div>";
       if (r.tags.length) html += "<div class='chips' style='margin-top:8px;display:flex;gap:6px;flex-wrap:wrap'>"
         + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>";
@@ -544,10 +617,12 @@
     }
     list.forEach(function(r){
       var card = $('<div class="card"></div>');
-      var sub = [r.sourceName, r.addedDate].filter(Boolean).join("　");
+      var subParts = [r.sourceName, r.addedDate].filter(Boolean).map(esc);
+      if (r.editor) subParts.push(editorHtml(r));
+      var sub = subParts.join("　");
       var thumb = recipeImage(r);
       card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2>"
-        + (sub ? "<div class='sub'>" + esc(sub) + "</div>" : "")
+        + (sub ? "<div class='sub'>" + sub + "</div>" : "")
         + (r.tags.length ? "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
         + "</div>"
         + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
