@@ -353,6 +353,7 @@
   }
 
   function render(){
+    document.getElementById("btn-settings").textContent = state.view === "settings" ? "回食譜列表" : "設定";
     var app = document.getElementById("app");
     app.innerHTML = "";
     if (state.error) app.appendChild($('<div class="error">' + esc(state.error) + "</div>"));
@@ -522,7 +523,8 @@
     fetchRecipes();
   });
   document.getElementById("btn-settings").addEventListener("click", function(){
-    state.view = "settings"; state.error = ""; render();
+    state.view = state.view === "settings" ? "list" : "settings";
+    state.error = ""; render(); window.scrollTo(0,0);
   });
 
   handleAuthRedirect();
