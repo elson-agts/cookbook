@@ -86,7 +86,7 @@
   <div class="bar">
     <h1 id="app-title">我的食譜</h1>
     <button class="icon-btn" id="btn-refresh" title="重新載入">↻ 更新</button>
-    <button class="icon-btn" id="btn-settings" title="設定">設定</button>
+    <button class="icon-btn" id="btn-settings" title="設定">⚙ 設定</button>
   </div>
 </header>
 <main id="app"></main>
@@ -353,7 +353,7 @@
   }
 
   function render(){
-    document.getElementById("btn-settings").textContent = state.view === "settings" ? "回食譜列表" : "設定";
+    document.getElementById("btn-settings").textContent = state.view === "settings" ? "← 回食譜列表" : "⚙ 設定";
     var app = document.getElementById("app");
     app.innerHTML = "";
     if (state.error) app.appendChild($('<div class="error">' + esc(state.error) + "</div>"));
