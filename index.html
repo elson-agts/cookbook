@@ -498,17 +498,10 @@
       var cur = paths.filter(function(x){ return x.key === state.introPath; })[0];
       var desc = $('<p class="hint" style="margin:12px 0"></p>'); desc.textContent = cur.desc;
       pathBox.appendChild(desc);
-      var det = document.createElement("details");
-      det.style.marginTop = "14px";
-      var sum = document.createElement("summary");
-      sum.textContent = "看提示詞內容";
-      sum.style.cssText = "color:var(--muted);font-size:13px;cursor:pointer";
-      det.appendChild(sum);
       var pta = document.createElement("textarea");
       pta.className = "prompt-box"; pta.readOnly = true; pta.value = cur.prompt;
-      pta.style.marginTop = "10px";
-      det.appendChild(pta);
-      pathBox.appendChild(det);
+      pta.style.marginTop = "14px";
+      pathBox.appendChild(pta);
       var cpBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + cur.btn + "</button>");
       cpBtn.addEventListener("click", function(){
         if (navigator.clipboard && navigator.clipboard.writeText) {
