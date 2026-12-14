@@ -392,12 +392,12 @@
             function(){ toast("複製失敗"); });
         } else toast("這個瀏覽器不支援複製");
       }
-      var shareBtn = $('<button class="primary" style="margin-top:6px;margin-right:8px">複製應用連結</button>');
+      var shareBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製應用連結</button>');
       shareBtn.addEventListener("click", function(){
         copyText(location.origin + location.pathname, "已複製應用連結");
       });
       shareBox.appendChild(shareBtn);
-      var shareSheetBtn = $('<button class="icon-btn" style="margin-top:6px">複製帶 Sheet ID 的連結</button>');
+      var shareSheetBtn = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:13px 22px;border-radius:14px;font-size:16px">複製帶 Sheet ID 的連結</button>');
       shareSheetBtn.addEventListener("click", function(){
         var id = sheetId();
         if (!id) { toast("還沒有選擇 Sheet"); return; }
