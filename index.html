@@ -141,9 +141,11 @@
     return safeHttps(v);
   }
   // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
-  var memToken = "", memTokenExp = 0, tokenClient = null, pendingLogin = false;
+  var tokenClient = null, pendingLogin = false;
   function token(){
-    return (memToken && Date.now() < memTokenExp - 60000) ? memToken : "";
+    var t = localStorage.getItem(LS.token);
+    var exp = parseInt(localStorage.getItem(LS.tokenExp)||"0",10);
+    return (t && Date.now() < exp - 60000) ? t : "";
   }
   function ensureTokenClient(cb){
     if (tokenClient) { cb(); return; }
@@ -155,8 +157,8 @@
         scope: "https://www.googleapis.com/auth/drive.file",
         callback: function(resp){
           if (resp && resp.access_token) {
-            memToken = resp.access_token;
-            memTokenExp = Date.now() + (parseInt(resp.expires_in||"3600",10) * 1000);
+            localStorage.setItem(LS.token, resp.access_token);
+            localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
             localStorage.setItem("recipeApp.authorized", "1");
             state.justLoggedIn = pendingLogin; pendingLogin = false;
             if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
@@ -187,7 +189,6 @@
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
-    memToken = ""; memTokenExp = 0;
     localStorage.removeItem("recipeApp.authorized");
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
@@ -808,6 +809,7 @@
   // 有離線快取就先顯示列表，token 等使用者按「更新／登入」時再取。
   state.view = loadCache() ? "list" : "login";
   render();
+  if (token() && sheetId()) fetchRecipes();
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
