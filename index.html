@@ -526,11 +526,17 @@
     else if (state.recipes.length) statusH = "離線快取" + (syncTextH ? "・上次同步 " + syncTextH : "");
     var rb = document.getElementById("btn-refresh");
     var dotColor = state.loading ? "#e0a458" : (loggedIn ? "#7ab648" : "#8a7a68");
-    var subH = state.loading ? "同步中…" : (syncTextH || (loggedIn ? "已登入" : "離線快取"));
-    rb.innerHTML = "<span style='display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1.25'>"
-      + "<span style='display:inline-flex;align-items:center;gap:6px'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:15px;height:15px'><polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/></svg>同步"
-      + "<span style='width:7px;height:7px;border-radius:50%;background:" + dotColor + "'></span></span>"
-      + "<span style='font-size:10px;color:var(--muted);margin-left:21px'>" + esc(subH) + "</span></span>";
+    var timeH = "";
+    if (syncAtH) {
+      var dH = new Date(syncAtH), nowH = new Date();
+      timeH = (dH.toDateString() === nowH.toDateString())
+        ? dH.toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false })
+        : syncTextH;
+    }
+    rb.innerHTML = "<span style='position:relative;display:inline-flex'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:16px;height:16px'><polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/></svg>"
+      + "<span style='position:absolute;top:-2px;right:-3px;width:7px;height:7px;border-radius:50%;background:" + dotColor + ";border:1.5px solid var(--bg)'></span></span>"
+      + "<span>同步</span>"
+      + "";
     rb.title = statusH || "重新載入";
     document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").style.display = (loggedIn || state.recipes.length) ? "" : "none";
