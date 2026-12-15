@@ -159,7 +159,8 @@
             memTokenExp = Date.now() + (parseInt(resp.expires_in||"3600",10) * 1000);
             localStorage.setItem("recipeApp.authorized", "1");
             state.justLoggedIn = pendingLogin; pendingLogin = false;
-            if (sheetId()) fetchRecipes();
+            if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
+            else if (sheetId()) fetchRecipes();
             else { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
           } else {
             pendingLogin = false;
@@ -525,7 +526,7 @@
     else if (state.recipes.length) statusH = "離線快取" + (syncTextH ? "・上次同步 " + syncTextH : "");
     document.getElementById("sync-status").textContent = statusH;
     document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
-    document.getElementById("btn-settings").style.display = loggedIn ? "" : "none";
+    document.getElementById("btn-settings").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
     var app = document.getElementById("app");
     app.innerHTML = "";
@@ -592,13 +593,13 @@
       return;
     }
 
-    if (state.view === "settings" && token()) {
+    if (state.view === "settings") {
       var wrap = $('<div></div>');
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
         + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取；想換一張表，再選一次即可。</p>"
         + (sheetId() ? "<p class='hint'>目前使用的 Sheet ID：" + esc(sheetId()) + "</p>" : "");
-      var pickBtn = $('<button class="primary">選擇我的食譜 Sheet</button>');
-      pickBtn.addEventListener("click", openPicker);
+      var pickBtn = $('<button class="primary">' + (token() ? "選擇我的食譜 Sheet" : "登入後選擇食譜 Sheet") + '</button>');
+      pickBtn.addEventListener("click", function(){ if (token()) openPicker(); else { state.pendingPick = true; login(); } });
       wrap.appendChild(pickBtn);
       var shareBox = $('<div style="margin-top:26px"></div>');
       shareBox.innerHTML = "<h3 style='margin:0 0 6px'>分享這個應用</h3>"
@@ -669,7 +670,7 @@
       var btnStyle = "padding:11px 22px;font-size:16px";
       clearBtn.setAttribute("style", btnStyle);
       actions.appendChild(clearBtn);
-      var out = $('<button class="icon-btn" style="' + btnStyle + '">登出 Google 帳號</button>');
+      var out = $('<button class="icon-btn" style="' + btnStyle + '">' + (token() ? "登出 Google 帳號" : "登出並清除本機資料") + '</button>');
       out.addEventListener("click", function(){ logout(); state.view="login"; render(); });
       actions.appendChild(out);
       var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
@@ -781,7 +782,7 @@
     fetchRecipes();
   });
   document.getElementById("btn-settings").addEventListener("click", function(){
-    if (!token()) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
+    if (!token() && !state.recipes.length) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
     state.view = state.view === "settings" ? "list" : "settings";
     state.error = ""; render(); window.scrollTo(0,0);
   });
