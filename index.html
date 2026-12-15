@@ -973,12 +973,14 @@
       if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
       var shareBtn = $('<button class="icon-btn" style="padding:11px 22px;font-size:16px;margin:18px 0 24px">分享這道食譜</button>');
       shareBtn.addEventListener("click", function(){
-        var parts = [r.title];
+        var parts = [];
+        var url0 = safeHttps(r.sourceUrl);
+        if (url0) parts.push(url0);
+        parts.push(r.title);
         if (r.ingredients) parts.push("\n食材\n" + r.ingredients);
         if (r.steps) parts.push("\n做法\n" + r.steps);
         if (r.notes) parts.push("\n備註\n" + r.notes);
-        var url = safeHttps(r.sourceUrl);
-        if (url) parts.push("\n原始連結：" + url);
+
         var text = parts.join("\n");
         if (navigator.share) navigator.share({ title: r.title, text: text }).catch(function(){});
         else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ toast("已複製食譜文字"); });
