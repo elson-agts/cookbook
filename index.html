@@ -561,8 +561,8 @@
         box.appendChild(off);
       }
       var paths = [
-        { key: "personal", label: "建立自己的", desc: "複製提示詞給你的 agent，請它幫你建好食譜 Sheet。想邀朋友共編，建好後把 Sheet 分享給他們即可。", prompt: setupPromptText(), btn: "複製建立提示詞" },
-        { key: "join", label: "加入別人的", desc: sheetId() ? "共用 Sheet 已帶入提示詞，複製貼給你的 agent 即可。" : "把發起者給你的 Sheet 連結填進提示詞，貼給你的 agent。", prompt: joinPromptText(sheetId()), btn: "複製加入提示詞" }
+        { key: "personal", label: "建立自己的", desc: "複製提示詞給你的 agent，請它建好食譜 Sheet；它會回傳網站連結，開啟後登入選表，再傳第一道食譜連結給它。想邀朋友共編，建好後把 Sheet 分享給他們即可。", prompt: setupPromptText(), btn: "複製建立提示詞" },
+        { key: "join", label: "加入別人的", desc: sheetId() ? "先按上方登入、在檔案選擇器選這張表，就能看食譜。想一起共編，再把提示詞複製給你的 agent（共用 Sheet 已帶入）。" : "先請發起者把 Sheet 分享給你的 Google 帳號，登入後選表就能看；想共編，再把 Sheet 連結填進提示詞給你的 agent。", prompt: joinPromptText(sheetId()), btn: "複製加入提示詞" }
       ];
       var pathBox = $('<div style="margin-top:26px"></div>');
       pathBox.innerHTML = "<div style='display:flex;align-items:center;gap:14px;margin:10px 0 22px'><span style='flex:1;border-top:1px solid var(--line)'></span><span class='hint'>第一次使用？</span><span style='flex:1;border-top:1px solid var(--line)'></span></div>";
@@ -750,7 +750,12 @@
     if (list.length !== state.recipes.length) metaText += "，符合 " + list.length + " 道";
     app.appendChild($('<div class="meta">' + esc(metaText) + "</div>"));
     if (!list.length && !state.loading) {
-      app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
+      if (!state.recipes.length && token())
+        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再按「更新」。</div>'));
+      else if (!state.recipes.length)
+        app.appendChild($('<div class="empty">還沒有食譜。</div>'));
+      else
+        app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
     }
     list.forEach(function(r){
       var card = $('<div class="card"></div>');
