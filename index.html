@@ -110,7 +110,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0 };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" } };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -350,10 +350,56 @@
     state.recipes.forEach(function(r){ r.tags.forEach(function(t){ seen[t]=true; }); });
     return Object.keys(seen).sort();
   }
+  function platformOf(r){
+    var key = ((r.sourceName||"") + " " + (r.sourceUrl||"")).toLowerCase();
+    if (key.indexOf("threads") !== -1) return "Threads";
+    if (key.indexOf("facebook") !== -1 || key.indexOf("fb.com") !== -1) return "Facebook";
+    if (key.indexOf("youtube") !== -1 || key.indexOf("youtu.be") !== -1) return "YouTube";
+    if (key.indexOf("instagram") !== -1) return "Instagram";
+    return "其他";
+  }
+  var TAG_CATS = [
+    ["主食材", ["豬肉","牛肉","雞肉","羊肉","海鮮","蝦","魚","貝類","蔬菜","蛋","豆腐","菇類"]],
+    ["烹調方式", ["煎","炒","煮","蒸","烤","炸","滷","涼拌","燉","燙"]],
+    ["菜式", ["湯","飯","麵","主菜","小菜","甜點","沙拉","粥","鍋物"]],
+    ["菜系風格", ["日式","台式","韓式","義式","泰式","中式","西式","法式"]],
+    ["情境", ["快炒","便當","下酒","宴客","家常","減脂","快速"]]
+  ];
+  function tagCat(t){
+    for (var i=0;i<TAG_CATS.length;i++) if (TAG_CATS[i][1].indexOf(t) !== -1) return TAG_CATS[i][0];
+    return "其他";
+  }
+  function timeMatch(dateStr, range){
+    if (!range) return true;
+    var d = new Date(dateStr + "T00:00:00");
+    if (isNaN(d)) return false;
+    var now = new Date(); now.setHours(0,0,0,0);
+    var day = 86400000;
+    if (range === "today") return d.getTime() === now.getTime();
+    if (range === "yesterday") return d.getTime() === now.getTime() - day;
+    if (range === "week") { var mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay()+6)%7)); return d >= mon && d <= now; }
+    if (range === "lastweek") { var mon2 = new Date(now); mon2.setDate(now.getDate() - ((now.getDay()+6)%7) - 7); var sun2 = new Date(mon2.getTime() + 6*day); return d >= mon2 && d <= sun2; }
+    if (range === "month") return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    if (range === "halfyear") return d >= new Date(now.getTime() - 182*day) && d <= now;
+    if (range === "year") return d.getFullYear() === now.getFullYear();
+    if (range === "lastyear") return d.getFullYear() === now.getFullYear() - 1;
+    if (range === "earlier") return d.getFullYear() < now.getFullYear() - 1;
+    return true;
+  }
+  function activeFilterCount(){
+    var f = state.filters, n = 0;
+    ["editor","platform","channel","time"].forEach(function(k){ if (f[k]) n++; });
+    return n;
+  }
   function filtered(){
     var q = state.query.trim().toLowerCase();
     return state.recipes.filter(function(r){
       if (state.tags.length && !state.tags.every(function(t){ return r.tags.indexOf(t) !== -1; })) return false;
+      var f = state.filters;
+      if (f.editor && r.editor !== f.editor) return false;
+      if (f.platform && platformOf(r) !== f.platform) return false;
+      if (f.channel && sourceAuthor(r) !== f.channel) return false;
+      if (f.time && !timeMatch(r.addedDate, f.time)) return false;
       if (!q) return true;
       var hay = (r.title + " " + r.tags.join(" ") + " " + r.ingredients).toLowerCase();
       return hay.indexOf(q) !== -1;
@@ -536,6 +582,61 @@
     ].join("\n");
   }
 
+  function openFilterSheet(){
+    var overlay = $('<div class="overlay"></div>');
+    var prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function close(){ overlay.remove(); document.body.style.overflow = prevOverflow; render(); }
+    overlay.addEventListener("click", function(e){ if (e.target === overlay) close(); });
+    var sheet = $('<div class="sheet"></div>');
+    function uniq(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
+    function group(title, options, current, onPick){
+      if (options.length <= 1 && title !== "收錄時間") return;
+      var h = $('<div class="hint" style="margin:16px 0 8px;font-weight:600"></div>'); h.textContent = title; sheet.appendChild(h);
+      var bar = $('<div class="tags"></div>');
+      options.forEach(function(opt){
+        var b = $('<button class="tag' + (current === opt.value ? " on" : "") + '">' + esc(opt.label) + "</button>");
+        b.addEventListener("click", function(){ onPick(opt.value); rebuild(); });
+        bar.appendChild(b);
+      });
+      sheet.appendChild(bar);
+    }
+    function rebuild(){
+      sheet.innerHTML = "";
+      var head = $('<div style="display:flex;justify-content:space-between;align-items:center"></div>');
+      head.innerHTML = "<h3>進階篩選</h3>";
+      var clear = $('<button class="tag">清除全部</button>');
+      clear.addEventListener("click", function(){ state.filters = { editor:"", platform:"", channel:"", time:"" }; state.tags = []; rebuild(); });
+      head.appendChild(clear); sheet.appendChild(head);
+      var f = state.filters;
+      group("收錄者", [{label:"全部",value:""}].concat(uniq(state.recipes.map(function(r){return r.editor;})).map(function(v){return {label:v,value:v};})), f.editor, function(v){ f.editor = v; });
+      group("平台", [{label:"全部",value:""}].concat(uniq(state.recipes.map(platformOf)).map(function(v){return {label:v,value:v};})), f.platform, function(v){ f.platform = v; });
+      group("頻道", [{label:"全部",value:""}].concat(uniq(state.recipes.map(sourceAuthor)).map(function(v){return {label:v,value:v};})), f.channel, function(v){ f.channel = v; });
+      group("收錄時間", [["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(p){return {label:p[0],value:p[1]};}), f.time, function(v){ f.time = v; });
+      TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
+        var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
+        if (!tagsIn.length) return;
+        var h = $('<div class="hint" style="margin:16px 0 8px;font-weight:600"></div>'); h.textContent = "標籤・" + cat[0]; sheet.appendChild(h);
+        var bar = $('<div class="tags"></div>');
+        tagsIn.forEach(function(t){
+          var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '">' + esc(t) + "</button>");
+          b.addEventListener("click", function(){
+            var i = state.tags.indexOf(t);
+            if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
+            rebuild();
+          });
+          bar.appendChild(b);
+        });
+        sheet.appendChild(bar);
+      });
+      var apply = $('<button class="primary" style="width:100%;margin-top:20px">套用（符合 ' + filtered().length + ' 道）</button>');
+      apply.addEventListener("click", close);
+      sheet.appendChild(apply);
+    }
+    rebuild();
+    overlay.appendChild(sheet);
+    document.body.appendChild(overlay);
+  }
   var _searchEl = null, _composing = false;
   function searchEl(){
     if (_searchEl) return _searchEl;
@@ -764,9 +865,16 @@
       pickCard.appendChild(pickNow);
       app.appendChild(pickCard);
     }
+    var searchRow = $('<div style="display:flex;gap:8px"></div>');
     var search = searchEl();
     if (search.value !== state.query) search.value = state.query;
-    app.appendChild(search);
+    search.style.flex = "1"; search.style.minWidth = "0";
+    searchRow.appendChild(search);
+    var fc = activeFilterCount();
+    var advBtn = $('<button class="tag' + (fc ? " on" : "") + '" style="border-radius:12px;padding:10px 14px;white-space:nowrap">進階篩選' + (fc ? "・" + fc : "") + "</button>");
+    advBtn.addEventListener("click", openFilterSheet);
+    searchRow.appendChild(advBtn);
+    app.appendChild(searchRow);
 
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
