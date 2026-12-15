@@ -948,7 +948,7 @@
       var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
       backBtn.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
       d.appendChild(backBtn);
-      var html = "<h2>" + esc(r.title) + "</h2>";
+      var html = "<div style='display:flex;align-items:flex-start;gap:12px'><h2 style='flex:1;margin:0'>" + esc(r.title) + "</h2><button class='icon-btn' id='btn-share' style='flex:none'>分享</button></div>";
       var img = recipeImage(r);
       if (img) html += "<img class='hero' src='" + esc(img) + "' alt='" + esc(r.title) + "'>";
       var sub = [];
@@ -971,7 +971,7 @@
       d.insertAdjacentHTML("beforeend", html);
       var shopBtn = d.querySelector("#btn-shopping");
       if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
-      var shareBtn = $('<button class="icon-btn" style="padding:11px 22px;font-size:16px;margin:18px 0 24px">分享這道食譜</button>');
+      var shareBtn = d.querySelector("#btn-share");
       shareBtn.addEventListener("click", function(){
         var parts = [];
         var url0 = safeHttps(r.sourceUrl);
@@ -985,7 +985,7 @@
         if (navigator.share) navigator.share({ title: r.title, text: text }).catch(function(){});
         else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ toast("已複製食譜文字"); });
       });
-      d.appendChild(shareBtn);
+
       app.appendChild(d);
       return;
     }
