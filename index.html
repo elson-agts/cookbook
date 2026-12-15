@@ -101,7 +101,7 @@
   .fb.open .fb-search .sicon{display:flex}
   .fb-menus{flex:0 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;opacity:0;transition:flex .9s linear,opacity .4s ease}
   .fb-menus::-webkit-scrollbar{display:none}
-  .fb.open .fb-menus{flex:1 1 auto;opacity:1}
+  .fb.open .fb-menus{opacity:1}
   .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
   .fb-panel.show{opacity:1;transform:none;pointer-events:auto}
 </style>
@@ -350,6 +350,9 @@
       state.loading = false; state.syncFailed = false;
       var validTags = allTags();
       state.tags = state.tags.filter(function(t){ return validTags.indexOf(t) !== -1; });
+      if (state.filters.editor && !state.recipes.some(function(r){ return r.editor === state.filters.editor; })) state.filters.editor = "";
+      if (state.filters.platform && !state.recipes.some(function(r){ return platformOf(r) === state.filters.platform; })) state.filters.platform = "";
+      if (state.filters.channel && !state.recipes.some(function(r){ return sourceAuthor(r) === state.filters.channel; })) state.filters.channel = "";
       if (state.view === "login") state.view = "list";
       render();
     }).catch(function(err){
@@ -540,7 +543,7 @@
         .addView(sharedView)
         .setCallback(function(data){
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
-            if (data.docs[0].id !== sheetId()) { state.recipes = []; state.editors = {}; state.tags = []; state.query = ""; state.fromCache = false; state.reqSeq++; state.loading = false; }
+            if (data.docs[0].id !== sheetId()) { state.recipes = []; state.editors = {}; state.tags = []; state.query = ""; state.filters = { editor:"", platform:"", channel:"", time:"" }; state.openMenu = ""; state.fromCache = false; state.reqSeq++; state.loading = false; }
             localStorage.setItem(LS.sheetId, data.docs[0].id);
             localStorage.setItem(LS.pickedSheetId, data.docs[0].id);
             state.needsPick = false;
@@ -611,9 +614,9 @@
     var editors = uniqVals(state.recipes.map(function(r){ return r.editor; }));
     if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", value: state.filters.editor, options:[{label:"全部",value:""}].concat(editors.map(function(v){return {label:v,value:v};})) });
     var platforms = uniqVals(state.recipes.map(platformOf));
-    if (platforms.length > 1) menus.push({ key:"platform", label:"平台", value: state.filters.platform, options:[{label:"全部",value:""}].concat(platforms.map(function(v){return {label:v,value:v};})) });
+    menus.push({ key:"platform", label:"平台", value: state.filters.platform, options:[{label:"全部",value:""}].concat(platforms.map(function(v){return {label:v,value:v};})) });
     var channels = uniqVals(state.recipes.map(sourceAuthor));
-    if (channels.length > 1) menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
+    menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
     menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
     menus.push({ key:"tags", label:"標籤", value: state.tags.length ? state.tags.length + " 個" : "", options: [] });
     return menus;
@@ -640,7 +643,16 @@
     wrap.appendChild(panel);
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._menus = menusEl; _fb._panel = panel;
     document.addEventListener("click", function(e){
-      if (state.openMenu && !wrap.contains(e.target)) { state.openMenu = ""; updateFilterBar(); }
+      if (!state.openMenu) return;
+      var path = e.composedPath ? e.composedPath() : [];
+      if (path.indexOf(wrap) === -1) { state.openMenu = ""; updateFilterBar(); }
+    }, true);
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && state.openMenu) {
+        var key = state.openMenu; state.openMenu = ""; updateFilterBar();
+        var btn = _fb._menus.querySelector('[data-menu="' + key + '"]');
+        if (btn) btn.focus();
+      }
     });
     updateFilterBar();
     return _fb;
@@ -654,7 +666,14 @@
     if (fc && !badge) { badge = document.createElement("span"); badge.className = "badge"; _fb._adv.appendChild(badge); }
     if (badge) { badge.textContent = fc; badge.style.display = fc ? "" : "none"; }
     var menus = menuDefs();
-    var scrollLeft = _fb._menus.scrollLeft;
+    var sig = menus.map(function(m){ return m.key; }).join(",");
+    if (_fb._menuSig === sig) {
+      menus.forEach(function(m){
+        var b = _fb._menus.querySelector('[data-menu="' + m.key + '"]');
+        if (b) { b.className = "tag" + (m.value ? " on" : ""); b.textContent = m.label + (m.value ? "：" + m.value : "") + " ▾"; }
+      });
+    } else {
+    _fb._menuSig = sig;
     _fb._menus.innerHTML = "";
     menus.forEach(function(m){
       var b = document.createElement("button");
@@ -667,14 +686,27 @@
         state.openMenu = state.openMenu === m.key ? "" : m.key;
         updateFilterBar();
         var box = _fb._menus;
-        var target = b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2;
+        var br = b.getBoundingClientRect(), xr = box.getBoundingClientRect();
+        if (br.left >= xr.left && br.right <= xr.right) return;
+        var target = box.scrollLeft + (br.left + br.width/2) - (xr.left + xr.width/2);
+        target = Math.max(0, Math.min(target, box.scrollWidth - box.clientWidth));
         if (Math.abs(box.scrollLeft - target) > 4) box.scrollTo({ left: target, behavior: "smooth" });
       });
       _fb._menus.appendChild(b);
     });
-    _fb._menus.scrollLeft = scrollLeft;
+    }
     var panel = _fb._panel;
-    if (!state.openMenu) { panel.classList.remove("show"); return; }
+    if (!state.openMenu) { panel.classList.remove("show"); _fb._panelKey = ""; return; }
+    if (_fb._panelKey === state.openMenu && panel.children.length) {
+      panel.querySelectorAll("[data-opt]").forEach(function(b){
+        var on = state.openMenu === "tags" ? state.tags.indexOf(b.getAttribute("data-opt")) !== -1
+          : state.filters[state.openMenu] === b.getAttribute("data-opt");
+        b.classList.toggle("on", on);
+      });
+      panel.classList.add("show");
+      return;
+    }
+    _fb._panelKey = state.openMenu;
     panel.innerHTML = "";
     if (state.openMenu === "tags") {
       TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
@@ -685,7 +717,7 @@
         tagsIn.forEach(function(t){
           var b = document.createElement("button");
           b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
-          b.style.padding = "7px 0"; b.textContent = t;
+          b.style.padding = "7px 0"; b.textContent = t; b.setAttribute("data-opt", t);
           b.addEventListener("click", function(){
             var i = state.tags.indexOf(t);
             if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
@@ -705,7 +737,7 @@
           var b = document.createElement("button");
           b.className = "tag" + (state.filters[cur.key] === opt.value ? " on" : "");
           b.style.cssText = "padding:9px 6px;border-radius:10px";
-          b.textContent = opt.label;
+          b.textContent = opt.label; b.setAttribute("data-opt", opt.value);
           b.addEventListener("click", function(){
             state.filters[cur.key] = opt.value; state.openMenu = ""; state.showCount = 30; render();
           });
