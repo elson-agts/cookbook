@@ -645,6 +645,10 @@
     var panel = document.createElement("div"); panel.className = "fb-panel";
     wrap.appendChild(panel);
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._menus = menusEl; _fb._panel = panel;
+    var scrim = $('<div class="fb-scrim"></div>');
+    scrim.addEventListener("click", function(){ state.openMenu = ""; updateFilterBar(); });
+    document.body.appendChild(scrim);
+    _fb._scrim = scrim;
     document.addEventListener("click", function(e){
       if (!state.openMenu) return;
       var path = e.composedPath ? e.composedPath() : [];
