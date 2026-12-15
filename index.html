@@ -110,7 +110,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tag: "", view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -338,7 +338,7 @@
   function filtered(){
     var q = state.query.trim().toLowerCase();
     return state.recipes.filter(function(r){
-      if (state.tag && r.tags.indexOf(state.tag) === -1) return false;
+      if (state.tags.length && !state.tags.every(function(t){ return r.tags.indexOf(t) !== -1; })) return false;
       if (!q) return true;
       var hay = (r.title + " " + r.tags.join(" ") + " " + r.ingredients).toLowerCase();
       return hay.indexOf(q) !== -1;
@@ -737,12 +737,16 @@
     app.appendChild(search);
 
     var tags = allTags();
-    if (state.tag) tags = [state.tag].concat(tags.filter(function(t){ return t !== state.tag; }));
+    tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
     if (tags.length) {
       var tagBar = $('<div class="tags"></div>');
       tags.forEach(function(t){
-        var b = $('<button class="tag' + (state.tag===t ? " on" : "") + '">' + esc(t) + "</button>");
-        b.addEventListener("click", function(){ state.tag = (state.tag===t ? "" : t); render(); });
+        var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '">' + esc(t) + "</button>");
+        b.addEventListener("click", function(){
+          var i = state.tags.indexOf(t);
+          if (i === -1) state.tags.push(t); else state.tags.splice(i, 1);
+          render();
+        });
         tagBar.appendChild(b);
       });
       app.appendChild(tagBar);
