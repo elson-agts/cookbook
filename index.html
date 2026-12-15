@@ -759,7 +759,7 @@
     app.appendChild($('<div class="meta">' + esc(metaText) + "</div>"));
     if (!list.length && !state.loading) {
       if (!state.recipes.length && token())
-        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再按「更新」。</div>'));
+        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再按「同步」。</div>'));
       else if (!state.recipes.length)
         app.appendChild($('<div class="empty">還沒有食譜。</div>'));
       else
