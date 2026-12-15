@@ -166,7 +166,7 @@
             state.justLoggedIn = pendingLogin; pendingLogin = false;
             if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
             else if (sheetId()) fetchRecipes();
-            else { state.view = "settings"; state.needsPick = true; render(); if (state.justLoggedIn) setTimeout(openPicker, 400); }
+            else { state.view = "settings"; state.needsPick = true; render(); }
           } else {
             pendingLogin = false;
             if (state.view !== "login") { state.view = "login"; render(); }
@@ -336,7 +336,7 @@
       state.loading = false; state.syncFailed = true;
       if (String(err.message||"").indexOf("授權") !== -1) {
         state.needsPick = true;
-        if (state.justLoggedIn) { state.justLoggedIn = false; setTimeout(openPicker, 400); }
+        state.justLoggedIn = false;
       }
       state.error = err.message || String(err);
       if (!state.recipes.length) loadCache();
@@ -619,6 +619,7 @@
       var wrap = $('<div></div>');
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
         + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取；想換一張表，再選一次即可。</p>"
+        + (!sheetId() ? "<p class='hint'>按下方按鈕會開啟 Google 檔案選擇器：在搜尋框輸入你的食譜表名稱（例如 cookbook）找到它，點選即可。若是別人分享給你的表，先確認對方已把 Sheet 分享到你登入的帳號，再搜尋表名。</p>" : "")
         + (sheetId() ? "<p class='hint'>目前使用的 Sheet ID：" + esc(sheetId()) + "</p>" : "");
       var pickBtn = $('<button class="primary">' + (token() ? "選擇我的食譜 Sheet" : "登入後選擇食譜 Sheet") + '</button>');
       pickBtn.addEventListener("click", function(){ if (token()) openPicker(); else { state.pendingPick = true; login(); } });
