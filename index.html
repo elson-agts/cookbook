@@ -110,7 +110,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30 };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0 };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -121,6 +121,7 @@
   function consumeSheetParam(){
     var q = new URLSearchParams(location.search).get("sheet");
     if (!q) return;
+    state.introPath = "join";
     if (q !== localStorage.getItem(LS.sheetId)) {
       localStorage.setItem(LS.sheetId, q);
       state.recipes = []; state.editors = {}; state.fromCache = false;
@@ -145,7 +146,9 @@
   function token(){
     var t = localStorage.getItem(LS.token);
     var exp = parseInt(localStorage.getItem(LS.tokenExp)||"0",10);
-    return (t && Date.now() < exp - 60000) ? t : "";
+    if (t && Date.now() < exp - 60000) return t;
+    if (t) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); }
+    return "";
   }
   function ensureTokenClient(cb){
     if (tokenClient) { cb(); return; }
@@ -189,6 +192,7 @@
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
+    state.reqSeq++; state.loading = false;
     localStorage.removeItem("recipeApp.authorized");
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
@@ -253,7 +257,7 @@
     });
   }
 
-  function cacheKey(){ return LS.cache + "." + sheetId(); }
+  function cacheKey(id){ return LS.cache + "." + (id || sheetId()); }
   function loadCache(){
     try {
       if (!sheetId()) return false;
@@ -271,36 +275,43 @@
     if (!id) { state.view = "settings"; state.error = "還沒有指定要讀取的 Google Sheet。請按下方「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡選你的食譜表。"; render(); return; }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
+    if (state.loading) return;
+    var seq = ++state.reqSeq;
     state.loading = true; state.error = ""; render();
     var tab = CFG.SHEET_TAB || "recipes";
-    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:K1001") + "&ranges=" + encodeURIComponent("editors!A2:B1000");
+    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:K1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000");
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
-      if (res.status === 401) { logout(); throw new Error("登入已過期，請重新登入。"); }
+      if (seq !== state.reqSeq) return null;
+      if (res.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已過期，請重新登入。"); }
       if (res.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
       if (res.status === 404) throw new Error("找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。");
       if (res.status === 400) {
         // 對方的 Sheet 可能還沒有 editors 分頁，退回只讀 recipes
-        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A1:K1001"), {
+        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A1:K1002"), {
           headers: { "Authorization": "Bearer " + t }
         }).then(function(r2){
-          if (!r2.ok) throw new Error("讀不到 recipes 分頁。請確認這張表有 recipes 分頁，且表頭是 id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor。");
+          if (r2.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已過期，請重新登入。"); }
+          if (r2.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
+          if (r2.status === 404) throw new Error("找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。");
+          if (!r2.ok) throw new Error("讀不到 recipes 分頁（HTTP " + r2.status + "）。請確認這張表有 recipes 分頁，且表頭正確；若是暫時性錯誤，稍後再同步。");
           return r2.json().then(function(d){ return { valueRanges: [{ values: d.values }] }; });
         });
       }
       if (!res.ok) throw new Error("讀取失敗（HTTP " + res.status + "），請稍後再試。");
       return res.json();
     }).then(function(data){
+      if (!data || seq !== state.reqSeq || id !== sheetId()) return;
       var vr = data.valueRanges || [];
       var allRows = (vr[0] && vr[0].values) || [];
       var header = (allRows[0] || []).join(",");
       state.notice = "";
-      if (header.indexOf("id") !== 0 || header.indexOf("title") === -1)
+      if (header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor")
         state.notice = "提醒：recipes 表頭與約定格式不同，顯示可能不正確。";
-      if (allRows.length >= 1001)
+      if (allRows.length > 1001)
         state.notice = (state.notice ? state.notice + " " : "") + "食譜超過 1000 道，目前只顯示前 1000 道。";
-      state.recipes = rowsToRecipes(allRows.slice(1));
+      state.recipes = rowsToRecipes(allRows.slice(1, 1001));
       var seenIds = {}, dup = false;
       state.recipes.forEach(function(r){ if (r.id && seenIds[r.id]) dup = true; seenIds[r.id] = true; });
       if (dup) state.notice = (state.notice ? state.notice + " " : "") + "提醒：有重複的食譜 id，詳情可能開到另一道。";
@@ -309,17 +320,20 @@
       state.fromCache = false;
       state.needsPick = false;
       try {
-        localStorage.setItem(cacheKey(), JSON.stringify(state.recipes));
-        localStorage.setItem(cacheKey() + ".editors", JSON.stringify(state.editors));
-        localStorage.setItem(cacheKey() + ".at", new Date().toISOString());
+        localStorage.setItem(cacheKey(id), JSON.stringify(state.recipes));
+        localStorage.setItem(cacheKey(id) + ".editors", JSON.stringify(state.editors));
+        localStorage.setItem(cacheKey(id) + ".at", new Date().toISOString());
       } catch(e3) {
         state.notice = (state.notice ? state.notice + " " : "") + "這次未能存成離線快照（本機空間不足），資料照常顯示。";
       }
-      state.loading = false;
+      state.loading = false; state.syncFailed = false;
+      var validTags = allTags();
+      state.tags = state.tags.filter(function(t){ return validTags.indexOf(t) !== -1; });
       if (state.view === "login") state.view = "list";
       render();
     }).catch(function(err){
-      state.loading = false;
+      if (seq !== state.reqSeq) return;
+      state.loading = false; state.syncFailed = true;
       if (String(err.message||"").indexOf("授權") !== -1) {
         state.needsPick = true;
         if (state.justLoggedIn) { state.justLoggedIn = false; setTimeout(openPicker, 400); }
@@ -370,12 +384,15 @@
     var sheet = $('<div class="sheet"></div>');
     sheet.innerHTML = "<h3>購買清單</h3><div class='hint'>" + esc(r.title) + "・點項目打勾，買好的會劃掉</div>";
     var listBox = document.createElement("div");
+    var seenItem = {};
     items.forEach(function(item){
-      var row = $('<label class="todo' + (done[item] ? " done" : "") + '"></label>');
+      seenItem[item] = (seenItem[item] || 0) + 1;
+      var itemKey = item + "#" + seenItem[item];
+      var row = $('<label class="todo' + (done[itemKey] ? " done" : "") + '"></label>');
       var cb = document.createElement("input");
-      cb.type = "checkbox"; cb.checked = !!done[item];
+      cb.type = "checkbox"; cb.checked = !!done[itemKey];
       cb.addEventListener("change", function(){
-        done[item] = cb.checked;
+        done[itemKey] = cb.checked;
         localStorage.setItem(key, JSON.stringify(done));
         row.classList.toggle("done", cb.checked);
       });
@@ -385,7 +402,8 @@
     });
     sheet.appendChild(listBox);
     function remainingText(){
-      var left = items.filter(function(i){ return !done[i]; });
+      var seen2 = {};
+      var left = items.filter(function(i){ seen2[i] = (seen2[i] || 0) + 1; return !done[i + "#" + seen2[i]]; });
       if (!left.length) return "";
       return "購買清單（" + r.title + "）\n" + left.map(function(i){ return "・" + i; }).join("\n");
     }
@@ -455,6 +473,7 @@
         .addView(sharedView)
         .setCallback(function(data){
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
+            if (data.docs[0].id !== sheetId()) { state.recipes = []; state.editors = {}; state.tags = []; state.query = ""; state.fromCache = false; state.reqSeq++; state.loading = false; }
             localStorage.setItem(LS.sheetId, data.docs[0].id);
             localStorage.setItem(LS.pickedSheetId, data.docs[0].id);
             state.needsPick = false;
@@ -479,7 +498,7 @@
       "",
       "之後寫入食譜的規則：",
       "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
-      "- id 用 r + 日期 + 序號（例如 r20261214-01），不可重複；title 料理名稱；tags 2–4 個逗號分隔",
+      "- id 用 UUID（不可重複），不可重複；title 料理名稱；tags 2–4 個逗號分隔",
       "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
       "- source_name 來源平台與作者；source_url 原文連結；added_date 格式 YYYY-MM-DD；editor 填我的名字",
       "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
@@ -673,7 +692,7 @@
       var btnStyle = "padding:11px 22px;font-size:16px";
       clearBtn.setAttribute("style", btnStyle);
       actions.appendChild(clearBtn);
-      var out = $('<button class="icon-btn" style="' + btnStyle + '">' + (token() ? "登出 Google 帳號" : "登出並清除本機資料") + '</button>');
+      var out = $('<button class="icon-btn" style="' + btnStyle + '">' + (token() ? "登出此食譜 App" : "登出並清除本機資料") + '</button>');
       out.addEventListener("click", function(){ logout(); state.view="login"; render(); });
       actions.appendChild(out);
       var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
@@ -751,14 +770,36 @@
         });
         tagBar.appendChild(b);
       });
+      if (state.tags.length) {
+        var clearTag = $('<button class="tag">清除篩選</button>');
+        clearTag.addEventListener("click", function(){ state.tags = []; state.showCount = 30; render(); });
+        tagBar.appendChild(clearTag);
+      }
       app.appendChild(tagBar);
     }
 
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
-    var metaText = "共 " + state.recipes.length + " 道食譜" + (!token() && state.recipes.length ? "（離線快取）" : "");
-    if (list.length !== state.recipes.length) metaText += "，符合 " + list.length + " 道";
-    app.appendChild($('<div class="meta">' + esc(metaText) + "</div>"));
+    var metaText = "共 " + state.recipes.length + " 道";
+    if (list.length !== state.recipes.length) metaText += "・符合 " + list.length + " 道";
+    var syncAt = localStorage.getItem(cacheKey() + ".at") || "";
+    var syncLabel = "";
+    if (syncAt) {
+      var dS = new Date(syncAt), nowS = new Date(), yS = new Date(nowS - 86400000);
+      var hm = dS.toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+      syncLabel = dS.toDateString() === nowS.toDateString() ? hm
+        : dS.toDateString() === yS.toDateString() ? "昨日 " + hm
+        : (dS.getMonth()+1) + "/" + dS.getDate() + " " + hm;
+    }
+    var statusText;
+    if (state.loading) statusText = "同步中…" + (syncLabel ? "・上次 " + syncLabel : "");
+    else if (state.syncFailed && state.recipes.length) statusText = "同步失敗・顯示上次資料" + (syncLabel ? " " + syncLabel : "");
+    else if (token()) statusText = "已登入" + (syncLabel ? "・" + syncLabel : "・尚未同步");
+    else if (state.recipes.length) statusText = "離線快取" + (syncLabel ? "・" + syncLabel : "");
+    else statusText = "尚未同步";
+    var metaRow = $('<div class="meta" style="display:flex;justify-content:space-between;gap:12px"></div>');
+    metaRow.innerHTML = "<span>" + esc(metaText) + "</span><span style='font-size:12px;opacity:.8;font-variant-numeric:tabular-nums;white-space:nowrap'>" + esc(statusText) + "</span>";
+    app.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && token())
         app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再按「同步」。</div>'));
