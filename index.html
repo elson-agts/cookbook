@@ -536,6 +536,23 @@
     ].join("\n");
   }
 
+  var _searchEl = null, _composing = false;
+  function searchEl(){
+    if (_searchEl) return _searchEl;
+    var el = document.createElement("input");
+    el.className = "search"; el.type = "search"; el.placeholder = "搜尋食譜、食材…";
+    el.addEventListener("compositionstart", function(){ _composing = true; });
+    el.addEventListener("compositionend", function(){
+      _composing = false;
+      state.query = el.value; state.showCount = 30; render();
+    });
+    el.addEventListener("input", function(){
+      if (_composing) return;
+      state.query = el.value; state.showCount = 30; render();
+    });
+    _searchEl = el;
+    return el;
+  }
   function render(){
     var loggedIn = !!token();
     var syncAtH = localStorage.getItem(cacheKey() + ".at") || localStorage.getItem(LS.cacheAt) || "";
@@ -747,14 +764,8 @@
       pickCard.appendChild(pickNow);
       app.appendChild(pickCard);
     }
-    var search = $('<input class="search" type="search" placeholder="搜尋食譜、食材…" value="' + esc(state.query) + '">');
-    search.addEventListener("input", function(){
-      state.query = search.value; state.showCount = 30;
-      var pos = search.selectionStart;
-      render();
-      var s2 = document.querySelector(".search");
-      s2.focus(); s2.setSelectionRange(pos, pos);
-    });
+    var search = searchEl();
+    if (search.value !== state.query) search.value = state.query;
     app.appendChild(search);
 
     var tags = allTags();
