@@ -87,8 +87,8 @@
   .icon-btn-fixed{flex:none;width:48px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
   .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
   .icon-btn-fixed .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 6px}
-  .search-wrap{flex:1;min-width:0;transition:flex .35s ease, width .35s ease, opacity .25s ease}
-  .menu-scroll{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;align-items:stretch;animation:slideIn .35s ease}
+  .search-wrap{flex:1;min-width:0;transition:flex .6s ease, width .6s ease, opacity .4s ease}
+  .menu-scroll{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;align-items:stretch;animation:slideIn .6s ease}
   .menu-scroll::-webkit-scrollbar{display:none}
   @keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
   .float-menu{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);animation:slideIn .25s ease;max-height:60vh;overflow:auto}
@@ -832,7 +832,7 @@
       sw.appendChild(search);
       searchRow.appendChild(sw);
       var advBtn = $('<button class="icon-btn-fixed' + (fc ? " on" : "") + '" aria-label="進階篩選">' + filterIcon + (fc ? '<span class="badge">' + fc + "</span>" : "") + "</button>");
-      advBtn.addEventListener("click", function(){ state.advOpen = true; render(); });
+      advBtn.addEventListener("click", function(){ state.advOpen = true; state.justExpanded = true; render(); });
       searchRow.appendChild(advBtn);
       rowWrap.appendChild(searchRow);
     } else {
@@ -852,14 +852,18 @@
       if (channels.length > 1) menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
       menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
       menus.push({ key:"tags", label:"標籤", value: state.tags.length ? state.tags.length + " 個" : "", options: [] });
-      var menuScroll = $('<div class="menu-scroll"></div>');
+      var menuScroll = $('<div class="menu-scroll"' + (state.justExpanded ? "" : ' style="animation:none"') + '></div>');
+      state.justExpanded = false;
       menus.forEach(function(m){
         var b = $('<button class="tag' + (m.value ? " on" : "") + '" data-menu="' + m.key + '" style="border-radius:12px;padding:10px 14px;white-space:nowrap;flex:none">' + m.label + (m.value ? "：" + esc(m.value) : "") + " ▾</button>");
         b.addEventListener("click", function(){
           state.openMenu = state.openMenu === m.key ? "" : m.key;
           render();
           var el = document.querySelector('[data-menu="' + m.key + '"]');
-          if (el) el.scrollIntoView({ behavior:"smooth", inline:"center", block:"nearest" });
+          if (el && el.parentElement) {
+            var box = el.parentElement;
+            box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+          }
         });
         menuScroll.appendChild(b);
       });
@@ -902,6 +906,16 @@
       }
     }
     app.appendChild(rowWrap);
+    if (state.openMenu) {
+      setTimeout(function(){
+        document.addEventListener("click", function handler(e){
+          if (!e.target.closest(".float-menu") && !e.target.closest("[data-menu]")) {
+            document.removeEventListener("click", handler);
+            state.openMenu = ""; render();
+          }
+        });
+      }, 0);
+    }
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
     if (tags.length) {
