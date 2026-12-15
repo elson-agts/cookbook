@@ -112,7 +112,7 @@
 <body>
 <header>
   <div class="bar">
-    <h1 id="app-title">我的食譜</h1>
+    <h1 id="app-title">我的食譜<span id="title-status" style="font-size:12px;font-weight:400;color:var(--muted);margin-left:6px;vertical-align:baseline"></span></h1>
     <button class="icon-btn" id="btn-refresh" title="重新載入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>更新</button>
     <button class="icon-btn" id="btn-settings" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
   </div>
@@ -1020,12 +1020,13 @@
         : dS.toDateString() === yS.toDateString() ? "昨日 " + hm
         : (dS.getMonth()+1) + "/" + dS.getDate() + " " + hm;
     }
-    var statusText;
-    if (state.loading) statusText = "同步中…" + (syncLabel ? "・上次 " + syncLabel : "");
-    else if (state.syncFailed && state.recipes.length) statusText = "同步失敗・顯示上次資料" + (syncLabel ? " " + syncLabel : "");
-    else if (token()) statusText = "已登入" + (syncLabel ? "・" + syncLabel : "・尚未同步");
-    else if (state.recipes.length) statusText = "離線快取" + (syncLabel ? "・" + syncLabel : "");
-    else statusText = "尚未同步";
+    var statusText = syncLabel ? "上次同步時間：" + syncLabel : "";
+    var titleStatus = "";
+    if (state.loading) titleStatus = "（同步中…）";
+    else if (state.syncFailed && state.recipes.length) titleStatus = "（同步失敗，顯示上次資料）";
+    else if (!token() && state.recipes.length) titleStatus = "（離線快取）";
+    var tsEl = document.getElementById("title-status");
+    if (tsEl) tsEl.textContent = titleStatus;
     var metaRow = $('<div class="meta" style="display:flex;justify-content:space-between;gap:12px"></div>');
     metaRow.innerHTML = "<span>" + esc(metaText) + "</span><span style='font-size:12px;opacity:.8;font-variant-numeric:tabular-nums;white-space:nowrap'>" + esc(statusText) + "</span>";
     app.appendChild(metaRow);
