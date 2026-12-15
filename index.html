@@ -489,12 +489,14 @@
     if (!cart.length) listBox.innerHTML = "<div class='hint'>還沒有加入任何食譜。打開食譜的購買清單，按「加入採買清單」。</div>";
     sheet.appendChild(listBox);
     function remainingText(){
-      var parts = [];
+      var seen = {}, left = [];
       cart.forEach(function(entry){
-        var left = entry.items.filter(function(i){ return !i.done; });
-        if (left.length) parts.push(entry.title + "\n" + left.map(function(i){ return "・" + i.text; }).join("\n"));
+        entry.items.forEach(function(i){
+          var base = i.text.split("（")[0].trim();
+          if (!i.done && !seen[base]) { seen[base] = 1; left.push(i.text); }
+        });
       });
-      return parts.length ? "採買清單\n\n" + parts.join("\n\n") : "";
+      return left.length ? "採買清單\n" + left.map(function(t){ return "・" + t; }).join("\n") : "";
     }
     var rowBtns = $('<div class="row"></div>');
     var copyBtn = $('<button>複製未完成</button>');
@@ -578,7 +580,7 @@
     var addBtn = $('<button class="main">加入採買清單</button>');
     addBtn.addEventListener("click", function(){
       var cart = loadCart();
-      if (cart.some(function(e){ return e.id === r.id; })) { toast("這道已在採買清單裡"); return; }
+      cart = cart.filter(function(e){ return e.id !== r.id; });
       var seen3 = {};
       var leftItems = items.filter(function(i){ seen3[i] = (seen3[i] || 0) + 1; return !done[i + "#" + seen3[i]]; });
       if (!leftItems.length) { toast("這頁都勾掉了，沒有要加入的"); return; }
@@ -878,7 +880,7 @@
     if (badge) { badge.textContent = cartN; badge.style.display = cartN ? "" : "none"; }
     document.getElementById("btn-cart").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").style.display = (loggedIn || state.recipes.length) ? "" : "none";
-    document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
+    document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
     var app = document.getElementById("app");
     app.innerHTML = "";
     if (state.notice) app.appendChild($('<div class="error">' + esc(state.notice) + "</div>"));
