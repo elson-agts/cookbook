@@ -113,6 +113,7 @@
 <header>
   <div class="bar">
     <h1 id="app-title">我的食譜<span id="title-status" style="font-size:12px;font-weight:400;color:var(--muted);margin-left:6px;vertical-align:baseline"></span></h1>
+    <button class="icon-btn" id="btn-cart" title="採買清單" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.5 11h-11z"/><path d="M8 8l3-5M16 8l-3-5"/><path d="M9 12v4M12 12v4M15 12v4"/></svg><span id="cart-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--accent,#d98e4a);color:#2b2118;border-radius:999px;min-width:18px;height:18px;font-size:11px;line-height:18px;text-align:center;font-weight:700"></span></button>
     <button class="icon-btn" id="btn-refresh" title="重新載入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>更新</button>
     <button class="icon-btn" id="btn-settings" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
   </div>
@@ -458,16 +459,27 @@
     var sheet = $('<div class="sheet"></div>');
     sheet.innerHTML = "<h3>採買清單</h3><div class='hint'>共 " + cart.length + " 道・點項目打勾</div>";
     var listBox = document.createElement("div");
-    cart.forEach(function(entry, ei){
-      var head = $('<div style="font-weight:700;margin:12px 0 4px"></div>');
-      head.textContent = entry.title;
+    var merged = {};
+    cart.forEach(function(entry){
+      entry.items.forEach(function(item){
+        var base = item.text.split("（")[0].trim();
+        if (!merged[base]) merged[base] = { text: item.text, done: item.done, from: [entry.title], refs: [item] };
+        else { merged[base].from.push(entry.title); merged[base].refs.push(item); merged[base].done = merged[base].done && item.done; }
+      });
+    });
+    Object.keys(merged).forEach(function(base){
+      var item = merged[base];
+      var head = $('<div style="font-size:12px;color:var(--muted);margin:10px 0 2px"></div>');
+      head.textContent = item.from.join("、");
       listBox.appendChild(head);
-      entry.items.forEach(function(item, ii){
+      [item].forEach(function(item, ii){
         var row = $('<label class="todo' + (item.done ? " done" : "") + '"></label>');
         var cb = document.createElement("input");
         cb.type = "checkbox"; cb.checked = !!item.done;
         cb.addEventListener("change", function(){
-          item.done = cb.checked; saveCart(cart); row.classList.toggle("done", cb.checked);
+          item.done = cb.checked;
+          item.refs.forEach(function(rf){ rf.done = cb.checked; });
+          saveCart(cart); row.classList.toggle("done", cb.checked);
         });
         var span = document.createElement("span"); span.textContent = item.text;
         row.appendChild(cb); row.appendChild(span);
@@ -567,11 +579,14 @@
     addBtn.addEventListener("click", function(){
       var cart = loadCart();
       if (cart.some(function(e){ return e.id === r.id; })) { toast("這道已在採買清單裡"); return; }
-      cart.push({ id: r.id, title: r.title, items: items.map(function(i){ return { text: i, done: false }; }) });
+      var seen3 = {};
+      var leftItems = items.filter(function(i){ seen3[i] = (seen3[i] || 0) + 1; return !done[i + "#" + seen3[i]]; });
+      if (!leftItems.length) { toast("這頁都勾掉了，沒有要加入的"); return; }
+      cart.push({ id: r.id, title: r.title, items: leftItems.map(function(i){ return { text: i, done: false }; }) });
       saveCart(cart);
       toast("已加入採買清單（共 " + cart.length + " 道）");
     });
-    rowBtns.appendChild(addBtn); rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
+    rowBtns.appendChild(addBtn); sheet.appendChild(rowBtns); var rowBtns2 = $('<div class="row"></div>'); rowBtns2.appendChild(copyBtn); rowBtns2.appendChild(lineBtn); sheet.appendChild(rowBtns2); var rowBtns = rowBtns2;
     sheet.appendChild(rowBtns);
     var closeRow = $('<div class="row"></div>'); closeRow.appendChild(closeBtn);
     sheet.appendChild(closeRow);
@@ -858,6 +873,10 @@
     rb.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:16px;height:16px'><polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/></svg><span>同步</span>";
     rb.title = statusH || "重新載入";
     document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
+    var cartN = loadCart().length;
+    var badge = document.getElementById("cart-badge");
+    if (badge) { badge.textContent = cartN; badge.style.display = cartN ? "" : "none"; }
+    document.getElementById("btn-cart").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
     var app = document.getElementById("app");
@@ -1072,14 +1091,6 @@
       pickCard.appendChild(pickNow);
       app.appendChild(pickCard);
     }
-    var cartNow = loadCart();
-    if (cartNow.length) {
-      var cartRow = $('<div style="display:flex;justify-content:flex-end;margin-bottom:8px"></div>');
-      var cartBtn = $('<button class="icon-btn">採買清單（' + cartNow.length + ' 道）</button>');
-      cartBtn.addEventListener("click", openCart);
-      cartRow.appendChild(cartBtn);
-      app.appendChild(cartRow);
-    }
     app.appendChild(filterBar());
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
@@ -1157,6 +1168,7 @@
     }
   }
 
+  document.getElementById("btn-cart").addEventListener("click", openCart);
   document.getElementById("btn-refresh").addEventListener("click", function(){
     if (!token()) { login(); return; }
     state.view = state.view === "detail" ? "detail" : "list";
