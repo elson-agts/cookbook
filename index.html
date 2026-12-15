@@ -31,7 +31,7 @@
   .icon-btn:active{opacity:.7}
   .icon-btn svg{width:15px;height:15px;vertical-align:-2px;margin-right:5px}
   main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 32px)}
-  .search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
+  .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
   .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}
@@ -83,6 +83,15 @@
   .sheet .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;z-index:60}
   .hidden{display:none!important}
+  .filter-row{display:flex;gap:8px;height:48px;align-items:stretch;position:relative}
+  .icon-btn-fixed{flex:none;width:48px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
+  .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
+  .icon-btn-fixed .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 6px}
+  .search-wrap{flex:1;min-width:0;transition:flex .35s ease, width .35s ease, opacity .25s ease}
+  .menu-scroll{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;align-items:stretch;animation:slideIn .35s ease}
+  .menu-scroll::-webkit-scrollbar{display:none}
+  @keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+  .float-menu{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);animation:slideIn .25s ease;max-height:60vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -810,22 +819,27 @@
       pickCard.appendChild(pickNow);
       app.appendChild(pickCard);
     }
-    var searchRow = $('<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px"></div>');
+    var searchIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' style='width:20px;height:20px'><circle cx='11' cy='11' r='7'/><line x1='21' y1='21' x2='16.5' y2='16.5'/></svg>";
+    var filterIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:20px;height:20px'><path d='M3 5h18l-7 8v5l-4 2v-7z'/></svg>";
     function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
     var fc = activeFilterCount();
+    var rowWrap = $('<div style="position:relative"></div>');
+    var searchRow = $('<div class="filter-row"></div>');
     if (!state.advOpen) {
+      var sw = $('<div class="search-wrap"></div>');
       var search = searchEl();
       if (search.value !== state.query) search.value = state.query;
-      search.style.flex = "1"; search.style.minWidth = "0";
-      searchRow.appendChild(search);
-      var advBtn = $('<button class="tag' + (fc ? " on" : "") + '" style="border-radius:12px;padding:10px 14px;white-space:nowrap">進階篩選' + (fc ? "・" + fc : "") + "</button>");
+      sw.appendChild(search);
+      searchRow.appendChild(sw);
+      var advBtn = $('<button class="icon-btn-fixed' + (fc ? " on" : "") + '" aria-label="進階篩選">' + filterIcon + (fc ? '<span class="badge">' + fc + "</span>" : "") + "</button>");
       advBtn.addEventListener("click", function(){ state.advOpen = true; render(); });
       searchRow.appendChild(advBtn);
+      rowWrap.appendChild(searchRow);
     } else {
-      var searchBtn = $('<button class="tag" style="border-radius:12px;padding:10px 14px;white-space:nowrap">搜尋</button>');
+      var searchBtn = $('<button class="icon-btn-fixed" aria-label="搜尋">' + searchIcon + "</button>");
       searchBtn.addEventListener("click", function(){ state.advOpen = false; state.openMenu = ""; render(); });
       searchRow.appendChild(searchBtn);
-      var advBtn2 = $('<button class="tag' + (fc ? " on" : "") + '" style="border-radius:12px;padding:10px 14px;white-space:nowrap">進階篩選' + (fc ? "・" + fc : "") + "</button>");
+      var advBtn2 = $('<button class="icon-btn-fixed' + (fc ? " on" : "") + '" aria-label="進階篩選">' + filterIcon + (fc ? '<span class="badge">' + fc + "</span>" : "") + "</button>");
       advBtn2.addEventListener("click", function(){ state.advOpen = false; state.openMenu = ""; render(); });
       searchRow.appendChild(advBtn2);
       var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -838,48 +852,56 @@
       if (channels.length > 1) menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
       menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
       menus.push({ key:"tags", label:"標籤", value: state.tags.length ? state.tags.length + " 個" : "", options: [] });
+      var menuScroll = $('<div class="menu-scroll"></div>');
       menus.forEach(function(m){
-        var b = $('<button class="tag' + (m.value ? " on" : "") + '" style="border-radius:12px;padding:10px 14px;white-space:nowrap">' + m.label + (m.value ? "：" + esc(m.value) : "") + " ▾</button>");
-        b.addEventListener("click", function(){ state.openMenu = state.openMenu === m.key ? "" : m.key; render(); });
-        searchRow.appendChild(b);
-      });
-    }
-    app.appendChild(searchRow);
-    if (state.advOpen && state.openMenu) {
-      var menuBox = $('<div style="border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;margin-top:8px"></div>');
-      if (state.openMenu === "tags") {
-        TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
-          var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
-          if (!tagsIn.length) return;
-          var h = $('<div class="hint" style="margin:10px 0 6px;font-weight:600"></div>'); h.textContent = cat[0]; menuBox.appendChild(h);
-          var grid = $('<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>');
-          tagsIn.forEach(function(t){
-            var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '" style="padding:7px 0">' + esc(t) + "</button>");
-            b.addEventListener("click", function(){
-              var i = state.tags.indexOf(t);
-              if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
-              state.showCount = 30; render();
-            });
-            grid.appendChild(b);
-          });
-          menuBox.appendChild(grid);
+        var b = $('<button class="tag' + (m.value ? " on" : "") + '" data-menu="' + m.key + '" style="border-radius:12px;padding:10px 14px;white-space:nowrap;flex:none">' + m.label + (m.value ? "：" + esc(m.value) : "") + " ▾</button>");
+        b.addEventListener("click", function(){
+          state.openMenu = state.openMenu === m.key ? "" : m.key;
+          render();
+          var el = document.querySelector('[data-menu="' + m.key + '"]');
+          if (el) el.scrollIntoView({ behavior:"smooth", inline:"center", block:"nearest" });
         });
-      } else {
-        var cur = menus.filter(function(m){ return m.key === state.openMenu; })[0];
-        if (cur) {
-          var cols = cur.options.length > 6 ? 3 : 2;
-          var grid2 = $('<div style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:6px"></div>');
-          cur.options.forEach(function(opt){
-            var selected = state.filters[cur.key] === opt.value;
-            var b = $('<button class="tag' + (selected ? " on" : "") + '" style="padding:9px 6px;border-radius:10px">' + esc(opt.label) + "</button>");
-            b.addEventListener("click", function(){ state.filters[cur.key] = opt.value; state.openMenu = ""; state.showCount = 30; render(); });
-            grid2.appendChild(b);
+        menuScroll.appendChild(b);
+      });
+      searchRow.appendChild(menuScroll);
+      rowWrap.appendChild(searchRow);
+      if (state.openMenu) {
+        var menuBox = $('<div class="float-menu"></div>');
+        if (state.openMenu === "tags") {
+          TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
+            var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
+            if (!tagsIn.length) return;
+            var h = $('<div class="hint" style="margin:10px 0 6px;font-weight:600"></div>'); h.textContent = cat[0]; menuBox.appendChild(h);
+            var grid = $('<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>');
+            tagsIn.forEach(function(t){
+              var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '" style="padding:7px 0">' + esc(t) + "</button>");
+              b.addEventListener("click", function(){
+                var i = state.tags.indexOf(t);
+                if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
+                state.showCount = 30; render();
+              });
+              grid.appendChild(b);
+            });
+            menuBox.appendChild(grid);
           });
-          menuBox.appendChild(grid2);
+        } else {
+          var cur = menus.filter(function(m){ return m.key === state.openMenu; })[0];
+          if (cur) {
+            var cols = cur.options.length > 6 ? 3 : 2;
+            var grid2 = $('<div style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:6px"></div>');
+            cur.options.forEach(function(opt){
+              var selected = state.filters[cur.key] === opt.value;
+              var b = $('<button class="tag' + (selected ? " on" : "") + '" style="padding:9px 6px;border-radius:10px">' + esc(opt.label) + "</button>");
+              b.addEventListener("click", function(){ state.filters[cur.key] = opt.value; state.openMenu = ""; state.showCount = 30; render(); });
+              grid2.appendChild(b);
+            });
+            menuBox.appendChild(grid2);
+          }
         }
+        rowWrap.appendChild(menuBox);
       }
-      app.appendChild(menuBox);
     }
+    app.appendChild(rowWrap);
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
     if (tags.length) {
