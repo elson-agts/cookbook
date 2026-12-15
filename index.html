@@ -93,13 +93,13 @@
   @keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
   .float-menu{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);animation:slideIn .25s ease;max-height:60vh;overflow:auto}
   .fb{display:flex;gap:8px;height:48px;position:relative}
-  .fb-search{flex:1 1 auto;min-width:48px;overflow:hidden;transition:flex .55s ease}
+  .fb-search{flex:1 1 auto;min-width:48px;overflow:hidden;transition:flex .9s linear}
   .fb.open .fb-search{flex:0 0 48px}
   .fb-search input{width:100%}
   .fb-search .sicon{display:none}
   .fb.open .fb-search input{display:none}
   .fb.open .fb-search .sicon{display:flex}
-  .fb-menus{flex:0 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;opacity:0;transition:flex .55s ease,opacity .4s ease}
+  .fb-menus{flex:0 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;opacity:0;transition:flex .9s linear,opacity .4s ease}
   .fb-menus::-webkit-scrollbar{display:none}
   .fb.open .fb-menus{flex:1 1 auto;opacity:1}
   .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
@@ -662,7 +662,8 @@
       b.setAttribute("data-menu", m.key);
       b.style.cssText = "border-radius:12px;padding:10px 14px;white-space:nowrap;flex:none";
       b.textContent = m.label + (m.value ? "：" + m.value : "") + " ▾";
-      b.addEventListener("click", function(){
+      b.addEventListener("click", function(e){
+        e.stopPropagation();
         state.openMenu = state.openMenu === m.key ? "" : m.key;
         updateFilterBar();
         var box = _fb._menus;
