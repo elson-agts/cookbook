@@ -110,7 +110,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30 };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -728,7 +728,7 @@
     }
     var search = $('<input class="search" type="search" placeholder="搜尋食譜、食材…" value="' + esc(state.query) + '">');
     search.addEventListener("input", function(){
-      state.query = search.value;
+      state.query = search.value; state.showCount = 30;
       var pos = search.selectionStart;
       render();
       var s2 = document.querySelector(".search");
@@ -745,6 +745,7 @@
         b.addEventListener("click", function(){
           var i = state.tags.indexOf(t);
           if (i === -1) state.tags.push(t); else state.tags.splice(i, 1);
+          state.showCount = 30;
           render();
         });
         tagBar.appendChild(b);
@@ -765,7 +766,7 @@
       else
         app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
     }
-    list.forEach(function(r){
+    list.slice(0, state.showCount).forEach(function(r){
       var card = $('<div class="card"></div>');
       var author = sourceAuthor(r);
       var sub = (r.sourceName ? sourceIconHtml(r) + esc(author) : "");
@@ -781,6 +782,11 @@
       card.addEventListener("click", function(){ state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
       app.appendChild(card);
     });
+    if (list.length > state.showCount) {
+      var moreBtn = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin:6px 0 20px">載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
+      moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
+      app.appendChild(moreBtn);
+    }
   }
 
   document.getElementById("btn-refresh").addEventListener("click", function(){
