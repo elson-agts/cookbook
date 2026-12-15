@@ -88,7 +88,7 @@
 <body>
 <header>
   <div class="bar">
-    <h1 id="app-title">我的食譜</h1>
+    <div style="flex:1;min-width:0"><h1 id="app-title">我的食譜</h1><div id="sync-status" style="font-size:12px;color:var(--muted);margin-top:2px"></div></div>
     <button class="icon-btn" id="btn-refresh" title="重新載入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>更新</button>
     <button class="icon-btn" id="btn-settings" title="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定</button>
   </div>
@@ -309,7 +309,7 @@
       try {
         localStorage.setItem(cacheKey(), JSON.stringify(state.recipes));
         localStorage.setItem(cacheKey() + ".editors", JSON.stringify(state.editors));
-        localStorage.setItem(LS.cacheAt, new Date().toISOString());
+        localStorage.setItem(cacheKey() + ".at", new Date().toISOString());
       } catch(e3) {
         state.notice = (state.notice ? state.notice + " " : "") + "這次未能存成離線快照（本機空間不足），資料照常顯示。";
       }
@@ -517,6 +517,13 @@
 
   function render(){
     var loggedIn = !!token();
+    var syncAtH = localStorage.getItem(cacheKey() + ".at") || localStorage.getItem(LS.cacheAt) || "";
+    var syncTextH = syncAtH ? new Date(syncAtH).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+    var statusH = "";
+    if (state.loading) statusH = "同步中…";
+    else if (loggedIn) statusH = "已登入" + (syncTextH ? "・上次同步 " + syncTextH : "");
+    else if (state.recipes.length) statusH = "離線快取" + (syncTextH ? "・上次同步 " + syncTextH : "");
+    document.getElementById("sync-status").textContent = statusH;
     document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     document.getElementById("btn-settings").style.display = loggedIn ? "" : "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
@@ -740,11 +747,8 @@
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
     var metaText = "共 " + state.recipes.length + " 道食譜";
-    if (state.loading && state.recipes.length) metaText += "（更新中…）";
-    if (state.fromCache) metaText += "（離線快取）";
     if (list.length !== state.recipes.length) metaText += "，符合 " + list.length + " 道";
     app.appendChild($('<div class="meta">' + esc(metaText) + "</div>"));
-
     if (!list.length && !state.loading) {
       app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
     }
