@@ -33,7 +33,7 @@
   main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 32px)}
   .search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -471,7 +471,7 @@
       "請幫我建立食譜蒐集用的 Google Sheet，之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。",
       "",
       "建立步驟：",
-      "1. 新建一個 Google 試算表，名稱「我的食譜」",
+      "1. 新建一個 Google 試算表，名稱「cookbook」",
       "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
       "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
       "4. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
@@ -737,6 +737,7 @@
     app.appendChild(search);
 
     var tags = allTags();
+    if (state.tag) tags = [state.tag].concat(tags.filter(function(t){ return t !== state.tag; }));
     if (tags.length) {
       var tagBar = $('<div class="tags"></div>');
       tags.forEach(function(t){
