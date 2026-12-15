@@ -620,6 +620,329 @@
   }
   function filterBar(){
     if (_fb) { updateFilterBar(); return _fb; }
+    var searchIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' style='width:20px;height:20px'><circle cx='11' cy='11' r='7'/><line x1='21' y1='21' x2='16.5' y2='16.5'/></svg>";
+    var filterIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:20px;height:20px'><path d='M3 5h18l-7 8v5l-4 2v-7z'/></svg>";
+    var wrap = document.createElement("div"); wrap.style.position = "relative";
+    var bar = document.createElement("div"); bar.className = "fb";
+    var sWrap = document.createElement("div"); sWrap.className = "fb-search";
+    sWrap.appendChild(searchEl());
+    var sIcon = document.createElement("button"); sIcon.className = "icon-btn-fixed sicon"; sIcon.setAttribute("aria-label","搜尋"); sIcon.innerHTML = searchIcon;
+    sIcon.addEventListener("click", function(){ state.advOpen = false; state.openMenu = ""; updateFilterBar(); });
+    sWrap.appendChild(sIcon);
+    bar.appendChild(sWrap);
+    var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選"); adv.innerHTML = filterIcon;
+    adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; if (!state.advOpen) state.openMenu = ""; updateFilterBar(); });
+    bar.appendChild(adv);
+    var menusEl = document.createElement("div"); menusEl.className = "fb-menus";
+    bar.appendChild(menusEl);
+    wrap.appendChild(bar);
+    var panel = document.createElement("div"); panel.className = "fb-panel";
+    wrap.appendChild(panel);
+    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._menus = menusEl; _fb._panel = panel;
+    document.addEventListener("click", function(e){
+      if (state.openMenu && !wrap.contains(e.target)) { state.openMenu = ""; updateFilterBar(); }
+    });
+    updateFilterBar();
+    return _fb;
+  }
+  function updateFilterBar(){
+    if (!_fb) return;
+    var fc = activeFilterCount();
+    _fb._bar.classList.toggle("open", !!state.advOpen);
+    _fb._adv.classList.toggle("on", fc > 0);
+    var badge = _fb._adv.querySelector(".badge");
+    if (fc && !badge) { badge = document.createElement("span"); badge.className = "badge"; _fb._adv.appendChild(badge); }
+    if (badge) { badge.textContent = fc; badge.style.display = fc ? "" : "none"; }
+    var menus = menuDefs();
+    var scrollLeft = _fb._menus.scrollLeft;
+    _fb._menus.innerHTML = "";
+    menus.forEach(function(m){
+      var b = document.createElement("button");
+      b.className = "tag" + (m.value ? " on" : "");
+      b.setAttribute("data-menu", m.key);
+      b.style.cssText = "border-radius:12px;padding:10px 14px;white-space:nowrap;flex:none";
+      b.textContent = m.label + (m.value ? "：" + m.value : "") + " ▾";
+      b.addEventListener("click", function(){
+        state.openMenu = state.openMenu === m.key ? "" : m.key;
+        updateFilterBar();
+        var box = _fb._menus;
+        var target = b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2;
+        if (Math.abs(box.scrollLeft - target) > 4) box.scrollTo({ left: target, behavior: "smooth" });
+      });
+      _fb._menus.appendChild(b);
+    });
+    _fb._menus.scrollLeft = scrollLeft;
+    var panel = _fb._panel;
+    if (!state.openMenu) { panel.classList.remove("show"); return; }
+    panel.innerHTML = "";
+    if (state.openMenu === "tags") {
+      TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
+        var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
+        if (!tagsIn.length) return;
+        var h = document.createElement("div"); h.className = "hint"; h.style.cssText = "margin:10px 0 6px;font-weight:600"; h.textContent = cat[0]; panel.appendChild(h);
+        var grid = document.createElement("div"); grid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:6px";
+        tagsIn.forEach(function(t){
+          var b = document.createElement("button");
+          b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
+          b.style.padding = "7px 0"; b.textContent = t;
+          b.addEventListener("click", function(){
+            var i = state.tags.indexOf(t);
+            if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
+            state.showCount = 30; render();
+          });
+          grid.appendChild(b);
+        });
+        panel.appendChild(grid);
+      });
+    } else {
+      var cur = menus.filter(function(m){ return m.key === state.openMenu; })[0];
+      if (cur) {
+        var cols = cur.options.length > 6 ? 3 : 2;
+        var grid2 = document.createElement("div");
+        grid2.style.cssText = "display:grid;grid-template-columns:repeat(" + cols + ",1fr);gap:6px";
+        cur.options.forEach(function(opt){
+          var b = document.createElement("button");
+          b.className = "tag" + (state.filters[cur.key] === opt.value ? " on" : "");
+          b.style.cssText = "padding:9px 6px;border-radius:10px";
+          b.textContent = opt.label;
+          b.addEventListener("click", function(){
+            state.filters[cur.key] = opt.value; state.openMenu = ""; state.showCount = 30; render();
+          });
+          grid2.appendChild(b);
+        });
+        panel.appendChild(grid2);
+      }
+    }
+    panel.classList.add("show");
+  }
+  var _searchEl = null, _composing = false;
+  function searchEl(){
+    if (_searchEl) return _searchEl;
+    var el = document.createElement("input");
+    el.className = "search"; el.type = "search"; el.placeholder = "搜尋食譜、食材…";
+    el.addEventListener("compositionstart", function(){ _composing = true; });
+    el.addEventListener("compositionend", function(){
+      _composing = false;
+      state.query = el.value; state.showCount = 30; render();
+    });
+    el.addEventListener("input", function(){
+      if (_composing) return;
+      state.query = el.value; state.showCount = 30; render();
+    });
+    _searchEl = el;
+    return el;
+  }
+  function render(){
+    var loggedIn = !!token();
+    var syncAtH = localStorage.getItem(cacheKey() + ".at") || localStorage.getItem(LS.cacheAt) || "";
+    var syncTextH = syncAtH ? new Date(syncAtH).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+    var statusH = "";
+    if (state.loading) statusH = "同步中…";
+    else if (loggedIn) statusH = "已登入" + (syncTextH ? "・上次同步 " + syncTextH : "");
+    else if (state.recipes.length) statusH = "離線快取" + (syncTextH ? "・上次同步 " + syncTextH : "");
+    var rb = document.getElementById("btn-refresh");
+    rb.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:16px;height:16px'><polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/></svg><span>同步</span>";
+    rb.title = statusH || "重新載入";
+    document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
+    document.getElementById("btn-settings").style.display = (loggedIn || state.recipes.length) ? "" : "none";
+    document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定';
+    var app = document.getElementById("app");
+    app.innerHTML = "";
+    if (state.notice) app.appendChild($('<div class="error">' + esc(state.notice) + "</div>"));
+    if (state.error) app.appendChild($('<div class="error">' + esc(state.error) + "</div>"));
+
+    if (state.view === "login") {
+      var box = $('<div></div>');
+      var heroImgs = Object.keys(window.RECIPE_IMAGES || {}).slice(0,4).map(function(k){ return window.RECIPE_IMAGES[k]; });
+      var heroNames = ["薑汁燒肉","鐵板燒雞腿排","蛤蠣湯","咸蛋黃蝦仁"];
+      var hero = heroImgs.length ? "<div style='display:flex;gap:10px;margin:30px 0 8px'>"
+        + heroImgs.map(function(src,i){
+            return "<figure style='flex:1;min-width:0;margin:" + (i % 2 ? 0 : 28) + "px 0 0'>"
+              + "<img src='" + src + "' alt='' style='width:100%;height:" + (i % 2 ? 124 : 96) + "px;object-fit:cover;border-radius:14px;display:block'>"
+              + "</figure>";
+          }).join("") + "</div>" : "";
+      box.innerHTML =
+        "<div style='padding:26px 2px 0'>"
+        + "<p style='margin:0;font-size:13px;letter-spacing:.35em;color:var(--muted)'>我的食譜</p>"
+        + "<h2 style='margin:18px 0 14px;font-size:32px;line-height:1.4;font-weight:700'>把滑到的食譜，<br>收成自己的<span style='color:var(--accent,#e07a45)'>食譜本</span>。</h2>"
+        + "<p style='margin:0;line-height:2;color:var(--muted)'>傳連結給你的 AI agent，<br>它整理好，你打開就能照著做。</p>"
+        + "</div>"
+        + hero
+        + "<p style='margin:24px 0 0;line-height:2;color:var(--muted);font-size:14px'>Threads、Facebook、YouTube、Instagram 的食譜都能收；食材能一鍵變購買清單，也能邀朋友共編同一本。</p>";
+      var loginHead = $('<div style="margin:34px 0 12px"></div>');
+      box.appendChild(loginHead);
+      var btn = $('<button class="primary" style="display:block;width:100%">用 Google 登入，開啟我的食譜</button>');
+      btn.addEventListener("click", login);
+      box.appendChild(btn);
+      if (state.recipes.length) {
+        var off = $('<p><button class="icon-btn">先看離線快取（' + state.recipes.length + ' 道）</button></p>');
+        off.querySelector("button").addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
+        box.appendChild(off);
+      }
+      var paths = [
+        { key: "personal", label: "建立自己的", desc: "複製提示詞給你的 agent，請它建好食譜 Sheet；它會回傳網站連結，開啟後登入選表，再傳第一道食譜連結給它。想邀朋友共編，建好後把 Sheet 分享給他們即可。", prompt: setupPromptText(), btn: "複製建立提示詞" },
+        { key: "join", label: "加入別人的", desc: sheetId() ? "先按上方登入、在檔案選擇器選這張表，就能看食譜。想一起共編，再把提示詞複製給你的 agent（共用 Sheet 已帶入）。" : "先請發起者把 Sheet 分享給你的 Google 帳號，登入後選表就能看；想共編，再把 Sheet 連結填進提示詞給你的 agent。", prompt: joinPromptText(sheetId()), btn: "複製加入提示詞" }
+      ];
+      var pathBox = $('<div style="margin-top:26px"></div>');
+      pathBox.innerHTML = "<div style='display:flex;align-items:center;gap:14px;margin:10px 0 22px'><span style='flex:1;border-top:1px solid var(--line)'></span><span class='hint'>第一次使用？</span><span style='flex:1;border-top:1px solid var(--line)'></span></div>";
+      var tabRow = $('<div style="display:flex;gap:8px"></div>');
+      paths.forEach(function(pth){
+        var tb = $('<button class="tag' + (state.introPath === pth.key ? " on" : "") + '" style="flex:1;padding:10px 0">' + pth.label + "</button>");
+        tb.addEventListener("click", function(){ state.introPath = pth.key; render(); });
+        tabRow.appendChild(tb);
+      });
+      pathBox.appendChild(tabRow);
+      var cur = paths.filter(function(x){ return x.key === state.introPath; })[0];
+      var desc = $('<p class="hint" style="margin:12px 0"></p>'); desc.textContent = cur.desc;
+      pathBox.appendChild(desc);
+      var pta = document.createElement("textarea");
+      pta.className = "prompt-box"; pta.readOnly = true; pta.value = cur.prompt;
+      pta.style.marginTop = "14px";
+      pathBox.appendChild(pta);
+      var cpBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + cur.btn + "</button>");
+      cpBtn.addEventListener("click", function(){
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cur.prompt).then(function(){ toast("已複製提示詞"); }, function(){ toast("複製失敗"); });
+        } else toast("這個瀏覽器不支援複製");
+      });
+      pathBox.appendChild(cpBtn);
+      box.appendChild(pathBox);
+      app.appendChild(box);
+      return;
+    }
+
+    if (state.view === "settings") {
+      var wrap = $('<div></div>');
+      wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
+        + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取；想換一張表，再選一次即可。</p>"
+        + (!sheetId() ? "<p class='hint'>按下方按鈕會開啟 Google 檔案選擇器：在搜尋框輸入你的食譜表名稱（例如 cookbook）找到它，點選即可。若是別人分享給你的表，先確認對方已把 Sheet 分享到你登入的帳號，再搜尋表名。</p>" : "")
+        + (sheetId() ? "<p class='hint'>目前使用的 Sheet ID：" + esc(sheetId()) + "</p>" : "");
+      var pickBtn = $('<button class="primary">' + (token() ? "選擇我的食譜 Sheet" : "登入後選擇食譜 Sheet") + '</button>');
+      pickBtn.addEventListener("click", function(){ if (token()) openPicker(); else { state.pendingPick = true; login(); } });
+      wrap.appendChild(pickBtn);
+      var shareBox = $('<div style="margin-top:26px"></div>');
+      shareBox.innerHTML = "<h3 style='margin:0 0 6px'>分享這個應用</h3>"
+        + "<p class='hint'>把應用連結傳給對方，他登入後選自己的食譜 Sheet 就能用，不需要共用你的資料。</p>"
+        + (sheetId() ? "<p class='hint'>若想讓對方讀你這張表：先把 Sheet 分享給對方的 Google 帳號，再傳「帶 Sheet ID 的連結」，對方開啟後在檔案選擇器裡選那張表即可。</p>" : "");
+      function copyText(text, msg){
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function(){ toast(msg); },
+            function(){ toast("複製失敗"); });
+        } else toast("這個瀏覽器不支援複製");
+      }
+      var shareBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製應用連結</button>');
+      shareBtn.addEventListener("click", function(){
+        copyText(location.origin + location.pathname, "已複製應用連結");
+      });
+      shareBox.appendChild(shareBtn);
+      var shareSheetBtn = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:13px 22px;border-radius:14px;font-size:16px">複製帶 Sheet ID 的連結</button>');
+      shareSheetBtn.addEventListener("click", function(){
+        var id = sheetId();
+        if (!id) { toast("還沒有選擇 Sheet"); return; }
+        copyText(location.origin + location.pathname + "?sheet=" + encodeURIComponent(id), "已複製帶 Sheet ID 的連結");
+      });
+      if (sheetId()) shareBox.appendChild(shareSheetBtn);
+      wrap.appendChild(shareBox);
+      var promptBox = $('<div style="margin-top:26px"></div>');
+      var sid = sheetId();
+      var promptText = joinPromptText(sid);
+      promptBox.innerHTML = "<h3 style='margin:0 0 6px'>提示詞分享</h3>"
+        + "<p class='hint'>把下面這段提示詞傳給對方，請他貼給自己的 Muse 或其他 AI agent。對方的 agent 就能分析食譜連結、把食譜寫進我們共用的這張 Sheet。前提：這張 Sheet 要先分享給對方（編輯權限），對方的 agent 也要有存取 Google Sheets 的能力。</p>";
+      var ta = document.createElement("textarea");
+      ta.className = "prompt-box"; ta.readOnly = true; ta.value = promptText;
+      promptBox.appendChild(ta);
+      var copyPromptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製提示詞</button>');
+      copyPromptBtn.addEventListener("click", function(){ copyText(promptText, "已複製提示詞"); });
+      promptBox.appendChild(copyPromptBtn);
+      if (sheetId()) wrap.appendChild(promptBox);
+      if (!sheetId()) {
+        var setupBox = $('<div style="margin-top:26px"></div>');
+        var setupText = setupPromptText();
+        setupBox.innerHTML = "<h3 style='margin:0 0 6px'>還沒有食譜 Sheet？</h3>"
+          + "<p class='hint'>把下面這段提示詞貼給你的 Muse 或其他 AI agent，請它幫你建立食譜 Sheet，建好後回來選那張表就能用了。</p>";
+        var sta = document.createElement("textarea");
+        sta.className = "prompt-box"; sta.readOnly = true; sta.value = setupText;
+        setupBox.appendChild(sta);
+        var copySetupBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製建立提示詞</button>');
+        copySetupBtn.addEventListener("click", function(){ copyText(setupText, "已複製建立提示詞"); });
+        setupBox.appendChild(copySetupBtn);
+        wrap.appendChild(setupBox);
+      }
+      var clearBox = $('<div style="margin-top:26px"></div>');
+      clearBox.innerHTML = "<h3 style='margin:0 0 6px'>離線快取</h3>"
+        + "<p class='hint'>清除這台裝置上快取的食譜與購買清單勾選狀態，不會影響 Google Sheet 裡的資料。</p>";
+      var clearBtn = $('<button class="icon-btn">清除離線快取</button>');
+      clearBtn.addEventListener("click", function(){
+        Object.keys(localStorage).forEach(function(k){
+          if (k.indexOf(LS.cache) === 0) localStorage.removeItem(k);
+        });
+        localStorage.removeItem(LS.cacheAt);
+        Object.keys(localStorage).forEach(function(k){
+          if (k.indexOf("recipeApp.shopping.") === 0) localStorage.removeItem(k);
+        });
+        state.recipes = []; state.fromCache = false;
+        toast("已清除離線快取");
+        render();
+      });
+      wrap.appendChild(clearBox);
+      var actions = $('<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:14px"></div>');
+      var btnStyle = "padding:11px 22px;font-size:16px";
+      clearBtn.setAttribute("style", btnStyle);
+      actions.appendChild(clearBtn);
+      var out = $('<button class="icon-btn" style="' + btnStyle + '">' + (token() ? "登出此食譜 App" : "登出並清除本機資料") + '</button>');
+      out.addEventListener("click", function(){ logout(); state.view="login"; render(); });
+      actions.appendChild(out);
+      var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
+      back.addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
+      actions.appendChild(back);
+      wrap.appendChild(actions);
+      app.appendChild(wrap);
+      return;
+    }
+
+    if (state.view === "detail") {
+      var r = state.recipes.filter(function(x){ return x.id === state.currentId; })[0];
+      if (!r) { state.view = "list"; render(); return; }
+      var d = $('<div class="detail"></div>');
+      var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
+      backBtn.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      d.appendChild(backBtn);
+      var html = "<h2>" + esc(r.title) + "</h2>";
+      var img = recipeImage(r);
+      if (img) html += "<img class='hero' src='" + esc(img) + "' alt='" + esc(r.title) + "'>";
+      var sub = [];
+      if (r.sourceName) sub.push(sourceIconHtml(r) + esc(r.sourceName));
+      if (r.addedDate) sub.push("加入：" + esc(r.addedDate));
+      if (r.editor) sub.push("收錄：" + editorHtml(r));
+      if (sub.length) html += "<div class='sub' style='color:var(--muted);font-size:13px;line-height:1.9'>"
+        + sub.map(function(x){ return "<div>" + x + "</div>"; }).join("") + "</div>";
+      if (r.tags.length) html += "<div class='chips' style='margin-top:8px;display:flex;gap:6px;flex-wrap:wrap'>"
+        + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>";
+      var safeUrl = safeHttps(r.sourceUrl);
+      if (safeUrl) html += "<div class='source-box'>來源：" + esc(r.sourceName || "原文")
+        + "　<a href='" + esc(safeUrl) + "' target='_blank' rel='noopener'>看原文 ↗</a></div>";
+      var ing = lines(r.ingredients);
+      if (ing.length) html += "<div class='ing-head'><h3>食材</h3><button class='buy-btn' id='btn-shopping'>建立購買清單</button></div><ul>"
+        + ing.map(function(s){ return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
+      var st = lines(r.steps);
+      if (st.length) html += "<h3>做法</h3><ol>" + st.map(function(s){ return "<li>" + esc(s.replace(/^\d+[.、]\s*/,"")) + "</li>"; }).join("") + "</ol>";
+      if (r.notes) html += "<h3>備註</h3><div class='notes'>" + esc(r.notes) + "</div>";
+      d.insertAdjacentHTML("beforeend", html);
+      var shopBtn = d.querySelector("#btn-shopping");
+      if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
+      app.appendChild(d);
+      return;
+    }
+
+    // list view
+    if (state.needsPick && !state.loading) {
+      var pickCard = $('<div class="card" style="cursor:default;text-align:center"></div>');
+      pickCard.innerHTML = "<h2>還差一步</h2><div class='sub'>選一次你的食譜 Sheet，之後就會自動讀取。</div>";
+      var pickNow = $('<button class="primary">選擇我的食譜 Sheet</button>');
+      pickNow.addEventListener("click", openPicker);
+      pickCard.appendChild(pickNow);
+      app.appendChild(pickCard);
+    }
     app.appendChild(filterBar());
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
