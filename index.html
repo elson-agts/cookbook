@@ -445,6 +445,71 @@
     document.body.appendChild(t);
     setTimeout(function(){ t.remove(); }, 2200);
   }
+
+  function cartKey(){ return "recipeApp.cart." + sheetId(); }
+  function loadCart(){ try { return JSON.parse(localStorage.getItem(cartKey())||"[]"); } catch(e){ return []; } }
+  function saveCart(c){ localStorage.setItem(cartKey(), JSON.stringify(c)); }
+  function openCart(){
+    var cart = loadCart();
+    var overlay = $('<div class="overlay"></div>');
+    var prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function closeOverlay(){ overlay.remove(); document.body.style.overflow = prevOverflow; render(); }
+    var sheet = $('<div class="sheet"></div>');
+    sheet.innerHTML = "<h3>採買清單</h3><div class='hint'>共 " + cart.length + " 道・點項目打勾</div>";
+    var listBox = document.createElement("div");
+    cart.forEach(function(entry, ei){
+      var head = $('<div style="font-weight:700;margin:12px 0 4px"></div>');
+      head.textContent = entry.title;
+      listBox.appendChild(head);
+      entry.items.forEach(function(item, ii){
+        var row = $('<label class="todo' + (item.done ? " done" : "") + '"></label>');
+        var cb = document.createElement("input");
+        cb.type = "checkbox"; cb.checked = !!item.done;
+        cb.addEventListener("change", function(){
+          item.done = cb.checked; saveCart(cart); row.classList.toggle("done", cb.checked);
+        });
+        var span = document.createElement("span"); span.textContent = item.text;
+        row.appendChild(cb); row.appendChild(span);
+        listBox.appendChild(row);
+      });
+    });
+    if (!cart.length) listBox.innerHTML = "<div class='hint'>還沒有加入任何食譜。打開食譜的購買清單，按「加入採買清單」。</div>";
+    sheet.appendChild(listBox);
+    function remainingText(){
+      var parts = [];
+      cart.forEach(function(entry){
+        var left = entry.items.filter(function(i){ return !i.done; });
+        if (left.length) parts.push(entry.title + "\n" + left.map(function(i){ return "・" + i.text; }).join("\n"));
+      });
+      return parts.length ? "採買清單\n\n" + parts.join("\n\n") : "";
+    }
+    var rowBtns = $('<div class="row"></div>');
+    var copyBtn = $('<button>複製未完成</button>');
+    copyBtn.addEventListener("click", function(){
+      var text = remainingText();
+      if (!text) { toast("全部買好了"); return; }
+      navigator.clipboard.writeText(text).then(function(){ toast("已複製未完成清單"); });
+    });
+    var lineBtn = $('<button class="main">分享到 LINE</button>');
+    lineBtn.addEventListener("click", function(){
+      var text = remainingText();
+      if (!text) { toast("全部買好了"); return; }
+      location.href = "https://line.me/R/share?text=" + encodeURIComponent(text);
+    });
+    rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
+    sheet.appendChild(rowBtns);
+    var row2 = $('<div class="row"></div>');
+    var clearBtn = $('<button>清空清單</button>');
+    clearBtn.addEventListener("click", function(){ saveCart([]); closeOverlay(); toast("已清空採買清單"); });
+    var closeBtn = $('<button>關閉</button>');
+    closeBtn.addEventListener("click", closeOverlay);
+    row2.appendChild(clearBtn); row2.appendChild(closeBtn);
+    sheet.appendChild(row2);
+    overlay.appendChild(sheet);
+    overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
+    document.body.appendChild(overlay);
+  }
   function openShoppingList(r){
     var items = lines(r.ingredients);
     var key = "recipeApp.shopping." + sheetId() + "." + r.id;
@@ -498,7 +563,15 @@
     });
     var closeBtn = $('<button>關閉</button>');
     closeBtn.addEventListener("click", closeOverlay);
-    rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
+    var addBtn = $('<button class="main">加入採買清單</button>');
+    addBtn.addEventListener("click", function(){
+      var cart = loadCart();
+      if (cart.some(function(e){ return e.id === r.id; })) { toast("這道已在採買清單裡"); return; }
+      cart.push({ id: r.id, title: r.title, items: items.map(function(i){ return { text: i, done: false }; }) });
+      saveCart(cart);
+      toast("已加入採買清單（共 " + cart.length + " 道）");
+    });
+    rowBtns.appendChild(addBtn); rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
     sheet.appendChild(rowBtns);
     var closeRow = $('<div class="row"></div>'); closeRow.appendChild(closeBtn);
     sheet.appendChild(closeRow);
@@ -998,6 +1071,14 @@
       pickNow.addEventListener("click", openPicker);
       pickCard.appendChild(pickNow);
       app.appendChild(pickCard);
+    }
+    var cartNow = loadCart();
+    if (cartNow.length) {
+      var cartRow = $('<div style="display:flex;justify-content:flex-end;margin-bottom:8px"></div>');
+      var cartBtn = $('<button class="icon-btn">採買清單（' + cartNow.length + ' 道）</button>');
+      cartBtn.addEventListener("click", openCart);
+      cartRow.appendChild(cartBtn);
+      app.appendChild(cartRow);
     }
     app.appendChild(filterBar());
     var tags = allTags();
