@@ -1062,7 +1062,7 @@
       var d = $('<div class="detail"></div>');
       var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
       backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
-      d.appendChild(backBtn);
+      var topRow=$('<div style="display:flex;align-items:center;gap:8px"></div>'); topRow.appendChild(backBtn); topRow.appendChild($('<div style="flex:1"></div>')); d.appendChild(topRow); state._topRow=topRow;
       var html = "<h2 style='margin:12px 0'>" + esc(r.title) + "</h2>";
       var img = recipeImage(r);
       if (img) html += "<img class='hero' src='" + esc(img) + "' alt='" + esc(r.title) + "'>";
