@@ -1139,7 +1139,7 @@
           saveMenu(loadMenu().filter(function(id){ return id !== r.id; }));
           render();
         });
-        card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.marginBottom = "0";
+        card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0";
         var startX = 0, dx = 0, swiping = false;
         card.addEventListener("touchstart", function(e){ if (e.touches[0].clientX < 24) { startX = -9999; return; } startX = e.touches[0].clientX; dx = 0; swiping = false; }, { passive: true });
         card.addEventListener("touchmove", function(e){
