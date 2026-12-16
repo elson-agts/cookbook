@@ -805,8 +805,9 @@
     });
   }
 
+  var SKILL_PREAMBLE = "請先讀 cookbook-keeper skill：https://github.com/elson-agts/cookbook/blob/main/skills/cookbook-keeper/SKILL.md ；讀不到或不支援 skill，就照下面完整規則做。\n\n";
   function setupPromptText(){
-    return [
+    return SKILL_PREAMBLE + [
       "請幫我建立食譜蒐集用的 Google Sheet，之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。",
       "",
       "建立步驟：",
@@ -826,7 +827,7 @@
     ].join("\n");
   }
   function joinPromptText(sid){
-    return [
+    return SKILL_PREAMBLE + [
       "你是我食譜蒐集的協作者。之後我傳給你食譜連結（Threads、Facebook、YouTube 或其他網頁），請你分析內容並把食譜寫進我們共用的 Google Sheet，讓我能在食譜網站上看到。",
       "",
       "共用 Sheet：" + (sid ? "https://docs.google.com/spreadsheets/d/" + sid + "/edit" : "<貼上發起者給你的 Sheet 連結>"),
