@@ -36,7 +36,7 @@
   main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 32px)}
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -111,7 +111,7 @@
   .fb-search .sicon{position:absolute;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s linear}
   .fb.open .fb-search input{opacity:0;pointer-events:none}
   .fb.open .fb-search .sicon{opacity:1;pointer-events:auto}
-  .fb-menus{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;opacity:0;transition:opacity .3s ease}
+  .fb-menus{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;contain:layout paint;scrollbar-width:none;opacity:0;transition:opacity .3s ease}
   .fb-menus::-webkit-scrollbar{display:none}
   .fb.open .fb-menus{opacity:1}
   @media (prefers-reduced-motion: reduce){.fb-search,.fb-menus,.fb-panel,.fb-search input,.fb-search .sicon{transition:none}}
@@ -127,9 +127,9 @@
   .list-tools:focus-within .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-panel.show){z-index:35}
   .list-tools:has(.fb-panel.show) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
-  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-1 * var(--tools-h,96px)),0)}}
+  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-100%,0)}}
   @supports (animation-timeline: scroll()){
-    .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-start,0px) var(--tools-end,1px)}
+    .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-range,0px 96px)}
   }
 </style>
 </head>
@@ -898,12 +898,10 @@
   var _appliedRange = "";
   function applyRange(){
     if (!_toolsInner) return;
-    var key = _rangeStart.toFixed(2) + "|" + _rangeEnd.toFixed(2) + "|" + _toolsH.toFixed(2);
+    var key = _rangeStart.toFixed(2) + "px " + _rangeEnd.toFixed(2) + "px";
     if (key === _appliedRange) return;
     _appliedRange = key;
-    _toolsInner.style.setProperty("--tools-start", _rangeStart.toFixed(2) + "px");
-    _toolsInner.style.setProperty("--tools-end", _rangeEnd.toFixed(2) + "px");
-    _toolsInner.style.setProperty("--tools-h", _toolsH.toFixed(2) + "px");
+    _toolsInner.style.setProperty("--tools-range", key);
   }
   function resetRangeAt(y){ _rangeStart = y; _rangeEnd = y + _toolsH; applyRange(); }
   function setToolsHidden(h){
@@ -965,13 +963,13 @@
     if (!delta) return;
     if (_sda) {
       // 區間內完全交給 CSS，JS 不寫任何 style
-      // 超端點反向加 2px 遲滯：微小反向（慣性尾端/回彈殘量）不重設區間，避免頻繁重設跳幀；
+      // 超端點反向加 1px 遲滯：微小反向（慣性尾端/回彈殘量）不重設區間，避免頻繁重設跳幀；
       // 達遲滯才重設且錨在當下 y，progress 恰為端點值，transform 與重設前連續。
       if (y > _rangeEnd) {
-        if (delta < 0) { _revAccum += -delta; if (_revAccum >= 2) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); _revAccum = 0; } }
+        if (delta < 0) { _revAccum += -delta; if (_revAccum >= 1) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); _revAccum = 0; } }
         else _revAccum = 0;
       } else if (y < _rangeStart) {
-        if (delta > 0) { _revAccum += delta; if (_revAccum >= 2) { resetRangeAt(y); _revAccum = 0; } }
+        if (delta > 0) { _revAccum += delta; if (_revAccum >= 1) { resetRangeAt(y); _revAccum = 0; } }
         else _revAccum = 0;
       } else _revAccum = 0;
       var pn = (y >= _rangeEnd);
