@@ -24,7 +24,7 @@
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0}
   body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;line-height:1.55}
-  header{position:sticky;top:0;z-index:38;background-color:var(--bg);isolation:isolate;transform:translateZ(0);padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;border-bottom:1px solid var(--line)}
+  header{position:sticky;top:0;z-index:38;background-color:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;border-bottom:1px solid var(--line)}
   .bar{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto}
   h1{font-size:22px;margin:0;flex:1}
   .icon-btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 13px;font-size:14px;cursor:pointer}
@@ -120,9 +120,9 @@
   .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
   .fb-panel.show{opacity:1;transform:none;pointer-events:auto}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
-  .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+  .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
-  .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,-110%,0);pointer-events:none}
+  .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,calc(-100% - 2px),0);pointer-events:none}
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-panel.show){z-index:35}
@@ -910,7 +910,6 @@
     _toolsInner.style.setProperty("--tools-range", key);
   }
   function resetRangeAt(y){ _rangeStart = y; _rangeEnd = y + _toolsH; applyRange(); }
-  // 不做停止預備：prearm 錨點會讓回彈/微反向使 progress 退回、工具列彈出。
   function setToolsHidden(h){
     _toolsHidden = h;
     if (_toolsEl) _toolsEl.classList.toggle("tools-hidden", h);
