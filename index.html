@@ -464,7 +464,7 @@
     var listBox = document.createElement("div");
     var merged = {};
     function parseQty0(text){
-      var m = text.match(/^(.+?)\s*(\d+(?:\.\d+)?|\d+\/\d+|半)\s*(顆|個|片|大匙|茶匙|克|g|ml|毫升|杯|條|隻|尾|把|束|包|罐|瓶|匙)?/);
+      var m = text.match(/^(.+?)\s*(\d+(?:\.\d+)?|\d+\/\d+|半)\s*(顆|個|片|大匙|茶匙|克|g|ml|毫升|杯|條|隻|尾|把|束|包|罐|瓶|匙|勺)?/);
       if (!m) return null;
       var n = m[2] === "半" ? 0.5 : (m[2].indexOf("/") !== -1 ? parseInt(m[2]) / parseInt(m[2].split("/")[1]) : parseFloat(m[2]));
       return { name: m[1].trim(), n: n, unit: m[3] || "" };
@@ -478,7 +478,7 @@
       });
     });
     function parseQty(text){
-      var m = text.match(/^(.+?)\s*(\d+(?:\.\d+)?|\d+\/\d+|半)\s*(顆|個|片|大匙|茶匙|克|g|ml|毫升|杯|條|隻|尾|把|束|包|罐|瓶|匙)?/);
+      var m = text.match(/^(.+?)\s*(\d+(?:\.\d+)?|\d+\/\d+|半)\s*(顆|個|片|大匙|茶匙|克|g|ml|毫升|杯|條|隻|尾|把|束|包|罐|瓶|匙|勺)?/);
       if (!m) return null;
       var n = m[2] === "半" ? 0.5 : (m[2].indexOf("/") !== -1 ? parseInt(m[2]) / parseInt(m[2].split("/")[1]) : parseFloat(m[2]));
       return { name: m[1].trim(), n: n, unit: m[3] || "" };
