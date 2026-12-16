@@ -120,7 +120,7 @@
   .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
   .fb-panel.show{opacity:1;transform:none;pointer-events:auto}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
-  .list-tools-inner{background:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0)}
+  .list-tools-inner{background:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;backface-visibility:hidden;-webkit-backface-visibility:hidden}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
   .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,-110%,0);pointer-events:none}
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
@@ -877,22 +877,33 @@
   // JS 只在超端點反向時重設 animation-range 區間；不支援走短動畫退路。
   var _toolsEl = null, _toolsInner = null, _tagSlot = null;
   var _toolsH = 96, _rangeStart = 0, _rangeEnd = 96, _lastY = null, _scrollAccum = 0, _toolsHidden = false, _wasLocked = false;
+  var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _revAccum = 0;
   var _sda = !!(window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()"));
   function syncHeaderHeight(){
     var h = document.querySelector("header");
-    if (h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
+    if (h && h.offsetHeight !== _headerH) { _headerH = h.offsetHeight; document.documentElement.style.setProperty("--header-h", _headerH + "px"); }
   }
-  function maxScroll(){ return Math.max(0, document.documentElement.scrollHeight - window.innerHeight); }
-  function clampY(y){ return Math.min(Math.max(y, 0), maxScroll()); }
+  // maxScroll 只在 render／resize／RO 時量測快取，scroll handler 不讀 scrollHeight（避免每幀 reflow 抖動）
+  function refreshMaxScroll(){ _maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight); return _maxScroll; }
+  function clampY(y){ return Math.min(Math.max(y, 0), _maxScroll); }
+  function setLockedClass(locked){
+    if (locked === _lockedState) return;
+    _lockedState = locked;
+    if (_toolsEl) _toolsEl.classList.toggle("tools-locked", locked);
+  }
   function toolsLocked(){
     return state.view !== "list" || !!state.openMenu || (typeof _composing !== "undefined" && _composing)
       || (typeof _searchEl !== "undefined" && _searchEl && document.activeElement === _searchEl);
   }
+  var _appliedRange = "";
   function applyRange(){
     if (!_toolsInner) return;
-    _toolsInner.style.setProperty("--tools-start", _rangeStart + "px");
-    _toolsInner.style.setProperty("--tools-end", _rangeEnd + "px");
-    _toolsInner.style.setProperty("--tools-h", _toolsH + "px");
+    var key = _rangeStart.toFixed(2) + "|" + _rangeEnd.toFixed(2) + "|" + _toolsH.toFixed(2);
+    if (key === _appliedRange) return;
+    _appliedRange = key;
+    _toolsInner.style.setProperty("--tools-start", _rangeStart.toFixed(2) + "px");
+    _toolsInner.style.setProperty("--tools-end", _rangeEnd.toFixed(2) + "px");
+    _toolsInner.style.setProperty("--tools-h", _toolsH.toFixed(2) + "px");
   }
   function resetRangeAt(y){ _rangeStart = y; _rangeEnd = y + _toolsH; applyRange(); }
   function setToolsHidden(h){
@@ -912,10 +923,13 @@
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(function(){
         syncHeaderHeight();
+        refreshMaxScroll();
         var h = _toolsInner.offsetHeight;
         if (h && Math.abs(h - _toolsH) > 0.5) {
+          // 高度改變時保持目前進度，transform 連續不跳
           var prog = _toolsH ? Math.min(1, Math.max(0, (clampY(window.scrollY || 0) - _rangeStart) / _toolsH)) : 0;
           _toolsH = h;
+          _rangeStart = clampY(window.scrollY || 0) - prog * _toolsH;
           _rangeEnd = _rangeStart + _toolsH;
           applyRange();
         }
@@ -929,28 +943,39 @@
   }
   function syncToolsState(){
     if (!_toolsEl) return;
+    refreshMaxScroll();
     var y = clampY(window.scrollY || 0);
-    var locked = toolsLocked() || maxScroll() < _toolsH;
-    _toolsEl.classList.toggle("tools-locked", locked);
+    var locked = toolsLocked() || _maxScroll < _toolsH;
+    setLockedClass(locked);
     if (locked) { setToolsHidden(false); _scrollAccum = 0; }
     else if (_wasLocked) { resetRangeAt(y); _scrollAccum = 0; }
     _wasLocked = locked;
     _lastY = y;
   }
+  window.addEventListener("resize", function(){ refreshMaxScroll(); syncHeaderHeight(); }, { passive: true });
   window.addEventListener("scroll", function(){
     if (state.view !== "list" || !_toolsEl) { _lastY = null; return; }
     var y = clampY(window.scrollY || 0);
     var delta = (_lastY === null) ? 0 : y - _lastY;
     _lastY = y;
-    var locked = toolsLocked() || maxScroll() < _toolsH;
-    _toolsEl.classList.toggle("tools-locked", locked);
-    if (locked) { setToolsHidden(false); _scrollAccum = 0; _wasLocked = true; return; }
-    if (_wasLocked) { _wasLocked = false; resetRangeAt(y); _scrollAccum = 0; return; }
+    var locked = toolsLocked() || _maxScroll < _toolsH;
+    setLockedClass(locked);
+    if (locked) { if (!_wasLocked) { setToolsHidden(false); } _scrollAccum = 0; _revAccum = 0; _wasLocked = true; return; }
+    if (_wasLocked) { _wasLocked = false; resetRangeAt(y); _scrollAccum = 0; _revAccum = 0; return; }
     if (!delta) return;
     if (_sda) {
-      if (y >= _rangeEnd && delta < 0) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); }
-      else if (y <= _rangeStart && delta > 0) resetRangeAt(y);
-      _toolsInner.style.pointerEvents = (y >= _rangeEnd) ? "none" : "";
+      // 區間內完全交給 CSS，JS 不寫任何 style
+      // 超端點反向加 2px 遲滯：微小反向（慣性尾端/回彈殘量）不重設區間，避免頻繁重設跳幀；
+      // 達遲滯才重設且錨在當下 y，progress 恰為端點值，transform 與重設前連續。
+      if (y > _rangeEnd) {
+        if (delta < 0) { _revAccum += -delta; if (_revAccum >= 2) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); _revAccum = 0; } }
+        else _revAccum = 0;
+      } else if (y < _rangeStart) {
+        if (delta > 0) { _revAccum += delta; if (_revAccum >= 2) { resetRangeAt(y); _revAccum = 0; } }
+        else _revAccum = 0;
+      } else _revAccum = 0;
+      var pn = (y >= _rangeEnd);
+      if (pn !== _pointerNone) { _pointerNone = pn; _toolsInner.style.pointerEvents = pn ? "none" : ""; }
     } else {
       if ((_scrollAccum > 0 && delta < 0) || (_scrollAccum < 0 && delta > 0)) _scrollAccum = 0;
       _scrollAccum += delta;
