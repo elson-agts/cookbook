@@ -1826,17 +1826,24 @@
       el.style.opacity = String(Math.min(1, dist / 40));
       var ready = dist >= 70;
       el.classList.toggle("ready", ready);
-      label.textContent = ready ? "放開同步" : "下拉同步";
+      label.textContent = ready ? (token() ? "放開同步" : "需登入同步") : "下拉同步";
     }, {passive:false});
     document.addEventListener("touchend", function(){
       if (!pulling) { armed=false; return; }
       var trigger = dist >= 70;
       if (trigger) {
-        label.textContent = "同步中…";
         el.style.transition = "transform .25s ease,opacity .25s ease";
         el.style.transform = "translate(-50%,10px)"; el.style.opacity = "1";
-        setTimeout(function(){ reset(true); }, 650);
-        if (!token()) login(); else fetchRecipes();
+        if (!token()) {
+          // 滑動不是點擊手勢，iOS 會擋 GIS 登入彈窗；改提示點下方藥丸同步（點擊觸發）
+          label.textContent = "請點下方同步登入";
+          toast("尚未登入，請點下方「同步」登入");
+          setTimeout(function(){ reset(true); }, 1400);
+        } else {
+          label.textContent = "同步中…";
+          setTimeout(function(){ reset(true); }, 650);
+          fetchRecipes();
+        }
       } else reset(true);
       armed = false;
     }, {passive:true});
