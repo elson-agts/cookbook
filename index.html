@@ -223,7 +223,7 @@
     localStorage.removeItem(LS.tokenExp);
     localStorage.removeItem(LS.scope);
     Object.keys(localStorage).forEach(function(k){
-      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0) localStorage.removeItem(k);
+      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.menu.") === 0) localStorage.removeItem(k);
     });
     state.recipes = []; state.editors = {}; state.fromCache = false;
   }
@@ -463,9 +463,16 @@
     sheet.innerHTML = "<h3>採買清單</h3><div class='hint'>共 " + cart.length + " 道・點項目打勾</div>";
     var listBox = document.createElement("div");
     var merged = {};
+    function parseQty0(text){
+      var m = text.match(/^(.+?)\s*(\d+(?:\.\d+)?|\d+\/\d+|半)\s*(顆|個|片|大匙|茶匙|克|g|ml|毫升|杯|條|隻|尾|把|束|包|罐|瓶|匙)?/);
+      if (!m) return null;
+      var n = m[2] === "半" ? 0.5 : (m[2].indexOf("/") !== -1 ? parseInt(m[2]) / parseInt(m[2].split("/")[1]) : parseFloat(m[2]));
+      return { name: m[1].trim(), n: n, unit: m[3] || "" };
+    }
     cart.forEach(function(entry){
       entry.items.forEach(function(item){
-        var base = item.text.split("（")[0].trim();
+        var q0 = parseQty0(item.text.split("（")[0].trim());
+        var base = q0 ? q0.name : item.text.split("（")[0].trim();
         if (!merged[base]) merged[base] = { text: item.text, done: item.done, from: [entry.title], refs: [item] };
         else { merged[base].from.push(entry.title); merged[base].refs.push(item); merged[base].done = merged[base].done && item.done; }
       });
@@ -503,15 +510,19 @@
         listBox.appendChild(row);
       });
     });
-    if (!cart.length) listBox.innerHTML = "<div class='hint'>還沒有加入任何食譜。打開食譜的購買清單，按「加入採買清單」。</div>";
+    if (!cart.length) listBox.innerHTML = "<div class='hint'>採買清單是空的。先到菜單頁加入食譜，再建立採買清單。</div>";
     sheet.appendChild(listBox);
     function remainingText(){
-      var seen = {}, left = [];
-      cart.forEach(function(entry){
-        entry.items.forEach(function(i){
-          var base = i.text.split("（")[0].trim();
-          if (!i.done && !seen[base]) { seen[base] = 1; left.push(i.text); }
+      var left = [];
+      Object.keys(merged).forEach(function(base){
+        var item = merged[base];
+        if (item.done) return;
+        var total = null, unit = "", name = base;
+        item.refs.forEach(function(rf){
+          var q = parseQty0(rf.text.split("（")[0].trim());
+          if (q) { name = q.name; unit = q.unit; total = (total || 0) + q.n; }
         });
+        left.push(total !== null ? name + " " + total + unit : name);
       });
       return left.length ? "採買清單\n" + left.map(function(t){ return "・" + t; }).join("\n") : "";
     }
@@ -1019,7 +1030,7 @@
         });
         localStorage.removeItem(LS.cacheAt);
         Object.keys(localStorage).forEach(function(k){
-          if (k.indexOf("recipeApp.shopping.") === 0) localStorage.removeItem(k);
+          if (k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.menu.") === 0) localStorage.removeItem(k);
         });
         state.recipes = []; state.fromCache = false;
         toast("已清除離線快取");
@@ -1119,7 +1130,7 @@
         });
         card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.marginBottom = "0";
         var startX = 0, dx = 0, swiping = false;
-        card.addEventListener("touchstart", function(e){ startX = e.touches[0].clientX; dx = 0; swiping = false; }, { passive: true });
+        card.addEventListener("touchstart", function(e){ if (e.touches[0].clientX < 24) { startX = -9999; return; } startX = e.touches[0].clientX; dx = 0; swiping = false; }, { passive: true });
         card.addEventListener("touchmove", function(e){
           dx = e.touches[0].clientX - startX;
           if (Math.abs(dx) > 12) swiping = true;
