@@ -119,7 +119,7 @@
   .fb-scrim.show{opacity:1;pointer-events:auto}
   .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
   .fb-panel.show{opacity:1;transform:none;pointer-events:auto}
-  .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;background:var(--bg);margin:-14px -16px 0;padding:14px 16px 6px;border-bottom:1px solid var(--line);will-change:transform}
+  .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;background:var(--bg);margin:-14px -16px 0;padding:14px 16px 6px;border-bottom:1px solid var(--line);will-change:transform;transform:translate3d(0,0,0);backface-visibility:hidden;-webkit-backface-visibility:hidden}
   .list-tools:focus-within{transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-panel.show){z-index:35;transform:none !important;pointer-events:auto !important}
 </style>
@@ -865,41 +865,67 @@
   var _fb = null;
   // 搜尋＋標籤列：transform 直接對應捲動量（下捲多少收多少、上捲同步滑回），
   // 無門檻、無觸發動畫；停止捲動就停在當下位置，不吸附。
-  var _toolsOffset = 0, _lastScrollY = null, _scrollTicking = false;
+  // 抖動對策：rAF 迴圈在捲動（含慣性）期間每幀讀 scrollY 合併事件；
+  // 容器元素與高度快取，捲動中不量測 layout（避免 reflow）；
+  // 位移取整、只用 translate3d、值沒變不寫 style、pointerEvents 只在跨界時切換。
+  var _toolsOffset = 0, _lastScrollY = null;
+  var _toolsEl = null, _toolsMax = 0, _toolsApplied = -1;
+  var _toolsRaf = 0, _toolsIdle = 0, _lastWinW = window.innerWidth;
   function syncHeaderHeight(){
     var h = document.querySelector("header");
     if (h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
   }
   function applyToolsOffset(){
-    var el = document.querySelector(".list-tools");
+    var el = _toolsEl;
+    if (!el || !el.isConnected) {
+      el = _toolsEl = document.querySelector(".list-tools");
+      _toolsApplied = -1; _toolsMax = 0;
+    }
     if (!el) return;
-    var max = el.offsetHeight + 2;
+    if (!_toolsMax) _toolsMax = el.offsetHeight + 2;
+    var max = _toolsMax;
     if (_toolsOffset > max) _toolsOffset = max;
     if (_toolsOffset < 0) _toolsOffset = 0;
-    el.style.transform = _toolsOffset ? "translateY(" + (-_toolsOffset) + "px)" : "";
-    el.style.pointerEvents = _toolsOffset >= max ? "none" : "";
+    var v = Math.round(_toolsOffset);
+    if (v === _toolsApplied) return;
+    var wasFull = _toolsApplied >= max;
+    _toolsApplied = v;
+    el.style.transform = "translate3d(0," + (-v) + "px,0)";
+    var full = v >= max;
+    if (full !== wasFull) el.style.pointerEvents = full ? "none" : "";
   }
   function toolsLocked(){
     return state.view !== "list" || !!state.openMenu || _composing
       || (typeof _searchEl !== "undefined" && _searchEl && document.activeElement === _searchEl);
   }
-  function onToolsScroll(){
-    _scrollTicking = false;
+  function toolsFrame(){
+    _toolsRaf = 0;
     var y = window.scrollY || window.pageYOffset || 0;
     var delta = (_lastScrollY === null) ? 0 : y - _lastScrollY;
     _lastScrollY = y;
-    if (toolsLocked() || y <= 0) { _toolsOffset = 0; applyToolsOffset(); return; }
-    if (!delta) return;
-    _toolsOffset += delta;
-    applyToolsOffset();
+    if (toolsLocked() || y <= 0) {
+      if (_toolsOffset) { _toolsOffset = 0; applyToolsOffset(); }
+    } else if (delta) {
+      var cap = _toolsMax || 120;
+      if (delta > cap) delta = cap;
+      if (delta < -cap) delta = -cap;
+      _toolsOffset += delta;
+      applyToolsOffset();
+    }
+    _toolsIdle = delta ? 0 : _toolsIdle + 1;
+    if (_toolsIdle < 8) _toolsRaf = window.requestAnimationFrame(toolsFrame);
   }
   window.addEventListener("scroll", function(){
-    if (_scrollTicking) return;
-    _scrollTicking = true;
-    if (window.requestAnimationFrame) window.requestAnimationFrame(onToolsScroll);
-    else onToolsScroll();
+    if (_toolsRaf) return;
+    _toolsIdle = 0;
+    if (window.requestAnimationFrame) _toolsRaf = window.requestAnimationFrame(toolsFrame);
+    else toolsFrame();
   }, { passive: true });
-  window.addEventListener("resize", function(){ syncHeaderHeight(); applyToolsOffset(); });
+  window.addEventListener("resize", function(){
+    if (window.innerWidth === _lastWinW) return; // iOS 網址列收放只改高度，不重測
+    _lastWinW = window.innerWidth;
+    syncHeaderHeight(); _toolsMax = 0; _toolsApplied = -1; applyToolsOffset();
+  });
   document.addEventListener("focusin", function(e){
     if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) { _toolsOffset = 0; applyToolsOffset(); }
   });
@@ -1498,6 +1524,7 @@
     }
 
     if (state.openMenu) _toolsOffset = 0;
+    _toolsEl = tools; _toolsMax = 0; _toolsApplied = -1;
     applyToolsOffset();
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
