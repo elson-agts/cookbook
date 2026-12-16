@@ -598,7 +598,7 @@
     var label = val ? "已封存" : "已取消封存";
     if (!token() || navigator.onLine === false) {
       queueArchive(r, val);
-      toast(label + "（待同步），登入同步後更新到 Sheet");
+      toast(label + "但離線中，請同步資料");
       return;
     }
     sheetWrite((CFG.SHEET_TAB||"recipes") + "!L" + r.row, [[val ? "TRUE" : ""]])
@@ -612,7 +612,7 @@
         if (/HTTP (401|403)/.test(String(err && err.message || "")))
           toast("寫入失敗，請確認 Sheet 有編輯權限（已先本機標記待同步）");
         else
-          toast(label + "（待同步），登入同步後更新到 Sheet");
+          toast(label + "但離線中，請同步資料");
       });
   }
   function writeMenu(){
