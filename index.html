@@ -901,10 +901,8 @@
     if (_toolsEl) _toolsEl.classList.toggle("tools-locked", locked);
   }
   function isToolsLocked(y){
-    if (toolsLocked()) return true;
-    if (y >= _rangeEnd) _allowShortLock = false;
-    else if (y <= _rangeStart) _allowShortLock = true;
-    return !!_shortMode && _allowShortLock;
+    // 短列表不再鎖定：一捲就立刻同步移動，消除起步死區。
+    return toolsLocked();
   }
   function toolsLocked(){
     return state.view !== "list" || !!state.openMenu || (typeof _composing !== "undefined" && _composing)
@@ -987,6 +985,7 @@
     if (!_toolsEl || state.view !== "list") return;
     refreshMaxScroll();
     var y = clampY(window.scrollY || 0);
+    if (y === 0 && _rangeStart !== 0) resetRangeAt(0);
     applyToolsLock(y, isToolsLocked(y));
     _lastY = y;
   }
@@ -1014,7 +1013,7 @@
     } else {
       if ((_scrollAccum > 0 && delta < 0) || (_scrollAccum < 0 && delta > 0)) _scrollAccum = 0;
       _scrollAccum += delta;
-      if (!_toolsHidden && _scrollAccum > 36) { setToolsHidden(true); _scrollAccum = 0; }
+      if (!_toolsHidden && _scrollAccum > 6) { setToolsHidden(true); _scrollAccum = 0; }
       else if (_toolsHidden && _scrollAccum < -6) { setToolsHidden(false); _scrollAccum = 0; }
     }
   }, { passive: true });
