@@ -108,12 +108,15 @@
   .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
   .icon-btn-fixed .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 6px}
   .fb{display:flex;gap:8px;height:48px;position:relative}
-  .fb-search{flex:none;width:calc(100% - 56px);min-width:48px;overflow:hidden;position:relative;transition:width .45s ease}
+  .fb-search{flex:none;width:calc(100% - 128px);min-width:48px;overflow:hidden;position:relative;transition:width .45s ease}
   .fb.open .fb-search{width:48px}
   .fb-search input{width:100%;transition:opacity .5s linear}
   .fb-search .sicon{position:absolute;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s linear}
   .fb.open .fb-search input{opacity:0;pointer-events:none}
   .fb.open .fb-search .sicon{opacity:1;pointer-events:auto}
+  .fb-random{flex:none;width:64px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:15px;cursor:pointer;padding:0}
+  .fb-random:active{opacity:.7}
+  .fb-random svg{width:18px;height:18px;flex:none}
   .fb-menus{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;contain:layout paint;scrollbar-width:none;opacity:0;transition:opacity .3s ease}
   .fb-menus::-webkit-scrollbar{display:none}
   .fb.open .fb-menus{opacity:1}
@@ -165,7 +168,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -484,6 +487,27 @@
       var hay = (r.title + " " + r.tags.join(" ") + " " + r.ingredients).toLowerCase();
       return hay.indexOf(q) !== -1;
     });
+  }
+
+  function randomPool(tag){
+    return state.recipes.filter(function(r){
+      return !r.archived && (!tag || r.tags.indexOf(tag) !== -1);
+    });
+  }
+  function pickRandom(tag){
+    var pool = randomPool(tag);
+    if (!pool.length) { state.randomId = ""; return null; }
+    var cands = pool.length > 1 ? pool.filter(function(r){ return r.id !== state.randomId; }) : pool;
+    var r = cands[Math.floor(Math.random() * cands.length)];
+    state.randomId = r.id;
+    state.randomTag = tag || "";
+    return r;
+  }
+  function openRandom(){
+    state.randomId = "";
+    pickRandom("");
+    state.view = "random"; state.error = "";
+    render(); window.scrollTo(0,0);
   }
 
   function lines(text){
@@ -1135,6 +1159,11 @@
     sIcon.addEventListener("click", function(){ state.advOpen = false; state.openMenu = ""; updateFilterBar(); });
     sWrap.appendChild(sIcon);
     bar.appendChild(sWrap);
+    var shuffleIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M16 3h5v5'/><path d='M4 20 21 3'/><path d='M21 16v5h-5'/><path d='m15 15 6 6'/><path d='M4 4l5 5'/></svg>";
+    var rnd = document.createElement("button"); rnd.className = "fb-random"; rnd.setAttribute("aria-label","隨機推薦"); rnd.title = "隨機推薦";
+    rnd.innerHTML = shuffleIcon + "<span>隨機</span>";
+    rnd.addEventListener("click", openRandom);
+    bar.appendChild(rnd);
     var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選"); adv.innerHTML = filterIcon;
     adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; if (!state.advOpen) state.openMenu = ""; updateFilterBar(); });
     bar.appendChild(adv);
@@ -1547,7 +1576,7 @@
       if (!r) { state.view = "list"; render(); return; }
       var d = $('<div class="detail"></div>');
       var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
-      backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : state.detailFrom === "archived" ? "archived" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
+      backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : state.detailFrom === "archived" ? "archived" : state.detailFrom === "random" ? "random" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
       var topRow=$('<div style="display:flex;align-items:center;gap:8px"></div>'); topRow.appendChild(backBtn); topRow.appendChild($('<div style="flex:1"></div>')); d.appendChild(topRow); state._topRow=topRow;
       var html = "<h2 style='margin:12px 0'>" + esc(r.title) + "</h2>";
       var img = recipeImage(r);
@@ -1598,6 +1627,66 @@
       });
 
       app.appendChild(d);
+      return;
+    }
+
+    if (state.view === "random") {
+      var backR = $('<button class="icon-btn" style="margin-bottom:12px">← 回食譜列表</button>');
+      backR.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      app.appendChild(backR);
+      app.appendChild($('<h2 style="margin:0 0 4px">隨機推薦</h2>'));
+      var pool = randomPool(state.randomTag);
+      if (!pool.length && state.randomTag) { state.randomTag = ""; pool = randomPool(""); }
+      var cur = pool.filter(function(r){ return r.id === state.randomId; })[0];
+      if (!cur && pool.length) cur = pickRandom(state.randomTag);
+      if (!cur) {
+        app.appendChild($('<div class="empty">還沒有可隨機推薦的食譜。</div>'));
+        return;
+      }
+      app.appendChild($('<div class="hint" style="margin-bottom:4px">' + (state.randomTag ? "標籤「" + esc(state.randomTag) + "」中隨機" : "全部食譜中隨機") + "，共 " + pool.length + " 道</div>"));
+      var rcard = $('<div class="card"></div>');
+      var rauthor = sourceAuthor(cur);
+      var rsub = (cur.sourceName ? sourceIconHtml(cur) + esc(rauthor) : "");
+      var rdate = (cur.editor ? editorAvatarHtml(cur) : "")
+        + (cur.addedDate ? "<span style='margin-left:6px'>" + esc(cur.addedDate) + "</span>" : "");
+      var rthumb = recipeImage(cur);
+      rcard.innerHTML = "<div class='grow'><h2>" + esc(cur.title) + "</h2>"
+        + (rsub ? "<div class='sub'>" + rsub + "</div>" : "")
+        + (rdate ? "<div class='sub' style='margin-top:3px'>" + rdate + "</div>" : "")
+        + (cur.tags.length ? "<div class='chips'>" + cur.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
+        + "</div>"
+        + (rthumb ? "<img class='thumb' src='" + esc(rthumb) + "' alt='' loading='lazy'>" : "");
+      rcard.addEventListener("click", function(){ state.currentId = cur.id; state.detailFrom = "random"; state.view = "detail"; render(); window.scrollTo(0,0); });
+      app.appendChild(rcard);
+      var againRow = $('<div style="display:flex;gap:10px;margin-top:6px"></div>');
+      var again = $('<button class="primary" style="flex:1;margin-top:0">再隨機一則</button>');
+      again.addEventListener("click", function(){ pickRandom(state.randomTag); render(); });
+      againRow.appendChild(again);
+      if (state.randomTag) {
+        var allBtn = $('<button class="icon-btn" style="border-radius:14px;padding:13px 18px;font-size:16px">全部隨機</button>');
+        allBtn.addEventListener("click", function(){ pickRandom(""); render(); });
+        againRow.appendChild(allBtn);
+      }
+      app.appendChild(againRow);
+      var seenTag = {};
+      randomPool("").forEach(function(r){ r.tags.forEach(function(t){ seenTag[t] = true; }); });
+      var availTags = Object.keys(seenTag).sort();
+      if (availTags.length) {
+        app.appendChild($('<h3 style="margin:26px 0 2px;font-size:17px;color:var(--accent)">依標籤隨機</h3>'));
+        TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
+          var tagsIn = availTags.filter(function(t){ return tagCat(t) === cat[0]; });
+          if (!tagsIn.length) return;
+          var h = document.createElement("div"); h.className = "hint"; h.style.cssText = "margin:14px 0 8px;font-weight:600"; h.textContent = cat[0]; app.appendChild(h);
+          var row = $('<div style="display:flex;flex-wrap:wrap;gap:8px"></div>');
+          tagsIn.forEach(function(t){
+            var b = $('<button class="tag' + (state.randomTag === t ? " on" : "") + '" style="padding:8px 14px"></button>');
+            b.textContent = t;
+            b.addEventListener("click", function(){ pickRandom(t); render(); window.scrollTo(0,0); });
+            row.appendChild(b);
+          });
+          app.appendChild(row);
+        });
+      }
       return;
     }
 
@@ -1767,15 +1856,16 @@
     panel.innerHTML = "<h2 style='margin:0 0 16px'>我的食譜</h2>";
     var drawerIcons = {
       list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg>',
+      random: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>',
       menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg>',
       archived: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg>',
       about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg>',
       settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
     };
-    [["食譜列表","list"],["菜單","menu"],["封存","archived"],["關於","about"],["設定","settings"]].forEach(function(it){
+    [["食譜列表","list"],["隨機推薦","random"],["菜單","menu"],["封存","archived"],["關於","about"],["設定","settings"]].forEach(function(it){
       var b = $('<button class="drawer-item"></button>');
       b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : "");
-      b.addEventListener("click", function(){ ov.remove(); state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
+      b.addEventListener("click", function(){ ov.remove(); if (it[1] === "random") { openRandom(); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
       panel.appendChild(b);
     });
     ov.appendChild(panel);
@@ -1785,7 +1875,7 @@
   document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
   document.getElementById("btn-refresh").addEventListener("click", function(){
     if (!token()) { login(); return; }
-    state.view = (state.view === "detail" || state.view === "about") ? state.view : "list";
+    state.view = (state.view === "detail" || state.view === "about" || state.view === "random") ? state.view : "list";
     fetchRecipes();
   });
   document.getElementById("btn-settings").addEventListener("click", function(){
