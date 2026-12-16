@@ -117,6 +117,9 @@
   .fb-random{flex:none;width:64px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:15px;cursor:pointer;padding:0}
   .fb-random:active{opacity:.7}
   .fb-random svg{width:18px;height:18px;flex:none}
+  .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
+  .rnd-cat{font-size:12px;color:var(--muted);font-weight:600;margin-left:10px;white-space:nowrap}
+  .rnd-cat:first-child{margin-left:0}
   .fb-menus{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;contain:layout paint;scrollbar-width:none;opacity:0;transition:opacity .3s ease}
   .fb-menus::-webkit-scrollbar{display:none}
   .fb.open .fb-menus{opacity:1}
@@ -1673,19 +1676,20 @@
       var availTags = Object.keys(seenTag).sort();
       if (availTags.length) {
         app.appendChild($('<h3 style="margin:26px 0 2px;font-size:17px;color:var(--accent)">依標籤隨機</h3>'));
+        // A 變形緊湊排版：分類標題與標籤同在一個流動容器，項目少時多類合併同一列，多時自然換行
+        var flow = $('<div class="rnd-tags"></div>');
         TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
           var tagsIn = availTags.filter(function(t){ return tagCat(t) === cat[0]; });
           if (!tagsIn.length) return;
-          var h = document.createElement("div"); h.className = "hint"; h.style.cssText = "margin:14px 0 8px;font-weight:600"; h.textContent = cat[0]; app.appendChild(h);
-          var row = $('<div style="display:flex;flex-wrap:wrap;gap:8px"></div>');
+          var h = document.createElement("span"); h.className = "rnd-cat"; h.textContent = cat[0]; flow.appendChild(h);
           tagsIn.forEach(function(t){
-            var b = $('<button class="tag' + (state.randomTag === t ? " on" : "") + '" style="padding:8px 14px"></button>');
+            var b = $('<button class="tag' + (state.randomTag === t ? " on" : "") + '" style="padding:6px 12px"></button>');
             b.textContent = t;
             b.addEventListener("click", function(){ pickRandom(t); render(); window.scrollTo(0,0); });
-            row.appendChild(b);
+            flow.appendChild(b);
           });
-          app.appendChild(row);
         });
+        app.appendChild(flow);
       }
       return;
     }
