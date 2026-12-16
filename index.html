@@ -95,6 +95,14 @@
   @media (prefers-reduced-motion: reduce){.status-spinner{animation:none}}
   body.status-pill-visible .toast{bottom:calc(env(safe-area-inset-bottom) + 76px)}
   .hidden{display:none!important}
+  .drawer-item{appearance:none;width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:16px;text-align:left;padding:14px 4px;cursor:pointer}
+  .drawer-item:active{opacity:.65}
+  .drawer-item svg{width:20px;height:20px;flex:none}
+  .drawer-item .drawer-count{margin-left:auto;color:var(--muted);font-size:14px}
+  #pull-sync{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);z-index:44;transform:translate(-50%,-56px);display:flex;align-items:center;gap:8px;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13px;box-shadow:var(--shadow);pointer-events:none;opacity:0}
+  #pull-sync svg{width:16px;height:16px;transition:transform .2s ease}
+  #pull-sync.ready{color:var(--accent)}
+  #pull-sync.ready svg{transform:rotate(180deg)}
   .filter-row{display:flex;gap:8px;height:48px;align-items:stretch;position:relative}
   .icon-btn-fixed{flex:none;width:48px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
   .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
@@ -138,6 +146,7 @@
     <button class="icon-btn" id="btn-settings" title="設定" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
 </header>
+<div id="pull-sync" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 12 12 18 18 12"/></svg><span>下拉同步</span></div>
 <main id="app"></main>
 <div id="status-pill" class="status-pill hidden" role="status" aria-live="polite"><span id="status-spinner" class="status-spinner hidden"></span><span id="status-pill-text"></span><button id="status-pill-btn" type="button">同步</button></div>
 
@@ -511,8 +520,11 @@
     loadMenu().forEach(function(id){ meta[id] = { t: now, status: "removed" }; });
     saveMenuMeta(meta); saveMenu([]); syncMenu();
   }
+  var _openSwipeCard = null;
   function attachSwipe(card, canLeft, canRight, onTap){
     var sx=0, sy=0, dx=0, swiping=false, open=0, suppress=false;
+    card._swipeClose = function(){ open=0; card.style.transform=""; if (_openSwipeCard===card) _openSwipeCard=null; };
+    function closeOthers(){ if (_openSwipeCard && _openSwipeCard!==card && _openSwipeCard._swipeClose) _openSwipeCard._swipeClose(); }
     card.addEventListener("touchstart", function(e){
       if (e.touches[0].clientX < 24) { sx=-9999; return; }
       sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; swiping=false;
@@ -521,7 +533,7 @@
       if (sx===-9999) return;
       dx=e.touches[0].clientX-sx;
       var dy=e.touches[0].clientY-sy;
-      if (!swiping && Math.abs(dx)>24 && Math.abs(dx)>Math.abs(dy)*1.5) swiping=true;
+      if (!swiping && Math.abs(dx)>24 && Math.abs(dx)>Math.abs(dy)*1.5) { swiping=true; closeOthers(); }
       if (swiping) {
         var lo = open<0 ? open : (canLeft ? -72 : 0);
         var hi = open>0 ? open : (canRight ? 72 : 0);
@@ -536,11 +548,13 @@
       if (open===0) open = dx<-44&&canLeft ? -72 : dx>44&&canRight ? 72 : 0;
       else if ((open<0&&dx>24)||(open>0&&dx<-24)) open=0;
       card.style.transform = open ? "translateX("+open+"px)" : "";
+      if (open) { closeOthers(); _openSwipeCard = card; }
+      else if (_openSwipeCard===card) _openSwipeCard = null;
       swiping=false;
     });
     card.addEventListener("click", function(){
       if (suppress) { suppress=false; return; }
-      if (open!==0) { open=0; card.style.transform=""; return; }
+      if (open!==0) { card._swipeClose(); return; }
       onTap();
     });
   }
@@ -1722,10 +1736,10 @@
       var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin:12px 0"></div>');
       var archBtn = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg><span>封存</span></button>');
       archBtn.addEventListener("click", function(){ setArchived(r, true); });
-      var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4a1 1 0 0 1 1-1h13v16H6a1 1 0 0 0-1 1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/><path d="M9 7h6M9 11h6"/></svg><span>加入菜單</span></button>');
+      var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span>加入菜單</span></button>');
       addBtn.addEventListener("click", function(){
         var m = loadMenu(); if (m.indexOf(r.id) === -1) { m = setMenuItem(r.id, true); toast("已加入菜單（共 " + m.length + " 道）" + menuPendingNote()); } else toast("已在菜單");
-        card.style.transform = "";
+        if (card._swipeClose) card._swipeClose();
       });
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
       attachSwipe(card, true, true, function(){ state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
@@ -1747,13 +1761,20 @@
     fetchRecipes();
   });
   document.getElementById("btn-drawer").addEventListener("click", function(){
-    var ov = $('<div style="position:fixed;inset:0;background:rgba(20,12,6,.55);z-index:60"></div>');
+    var ov = $('<div class="drawer-overlay" style="position:fixed;inset:0;background:rgba(20,12,6,.55);z-index:60"></div>');
     var panel = $('<div style="position:absolute;left:0;top:0;bottom:0;width:240px;background:var(--card,#2b2118);padding:20px"></div>');
     var n = loadMenu().length;
     panel.innerHTML = "<h2 style='margin:0 0 16px'>我的食譜</h2>";
-    [["食譜列表","list"],["菜單" + (n ? "（" + n + "）" : ""),"menu"],["封存","archived"],["關於","about"],["設定","settings"]].forEach(function(it){
-      var b = $('<button class="icon-btn" style="display:block;width:100%;text-align:left;padding:13px;margin-bottom:10px"></button>');
-      b.textContent = it[0];
+    var drawerIcons = {
+      list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/></svg>',
+      menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg>',
+      archived: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg>',
+      about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg>',
+      settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>'
+    };
+    [["食譜列表","list"],["菜單","menu"],["封存","archived"],["關於","about"],["設定","settings"]].forEach(function(it){
+      var b = $('<button class="drawer-item"></button>');
+      b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : "");
       b.addEventListener("click", function(){ ov.remove(); state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
       panel.appendChild(b);
     });
@@ -1772,6 +1793,55 @@
     state.view = state.view === "settings" ? "list" : "settings";
     state.error = ""; render(); window.scrollTo(0,0);
   });
+
+  // 下拉同步：頁面在頂部時下拉約 70px 觸發同步（取代原生下拉刷新）
+  (function(){
+    var el = document.getElementById("pull-sync");
+    var label = el.querySelector("span");
+    var startY = 0, startX = 0, dist = 0, pulling = false, armed = false;
+    function reset(animate){
+      el.style.transition = animate ? "transform .3s ease,opacity .3s ease" : "none";
+      el.style.transform = "translate(-50%,-56px)"; el.style.opacity = "0";
+      el.classList.remove("ready"); label.textContent = "下拉同步";
+      pulling = false; armed = false; dist = 0;
+    }
+    document.addEventListener("touchstart", function(e){
+      if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-panel,input,textarea,select")) { pulling=false; return; }
+      startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
+    }, {passive:true});
+    document.addEventListener("touchmove", function(e){
+      if (!armed) return;
+      var dy = e.touches[0].clientY - startY;
+      var dx = e.touches[0].clientX - startX;
+      if (!pulling) {
+        if (dy > 12 && dy > Math.abs(dx) * 1.5 && window.scrollY <= 0) pulling = true;
+        else if (dy < -4 || Math.abs(dx) > 24) { armed = false; return; }
+        else return;
+      }
+      if (e.cancelable) e.preventDefault();
+      dist = Math.max(0, Math.min(110, dy * 0.55));
+      el.style.transition = "none";
+      el.style.transform = "translate(-50%," + (-56 + dist) + "px)";
+      el.style.opacity = String(Math.min(1, dist / 40));
+      var ready = dist >= 70;
+      el.classList.toggle("ready", ready);
+      label.textContent = ready ? "放開同步" : "下拉同步";
+    }, {passive:false});
+    document.addEventListener("touchend", function(){
+      if (!pulling) { armed=false; return; }
+      var trigger = dist >= 70;
+      if (trigger) {
+        label.textContent = "同步中…";
+        el.style.transition = "transform .25s ease,opacity .25s ease";
+        el.style.transform = "translate(-50%,10px)"; el.style.opacity = "1";
+        setTimeout(function(){ reset(true); }, 650);
+        if (!token()) login(); else fetchRecipes();
+      } else reset(true);
+      armed = false;
+    }, {passive:true});
+    document.addEventListener("touchcancel", function(){ if (pulling) reset(true); armed=false; }, {passive:true});
+  })();
 
   consumeSheetParam();
   if (location.hash.indexOf("access_token=") !== -1)
