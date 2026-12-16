@@ -1044,7 +1044,7 @@
       else if (state.recipes.length) text = "同步失敗・顯示上次資料" + (syncLabel ? "・上次同步 " + syncLabel : "");
       else text = "同步失敗・尚未取得食譜";
     } else if (!token() && state.recipes.length) {
-      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "") + "・登入後更新";
+      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "") + "・請執行同步";
     } else if (token() && state.fromCache && state.recipes.length) {
       text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "") + "・尚未更新";
     }
