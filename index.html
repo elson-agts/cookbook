@@ -483,7 +483,19 @@
       var n = m[2] === "半" ? 0.5 : (m[2].indexOf("/") !== -1 ? parseInt(m[2]) / parseInt(m[2].split("/")[1]) : parseFloat(m[2]));
       return { name: m[1].trim(), n: n, unit: m[3] || "" };
     }
-    Object.keys(merged).forEach(function(base){
+    function categoryOf(name){
+      if (/水|鹽|糖|油|米|麵粉|澱粉/.test(name)) return "家庭常備";
+      if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒|鹽巴/.test(name)) return "調味料";
+      if (/肉|雞|豬|牛|羊|蝦|魚|蛤|蛋|海鮮|貝/.test(name)) return "肉類";
+      if (/菜|洋蔥|菇|瓜|豆|茄|椒|蘿蔔|芹|葉/.test(name)) return "菜類";
+      return "其他";
+    }
+    var order = ["菜類","肉類","調味料","其他","家庭常備"];
+    var sortedBases = Object.keys(merged).sort(function(a,b){ return order.indexOf(categoryOf(a)) - order.indexOf(categoryOf(b)); });
+    var lastCat = "";
+    sortedBases.forEach(function(base){
+      var cat = categoryOf(base);
+      if (cat !== lastCat) { lastCat = cat; var ch = $('<div style="font-weight:700;margin:14px 0 4px;color:var(--accent,#d98e4a)"></div>'); ch.textContent = cat; listBox.appendChild(ch); }
       var item = merged[base];
       var total = null, unit = "", name = base;
       item.refs.forEach(function(rf){
@@ -524,7 +536,19 @@
     sheet.appendChild(listBox);
     function remainingText(){
       var left = [];
-      Object.keys(merged).forEach(function(base){
+      function categoryOf(name){
+      if (/水|鹽|糖|油|米|麵粉|澱粉/.test(name)) return "家庭常備";
+      if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒|鹽巴/.test(name)) return "調味料";
+      if (/肉|雞|豬|牛|羊|蝦|魚|蛤|蛋|海鮮|貝/.test(name)) return "肉類";
+      if (/菜|洋蔥|菇|瓜|豆|茄|椒|蘿蔔|芹|葉/.test(name)) return "菜類";
+      return "其他";
+    }
+    var order = ["菜類","肉類","調味料","其他","家庭常備"];
+    var sortedBases = Object.keys(merged).sort(function(a,b){ return order.indexOf(categoryOf(a)) - order.indexOf(categoryOf(b)); });
+    var lastCat = "";
+    sortedBases.forEach(function(base){
+      var cat = categoryOf(base);
+      if (cat !== lastCat) { lastCat = cat; var ch = $('<div style="font-weight:700;margin:14px 0 4px;color:var(--accent,#d98e4a)"></div>'); ch.textContent = cat; listBox.appendChild(ch); }
         var item = merged[base];
         if (item.done) return;
         var total = null, unit = "", name = base;
