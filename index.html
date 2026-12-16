@@ -506,15 +506,11 @@
           e.preventDefault();
           var ov = $('<div style="position:fixed;inset:0;background:rgba(20,12,6,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px"></div>');
           var box = $('<div style="position:relative;background:var(--card,#2b2118);color:inherit;border-radius:16px;padding:20px;max-width:340px;width:100%"></div>');
-          var uniq = {};
-          item.refs.forEach(function(rf){ uniq[rf.text] = 1; });
-          var lines;
-          if (Object.keys(uniq).length === 1) {
-            var note = item.refs[0].text.replace(label.split(" ")[0], "").trim();
-            lines = "<div style=\'margin:8px 0\'>用在：" + item.from.join("、") + (note ? "<br>" + note : "") + "</div>";
-          } else {
-            lines = item.refs.map(function(rf, idx){ return "<div style=\'margin:8px 0\'><b>" + item.from[idx] + "</b><br>" + rf.text + "</div>"; }).join("");
-          }
+          var parts = item.refs.map(function(rf, idx){
+            var note = rf.text.replace(label.split(" ")[0], "").trim().replace(/^：/, "").trim();
+            return item.from[idx] + "要用" + (note ? "，<span style=\'color:var(--muted)\'>" + note + "</span>" : "");
+          });
+          var lines = "<p style=\'line-height:1.8;margin:12px 0 0\'>" + parts.join("；<br>") + "。</p>";
           box.innerHTML = "<button aria-label='關閉' style='position:absolute;top:8px;right:12px;border:0;background:transparent;color:inherit;font-size:22px'>×</button><h3 style='margin:0 24px 8px 0'>" + label + "</h3>" + lines;
           box.querySelector("button").addEventListener("click", function(){ ov.remove(); });
           ov.addEventListener("click", function(ev){ if (ev.target === ov) ov.remove(); });
