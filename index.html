@@ -305,7 +305,7 @@
     var seq = ++state.reqSeq;
     state.loading = true; state.error = ""; render();
     var tab = CFG.SHEET_TAB || "recipes";
-    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:L1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000") + "&ranges=" + encodeURIComponent("menu!A2:C1000");
+    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:L1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000") + "&ranges=" + encodeURIComponent("menu!A2:E1000");
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
@@ -343,12 +343,24 @@
       if (dup) state.notice = (state.notice ? state.notice + " " : "") + "提醒：有重複的食譜 id，詳情可能開到另一道。";
       state.editors = {};
       ((vr[1] && vr[1].values) || []).forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
-      var remoteMenu = ((vr[2] && vr[2].values) || []).map(function(row){ return row[0]; }).filter(Boolean);
-      var localMenu = loadMenu();
-      var mergedMenu = remoteMenu.slice();
-      localMenu.forEach(function(mid){ if (mergedMenu.indexOf(mid) === -1) mergedMenu.push(mid); });
+      var remoteMeta = {};
+      ((vr[2] && vr[2].values) || []).forEach(function(row){
+        if (!row[0]) return;
+        remoteMeta[row[0]] = { t: row[3] || row[1] || "", status: row[4] || "active" };
+      });
+      var meta = loadMenuMeta();
+      loadMenu().forEach(function(mid){ if (!meta[mid]) meta[mid] = { t: "", status: "active" }; });
+      var dirty = false;
+      Object.keys(remoteMeta).forEach(function(mid){
+        if (!meta[mid] || (remoteMeta[mid].t || "") > (meta[mid].t || "")) meta[mid] = remoteMeta[mid];
+        else if ((meta[mid].t || "") > (remoteMeta[mid].t || "")) dirty = true;
+      });
+      Object.keys(meta).forEach(function(mid){ if (!remoteMeta[mid]) dirty = true; });
+      saveMenuMeta(meta);
+      var mergedMenu = Object.keys(meta).filter(function(mid){ return meta[mid].status !== "removed"; })
+        .sort(function(a,b){ return (meta[a].t||"") < (meta[b].t||"") ? -1 : 1; });
       saveMenu(mergedMenu);
-      if (mergedMenu.length !== remoteMenu.length) writeMenu(mergedMenu);
+      if (dirty) writeMenu();
       state.fromCache = false;
       state.needsPick = false;
       try {
@@ -458,6 +470,57 @@
   function menuKey(){ return "recipeApp.menu." + sheetId(); }
   function loadMenu(){ try { return JSON.parse(localStorage.getItem(menuKey())||"[]"); } catch(e){ return []; } }
   function saveMenu(m){ localStorage.setItem(menuKey(), JSON.stringify(m)); var b=document.getElementById("cart-badge"); if(b){ b.textContent=m.length; b.style.display=m.length?"":"none"; } }
+  function menuMetaKey(){ return menuKey() + ".meta"; }
+  function loadMenuMeta(){ try { return JSON.parse(localStorage.getItem(menuMetaKey())||"{}"); } catch(e){ return {}; } }
+  function saveMenuMeta(meta){ localStorage.setItem(menuMetaKey(), JSON.stringify(meta)); }
+  function setMenuItem(id, active){
+    var meta = loadMenuMeta();
+    meta[id] = { t: new Date().toISOString(), status: active ? "active" : "removed" };
+    saveMenuMeta(meta);
+    var m = loadMenu(), i = m.indexOf(id);
+    if (active && i === -1) m.push(id);
+    if (!active && i !== -1) m.splice(i, 1);
+    saveMenu(m); syncMenu();
+    return m;
+  }
+  function clearMenuItems(){
+    var meta = loadMenuMeta(), now = new Date().toISOString();
+    loadMenu().forEach(function(id){ meta[id] = { t: now, status: "removed" }; });
+    saveMenuMeta(meta); saveMenu([]); syncMenu();
+  }
+  function attachSwipe(card, canLeft, canRight, onTap){
+    var sx=0, sy=0, dx=0, swiping=false, open=0, suppress=false;
+    card.addEventListener("touchstart", function(e){
+      if (e.touches[0].clientX < 24) { sx=-9999; return; }
+      sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; swiping=false;
+    }, {passive:true});
+    card.addEventListener("touchmove", function(e){
+      if (sx===-9999) return;
+      dx=e.touches[0].clientX-sx;
+      var dy=e.touches[0].clientY-sy;
+      if (!swiping && Math.abs(dx)>24 && Math.abs(dx)>Math.abs(dy)*1.5) swiping=true;
+      if (swiping) {
+        var lo = open<0 ? open : (canLeft ? -72 : 0);
+        var hi = open>0 ? open : (canRight ? 72 : 0);
+        if (open!==0) { lo=Math.min(open,0); hi=Math.max(open,0); }
+        var pos=Math.max(lo, Math.min(hi, open+dx));
+        card.style.transform="translateX("+pos+"px)";
+      }
+    }, {passive:true});
+    card.addEventListener("touchend", function(){
+      if (!swiping) return;
+      suppress=true;
+      if (open===0) open = dx<-44&&canLeft ? -72 : dx>44&&canRight ? 72 : 0;
+      else if ((open<0&&dx>24)||(open>0&&dx<-24)) open=0;
+      card.style.transform = open ? "translateX("+open+"px)" : "";
+      swiping=false;
+    });
+    card.addEventListener("click", function(){
+      if (suppress) { suppress=false; return; }
+      if (open!==0) { open=0; card.style.transform=""; return; }
+      onTap();
+    });
+  }
   function sheetWrite(range, values){
     var t = token(); if (!t) { toast("請先登入再操作"); return Promise.reject(new Error("no token")); }
     return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId()) + "/values/" + encodeURIComponent(range) + "?valueInputOption=RAW", {
@@ -471,12 +534,19 @@
       .then(function(){ toast(val ? "已封存" : "已取消封存"); })
       .catch(function(){ toast("寫入失敗，請確認 Sheet 有編輯權限"); });
   }
-  function writeMenu(menu){
-    var rows = menu.map(function(id){ return [id, new Date().toISOString(), ""]; });
-    sheetWrite("menu!A2:C1000", rows.length ? rows : [["","",""]])
+  function writeMenu(){
+    var meta = loadMenuMeta();
+    var rows = [["recipe_id","added_at","added_by","updated_at","status"]];
+    Object.keys(meta).forEach(function(id){
+      rows.push([id, meta[id].t || "", "", meta[id].t || "", meta[id].status || "active"]);
+    });
+    var t = token(); if (!t) return;
+    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId()) + "/values/" + encodeURIComponent("menu!A1:E1000") + ":clear", {
+      method: "POST", headers: { "Authorization": "Bearer " + t }
+    }).then(function(){ return sheetWrite("menu!A1:E1000", rows); })
       .catch(function(){ toast("菜單同步失敗，請確認 Sheet 有編輯權限"); });
   }
-  function syncMenu(){ writeMenu(loadMenu()); }
+  function syncMenu(){ writeMenu(); }
   function cartKey(){ return "recipeApp.cart." + sheetId(); }
   function loadCart(){ try { return JSON.parse(localStorage.getItem(cartKey())||"[]"); } catch(e){ return []; } }
   function saveCart(c){ localStorage.setItem(cartKey(), JSON.stringify(c)); }
@@ -1144,9 +1214,9 @@
       refreshMenuBtn();
       menuBtn.addEventListener("click", function(){
         var menu = loadMenu(), i = menu.indexOf(r.id);
-        if (i === -1) { menu.push(r.id); toast("已加入菜單（共 " + menu.length + " 道）"); }
-        else { menu.splice(i, 1); toast("已從菜單移除"); }
-        saveMenu(menu); syncMenu(); refreshMenuBtn();
+        if (i === -1) { menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）"); }
+        else { setMenuItem(r.id, false); toast("已從菜單移除"); }
+        refreshMenuBtn();
       });
       var shareBtn = shareBtn0;
       shareBtn.addEventListener("click", function(){
@@ -1183,11 +1253,7 @@
         var un = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#5a7d4f;color:#fff;font-size:16px">取消封存</button>');
         un.addEventListener("click", function(){ setArchived(r, false); });
         card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
-        var sx=0,dx2=0,sw=false;
-        card.addEventListener("touchstart",function(e){ if(e.touches[0].clientX<24){sx=-9999;return;} sx=e.touches[0].clientX; dx2=0; sw=false; },{passive:true});
-        card.addEventListener("touchmove",function(e){ dx2=e.touches[0].clientX-sx; if(Math.abs(dx2)>12)sw=true; if(sw)card.style.transform="translateX("+Math.max(-72,Math.min(0,dx2))+"px)"; },{passive:true});
-        card.addEventListener("touchend",function(){ card.style.transform=dx2<-44?"translateX(-72px)":""; });
-        card.addEventListener("click",function(){ if(sw){sw=false;return;} state.currentId=r.id; state.detailFrom="archived"; state.view="detail"; render(); window.scrollTo(0,0); });
+        attachSwipe(card, true, false, function(){ state.currentId=r.id; state.detailFrom="archived"; state.view="detail"; render(); window.scrollTo(0,0); });
         wrap.appendChild(un); wrap.appendChild(card); app.appendChild(wrap);
       });
       return;
@@ -1210,22 +1276,11 @@
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px;top:1px;bottom:1px">刪除</button>');
         del.addEventListener("click", function(){
-          saveMenu(loadMenu().filter(function(id){ return id !== r.id; })); syncMenu();
+          setMenuItem(r.id, false);
           render();
         });
         card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0";
-        var startX = 0, dx = 0, swiping = false;
-        card.addEventListener("touchstart", function(e){ if (e.touches[0].clientX < 24) { startX = -9999; return; } startX = e.touches[0].clientX; dx = 0; swiping = false; }, { passive: true });
-        card.addEventListener("touchmove", function(e){
-          dx = e.touches[0].clientX - startX;
-          if (Math.abs(dx) > 12) swiping = true;
-          if (swiping) { card.style.transform = "translateX(" + Math.max(-72, Math.min(0, dx)) + "px)"; }
-        }, { passive: true });
-        card.addEventListener("touchend", function(){
-          card.style.transform = dx < -44 ? "translateX(-72px)" : "";
-        });
-        card.addEventListener("click", function(){
-          if (swiping) { swiping = false; return; }
+        attachSwipe(card, true, false, function(){
           state.currentId = r.id; state.detailFrom = "menu"; state.view = "detail"; render(); window.scrollTo(0,0);
         });
         wrap.appendChild(del); wrap.appendChild(card);
@@ -1244,7 +1299,7 @@
         });
         app.appendChild(genBtn);
         var clearMenu = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin-top:10px">清空菜單</button>');
-        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？採買清單也會一起清除。")) return; saveMenu([]); syncMenu(); saveCart([]); render(); toast("已清空菜單"); });
+        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？採買清單也會一起清除。")) return; clearMenuItems(); saveCart([]); render(); toast("已清空菜單"); });
         app.appendChild(clearMenu);
       }
       return;
@@ -1331,15 +1386,11 @@
       archBtn.addEventListener("click", function(){ setArchived(r, true); });
       var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:16px">加入菜單</button>');
       addBtn.addEventListener("click", function(){
-        var m = loadMenu(); if (m.indexOf(r.id) === -1) { m.push(r.id); saveMenu(m); syncMenu(); toast("已加入菜單（共 " + m.length + " 道）"); } else toast("已在菜單");
+        var m = loadMenu(); if (m.indexOf(r.id) === -1) { m = setMenuItem(r.id, true); toast("已加入菜單（共 " + m.length + " 道）"); } else toast("已在菜單");
         card.style.transform = "";
       });
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
-      var sx3=0,dx3=0,sw3=false;
-      card.addEventListener("touchstart",function(e){ if(e.touches[0].clientX<24){sx3=-9999;return;} sx3=e.touches[0].clientX; dx3=0; sw3=false; },{passive:true});
-      card.addEventListener("touchmove",function(e){ dx3=e.touches[0].clientX-sx3; if(Math.abs(dx3)>12)sw3=true; if(sw3)card.style.transform="translateX("+Math.max(-72,Math.min(72,dx3))+"px)"; },{passive:true});
-      card.addEventListener("touchend",function(){ card.style.transform=dx3<-44?"translateX(-72px)":dx3>44?"translateX(72px)":""; });
-      card.addEventListener("click", function(){ if(sw3){sw3=false;return;} state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
+      attachSwipe(card, true, true, function(){ state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
       wrap.appendChild(addBtn); wrap.appendChild(archBtn); wrap.appendChild(card);
       app.appendChild(wrap);
     });
