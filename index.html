@@ -118,8 +118,7 @@
   .fb-random:active{opacity:.7}
   .fb-random svg{width:18px;height:18px;flex:none}
   .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
-  .rnd-cat{font-size:12px;color:var(--muted);font-weight:600;margin-left:10px;white-space:nowrap}
-  .rnd-cat:first-child{margin-left:0}
+  .rnd-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
   .fb-menus{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;contain:layout paint;scrollbar-width:none;opacity:0;transition:opacity .3s ease}
   .fb-menus::-webkit-scrollbar{display:none}
   .fb.open .fb-menus{opacity:1}
@@ -1676,12 +1675,14 @@
       var availTags = Object.keys(seenTag).sort();
       if (availTags.length) {
         app.appendChild($('<h3 style="margin:26px 0 2px;font-size:17px;color:var(--accent)">依標籤隨機</h3>'));
-        // A 變形緊湊排版：分類標題與標籤同在一個流動容器，項目少時多類合併同一列，多時自然換行
+        // B 方案：不顯示分類標題，全部標籤流動排列，分類之間以分隔線隔開
         var flow = $('<div class="rnd-tags"></div>');
+        var firstCat = true;
         TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
           var tagsIn = availTags.filter(function(t){ return tagCat(t) === cat[0]; });
           if (!tagsIn.length) return;
-          var h = document.createElement("span"); h.className = "rnd-cat"; h.textContent = cat[0]; flow.appendChild(h);
+          if (!firstCat) { var sep = document.createElement("span"); sep.className = "rnd-sep"; sep.setAttribute("aria-hidden","true"); flow.appendChild(sep); }
+          firstCat = false;
           tagsIn.forEach(function(t){
             var b = $('<button class="tag' + (state.randomTag === t ? " on" : "") + '" style="padding:6px 12px"></button>');
             b.textContent = t;
