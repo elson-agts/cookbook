@@ -506,7 +506,15 @@
           e.preventDefault();
           var ov = $('<div style="position:fixed;inset:0;background:rgba(20,12,6,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:24px"></div>');
           var box = $('<div style="position:relative;background:var(--card,#2b2118);color:inherit;border-radius:16px;padding:20px;max-width:340px;width:100%"></div>');
-          var lines = item.refs.map(function(rf, idx){ return "<div style=\'margin:8px 0\'><b>" + item.from[idx] + "</b><br>" + rf.text + "</div>"; }).join("");
+          var uniq = {};
+          item.refs.forEach(function(rf){ uniq[rf.text] = 1; });
+          var lines;
+          if (Object.keys(uniq).length === 1) {
+            var note = item.refs[0].text.replace(label.split(" ")[0], "").trim();
+            lines = "<div style=\'margin:8px 0\'>用在：" + item.from.join("、") + (note ? "<br>" + note : "") + "</div>";
+          } else {
+            lines = item.refs.map(function(rf, idx){ return "<div style=\'margin:8px 0\'><b>" + item.from[idx] + "</b><br>" + rf.text + "</div>"; }).join("");
+          }
           box.innerHTML = "<button aria-label='關閉' style='position:absolute;top:8px;right:12px;border:0;background:transparent;color:inherit;font-size:22px'>×</button><h3 style='margin:0 24px 8px 0'>" + label + "</h3>" + lines;
           box.querySelector("button").addEventListener("click", function(){ ov.remove(); });
           ov.addEventListener("click", function(ev){ if (ev.target === ov) ov.remove(); });
@@ -607,12 +615,7 @@
       if (!text) { toast("全部買好了，沒有未完成項目"); return; }
       location.href = "https://line.me/R/share?text=" + encodeURIComponent(text);
     });
-    var closeBtn = $('<button>關閉</button>');
-    closeBtn.addEventListener("click", closeOverlay);
     rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn); sheet.appendChild(rowBtns);
-    sheet.appendChild(rowBtns);
-    var closeRow = $('<div class="row"></div>'); closeRow.appendChild(closeBtn);
-    sheet.appendChild(closeRow);
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
@@ -1118,6 +1121,9 @@
     if (state.view === "menu") {
       var menuIds = loadMenu();
       var menuRecipes = menuIds.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
+      var backList = $('<button class="icon-btn" style="margin-bottom:12px">← 回食譜列表</button>');
+      backList.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      app.appendChild(backList);
       var head = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
       head.innerHTML = "<h2 style='margin:0'>菜單</h2><span style='color:var(--muted)'>共 " + menuRecipes.length + " 道</span>";
       app.appendChild(head);
@@ -1128,7 +1134,7 @@
         card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2></div>"
           + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
-        var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px;opacity:0;pointer-events:none">刪除</button>');
+        var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px;top:1px;bottom:1px">刪除</button>');
         del.addEventListener("click", function(){
           saveMenu(loadMenu().filter(function(id){ return id !== r.id; }));
           render();
@@ -1139,7 +1145,7 @@
         card.addEventListener("touchmove", function(e){
           dx = e.touches[0].clientX - startX;
           if (Math.abs(dx) > 12) swiping = true;
-          if (swiping) { card.style.transform = "translateX(" + Math.max(-88, Math.min(0, dx)) + "px)"; del.style.opacity = dx < -10 ? "1" : "0"; del.style.pointerEvents = dx < -44 ? "auto" : "none"; }
+          if (swiping) { card.style.transform = "translateX(" + Math.max(-88, Math.min(0, dx)) + "px)"; }
         }, { passive: true });
         card.addEventListener("touchend", function(){
           card.style.transform = dx < -44 ? "translateX(-88px)" : "";
