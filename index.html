@@ -22,7 +22,8 @@
     :root{--bg:#1c1712;--card:#2a211a;--ink:#f2e8da;--muted:#b3a08a;--accent:#e07a4a;--line:#40342a;--chip:#3a2d22;--shadow:none;}
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0}
+  html,body{margin:0;padding:0;overscroll-behavior-y:none}
+  body{overflow-anchor:none}
   body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;line-height:1.55}
   header{position:sticky;top:0;z-index:38;background-color:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;border-bottom:1px solid var(--line)}
   .bar{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto}
@@ -33,7 +34,7 @@
   .bar .icon-btn svg{width:18px;height:18px;vertical-align:-3px}
   #btn-cart svg{margin-right:0}
   #btn-drawer svg{margin-right:0}
-  main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 32px)}
+  main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 96px)}
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
   .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
@@ -92,7 +93,6 @@
   .status-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.85;animation:status-spin .8s linear infinite}
   @keyframes status-spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.status-spinner{animation:none}}
-  body.status-pill-visible main{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)}
   body.status-pill-visible .toast{bottom:calc(env(safe-area-inset-bottom) + 76px)}
   .hidden{display:none!important}
   .filter-row{display:flex;gap:8px;height:48px;align-items:stretch;position:relative}
@@ -889,7 +889,8 @@
   }
   function refreshMaxScroll(){
     var next = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    if (Math.abs(next - _maxScroll) > 0.01) { _maxScroll = next; _lastY = null; _revAccum = 0; _scrollAccum = 0; }
+    if (Math.abs(next - _maxScroll) > 1) { _lastY = null; _revAccum = 0; _scrollAccum = 0; }
+    _maxScroll = next;
     updateShortMode();
     return _maxScroll;
   }
@@ -947,7 +948,16 @@
     _toolsInner.appendChild(_tagSlot);
     _toolsEl.appendChild(_toolsInner);
     if (window.ResizeObserver) {
-      var ro = new ResizeObserver(function(){
+      var _roAppH = -1;
+      var ro = new ResizeObserver(function(entries){
+        var appChanged = false;
+        entries.forEach(function(en){
+          if (en.target.id === "app") {
+            var ah = en.contentRect.height;
+            if (Math.abs(ah - _roAppH) > 0.5) { _roAppH = ah; appChanged = true; }
+          } else appChanged = true;
+        });
+        if (!appChanged) return;
         syncHeaderHeight();
         refreshMaxScroll();
         var h = _toolsInner.getBoundingClientRect().height;
