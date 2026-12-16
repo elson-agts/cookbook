@@ -99,11 +99,6 @@
   .icon-btn-fixed{flex:none;width:48px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}
   .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
   .icon-btn-fixed .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 6px}
-  .search-wrap{flex:1;min-width:0;transition:flex .6s ease, width .6s ease, opacity .4s ease}
-  .menu-scroll{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;align-items:stretch;animation:slideIn .6s ease}
-  .menu-scroll::-webkit-scrollbar{display:none}
-  @keyframes slideIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
-  .float-menu{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);animation:slideIn .25s ease;max-height:60vh;overflow:auto}
   .fb{display:flex;gap:8px;height:48px;position:relative}
   .fb-search{flex:none;width:calc(100% - 56px);min-width:48px;overflow:hidden;position:relative;transition:width .45s ease}
   .fb.open .fb-search{width:48px}
