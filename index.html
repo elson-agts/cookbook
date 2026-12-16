@@ -124,7 +124,7 @@
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
   .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,-110%,0);pointer-events:none}
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
-  .list-tools:focus-within .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
+  .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-panel.show){z-index:35}
   .list-tools:has(.fb-panel.show) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 2px),0)}}
@@ -877,7 +877,7 @@
   // JS 只在超端點反向時重設 animation-range 區間；不支援走短動畫退路。
   var _toolsEl = null, _toolsInner = null, _tagSlot = null;
   var _toolsH = 96, _rangeStart = 0, _rangeEnd = 96, _lastY = null, _scrollAccum = 0, _toolsHidden = false, _wasLocked = false;
-  var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _prearmTimer = 0;
+  var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _revAccum = 0, _allowShortLock = true;
   var _sda = !!(window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()"));
   function syncHeaderHeight(){
     var h = document.querySelector("header");
@@ -890,6 +890,12 @@
     if (locked === _lockedState) return;
     _lockedState = locked;
     if (_toolsEl) _toolsEl.classList.toggle("tools-locked", locked);
+  }
+  function isToolsLocked(y){
+    if (toolsLocked()) return true;
+    if (y >= _rangeEnd) _allowShortLock = false;
+    else if (y <= _rangeStart) _allowShortLock = true;
+    return _maxScroll < _toolsH && _allowShortLock;
   }
   function toolsLocked(){
     return state.view !== "list" || !!state.openMenu || (typeof _composing !== "undefined" && _composing)
@@ -904,21 +910,7 @@
     _toolsInner.style.setProperty("--tools-range", key);
   }
   function resetRangeAt(y){ _rangeStart = y; _rangeEnd = y + _toolsH; applyRange(); }
-  // 捲動停止時預備區間：停在端點外就先錨好，反向起步時已在區間內、CSS 直接接手，
-  // 不必在反向第一幀重設（重設當下即使 transform 連續，style 重算仍可能跳幀）。
-  // 靜止時重設不可見：重設前後 progress 都是端點值。
-  function prearmRange(){
-    _prearmTimer = 0;
-    if (!_sda || state.view !== "list" || !_toolsEl) return;
-    if (toolsLocked() || _maxScroll < _toolsH) return;
-    var y = clampY(window.scrollY || 0);
-    if (y > _rangeEnd) { _rangeEnd = y - 2; _rangeStart = _rangeEnd - _toolsH; applyRange(); }
-    else if (y < _rangeStart) resetRangeAt(y + 2);
-  }
-  function schedulePrearm(){
-    if (_prearmTimer) clearTimeout(_prearmTimer);
-    _prearmTimer = setTimeout(prearmRange, 90);
-  }
+  // 不做停止預備：prearm 錨點會讓回彈/微反向使 progress 退回、工具列彈出。
   function setToolsHidden(h){
     _toolsHidden = h;
     if (_toolsEl) _toolsEl.classList.toggle("tools-hidden", h);
@@ -958,9 +950,9 @@
     if (!_toolsEl) return;
     refreshMaxScroll();
     var y = clampY(window.scrollY || 0);
-    var locked = toolsLocked() || _maxScroll < _toolsH;
+    var locked = isToolsLocked(y);
     setLockedClass(locked);
-    if (locked) { setToolsHidden(false); _scrollAccum = 0; }
+    if (locked) { setToolsHidden(false); _scrollAccum = 0; _revAccum = 0; }
     else if (_wasLocked) { resetRangeAt(y); _scrollAccum = 0; }
     _wasLocked = locked;
     _lastY = y;
@@ -971,23 +963,22 @@
     var y = clampY(window.scrollY || 0);
     var delta = (_lastY === null) ? 0 : y - _lastY;
     _lastY = y;
-    var locked = toolsLocked() || _maxScroll < _toolsH;
+    var locked = isToolsLocked(y);
     setLockedClass(locked);
-    if (locked) { if (!_wasLocked) { setToolsHidden(false); } _scrollAccum = 0; _wasLocked = true; return; }
+    if (locked) { if (!_wasLocked) { setToolsHidden(false); } _scrollAccum = 0; _revAccum = 0; _wasLocked = true; return; }
     if (_wasLocked) { _wasLocked = false; resetRangeAt(y); _scrollAccum = 0; return; }
     if (!delta) return;
     if (_sda) {
       // 區間內完全交給 CSS，JS 不寫任何 style。
-      // 超端點往外捲：只排程停止時預備（schedulePrearm），捲動中不寫 style；
-      // 停過之後反向起步已在區間內。沒停就反向：無遲滯立即錨在當下 y，
-      // progress 恰為端點值、transform 連續，且不留反向死區。
+      // 超端點反向需累積滿 6px 才錨在當下 y 重設區間：回彈與微反向不讓
+      // progress 退回露出；錨在當下位置使重設前後 transform 連續、不跳。
       if (y > _rangeEnd) {
-        if (delta < 0) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); }
-        else schedulePrearm();
+        if (delta < 0) { _revAccum += -delta; if (_revAccum >= 6) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); _revAccum = 0; } }
+        else _revAccum = 0;
       } else if (y < _rangeStart) {
-        if (delta > 0) resetRangeAt(y);
-        else schedulePrearm();
-      }
+        if (delta > 0) { _revAccum += delta; if (_revAccum >= 6) { resetRangeAt(y); _revAccum = 0; } }
+        else _revAccum = 0;
+      } else _revAccum = 0;
       var pn = (y >= _rangeEnd);
       if (pn !== _pointerNone) { _pointerNone = pn; _toolsInner.style.pointerEvents = pn ? "none" : ""; }
     } else {
@@ -997,7 +988,6 @@
       else if (_toolsHidden && _scrollAccum < -6) { setToolsHidden(false); _scrollAccum = 0; }
     }
   }, { passive: true });
-  if ("onscrollend" in window) window.addEventListener("scrollend", prearmRange, { passive: true });
   document.addEventListener("focusin", function(e){
     if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) syncToolsState();
   });
