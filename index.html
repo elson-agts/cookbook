@@ -867,7 +867,7 @@
   }
 
   var _fb = null;
-  // 搜尋＋標籤列（dot 診斷混合方案）：工具列常駐 DOM，外層 sticky 佔位、內層 transform。
+  // 搜尋＋標籤列（dot 診斷混合方案）：工具列為重用節點，外層 sticky 佔位、內層 transform。
   // 支援 scroll-driven animations 時由 CSS 跟捲動走（捲多少收多少、任意位置反向即回），
   // JS 只在超端點反向時重設 animation-range 區間；不支援走短動畫退路。
   var _toolsEl = null, _toolsInner = null, _tagSlot = null;
@@ -878,8 +878,13 @@
     var h = document.querySelector("header");
     if (h) { var hh = h.getBoundingClientRect().height; if (Math.abs(hh - _headerH) > 0.01) { _headerH = hh; document.documentElement.style.setProperty("--header-h", hh.toFixed(2) + "px"); } }
   }
-  // maxScroll 只在 render／resize／RO 時量測快取，scroll handler 不讀 scrollHeight（避免每幀 reflow 抖動）
-  function refreshMaxScroll(){ _maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight); return _maxScroll; }
+  // maxScroll 只在列表渲染完成／resize／RO 時量測快取，scroll handler 不讀 scrollHeight（避免每幀 reflow 抖動）。
+  // 上限改變代表尺寸變動而非手勢：清掉上一筆座標與反向累積，下一筆捲動不誤算 delta。
+  function refreshMaxScroll(){
+    var next = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (Math.abs(next - _maxScroll) > 0.01) { _maxScroll = next; _lastY = null; _revAccum = 0; _scrollAccum = 0; }
+    return _maxScroll;
+  }
   function clampY(y){ return Math.min(Math.max(y, 0), _maxScroll); }
   function setLockedClass(locked){
     if (locked === _lockedState) return;
@@ -909,6 +914,20 @@
     _toolsHidden = h;
     if (_toolsEl) _toolsEl.classList.toggle("tools-hidden", h);
   }
+  function setPointerNone(pn){
+    if (pn === _pointerNone) return;
+    _pointerNone = pn;
+    if (_toolsInner) _toolsInner.style.pointerEvents = pn ? "none" : "";
+  }
+  // 鎖定 class、解除鎖定時重設區間、點擊狀態在同一次更新處理：
+  // 失焦／關面板後不捲頁也能直接點，不留 pointer-events:none 到下一筆捲動。
+  function applyToolsLock(y, locked){
+    setLockedClass(locked);
+    if (locked) { setToolsHidden(false); _scrollAccum = 0; _revAccum = 0; }
+    else if (_wasLocked) { resetRangeAt(y); _scrollAccum = 0; _revAccum = 0; }
+    _wasLocked = locked;
+    setPointerNone(!locked && _sda && y >= _rangeEnd);
+  }
   function toolsEl(){
     if (_toolsEl) return _toolsEl;
     _toolsEl = document.createElement("div");
@@ -932,23 +951,24 @@
           _rangeEnd = _rangeStart + _toolsH;
           applyRange();
         }
+        if (state.view === "list") syncToolsState();
       });
       ro.observe(_toolsInner);
       var hd = document.querySelector("header");
       if (hd) ro.observe(hd);
+      // 結果容器高度晚到變化（卡片數、圖片、字體）也要更新上限與鎖定，
+      // 不能只靠工具列/header 高度變化觸發。RO 不在 scroll handler 內量測。
+      var appEl = document.getElementById("app");
+      if (appEl) ro.observe(appEl);
     }
     applyRange();
     return _toolsEl;
   }
   function syncToolsState(){
-    if (!_toolsEl) return;
+    if (!_toolsEl || state.view !== "list") return;
     refreshMaxScroll();
     var y = clampY(window.scrollY || 0);
-    var locked = isToolsLocked(y);
-    setLockedClass(locked);
-    if (locked) { setToolsHidden(false); _scrollAccum = 0; _revAccum = 0; }
-    else if (_wasLocked) { resetRangeAt(y); _scrollAccum = 0; }
-    _wasLocked = locked;
+    applyToolsLock(y, isToolsLocked(y));
     _lastY = y;
   }
   window.addEventListener("resize", function(){ refreshMaxScroll(); syncHeaderHeight(); }, { passive: true });
@@ -958,9 +978,7 @@
     var delta = (_lastY === null) ? 0 : y - _lastY;
     _lastY = y;
     var locked = isToolsLocked(y);
-    setLockedClass(locked);
-    if (locked) { if (!_wasLocked) { setToolsHidden(false); } _scrollAccum = 0; _revAccum = 0; _wasLocked = true; return; }
-    if (_wasLocked) { _wasLocked = false; resetRangeAt(y); _scrollAccum = 0; return; }
+    if (locked || _wasLocked) { applyToolsLock(y, locked); return; }
     if (!delta) return;
     if (_sda) {
       // 區間內完全交給 CSS，JS 不寫任何 style。
@@ -973,8 +991,7 @@
         if (delta > 0) { _revAccum += delta; if (_revAccum >= 6) { resetRangeAt(y); _revAccum = 0; } }
         else _revAccum = 0;
       } else _revAccum = 0;
-      var pn = (y >= _rangeEnd);
-      if (pn !== _pointerNone) { _pointerNone = pn; _toolsInner.style.pointerEvents = pn ? "none" : ""; }
+      setPointerNone(y >= _rangeEnd);
     } else {
       if ((_scrollAccum > 0 && delta < 0) || (_scrollAccum < 0 && delta > 0)) _scrollAccum = 0;
       _scrollAccum += delta;
@@ -984,6 +1001,12 @@
   }, { passive: true });
   document.addEventListener("focusin", function(e){
     if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) syncToolsState();
+  });
+  document.addEventListener("focusout", function(e){
+    if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) {
+      // 等焦點更新完再同步：若焦點已離開搜尋框，立即解鎖並恢復點擊。
+      setTimeout(syncToolsState, 0);
+    }
   });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
@@ -1078,7 +1101,7 @@
     });
     }
     var panel = _fb._panel;
-    if (!state.openMenu) { panel.classList.remove("show"); if (_fb._scrim) _fb._scrim.classList.remove("show"); _fb._panelKey = ""; return; }
+    if (!state.openMenu) { panel.classList.remove("show"); if (_fb._scrim) _fb._scrim.classList.remove("show"); _fb._panelKey = ""; syncToolsState(); return; }
     if (_fb._scrim) { var fr = _fb.getBoundingClientRect(); _fb._scrim.style.top = fr.bottom + "px"; _fb._scrim.classList.add("show"); }
     if (_fb._panelKey === state.openMenu && panel.children.length) {
       panel.querySelectorAll("[data-opt]").forEach(function(b){
@@ -1087,6 +1110,7 @@
         b.classList.toggle("on", on);
       });
       panel.classList.add("show");
+      syncToolsState();
       return;
     }
     _fb._panelKey = state.openMenu;
@@ -1130,6 +1154,7 @@
       }
     }
     panel.classList.add("show");
+    syncToolsState();
   }
   var _searchEl = null, _composing = false;
   function searchEl(){
@@ -1579,7 +1604,6 @@
       _tagSlot.appendChild(tagBar);
     }
 
-    syncToolsState();
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
     var metaText = "共 " + state.recipes.length + " 道";
@@ -1626,6 +1650,8 @@
       moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
       app.appendChild(moreBtn);
     }
+    // 卡片都插回 DOM 後才量整頁高度與鎖定，長短列表判定才正確。
+    syncToolsState();
   }
 
   document.getElementById("status-pill-btn").addEventListener("click", function(){
