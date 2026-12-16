@@ -1145,10 +1145,10 @@
         card.addEventListener("touchmove", function(e){
           dx = e.touches[0].clientX - startX;
           if (Math.abs(dx) > 12) swiping = true;
-          if (swiping) { card.style.transform = "translateX(" + Math.max(-88, Math.min(0, dx)) + "px)"; }
+          if (swiping) { card.style.transform = "translateX(" + Math.max(-72, Math.min(0, dx)) + "px)"; }
         }, { passive: true });
         card.addEventListener("touchend", function(){
-          card.style.transform = dx < -44 ? "translateX(-88px)" : "";
+          card.style.transform = dx < -44 ? "translateX(-72px)" : "";
         });
         card.addEventListener("click", function(){
           if (swiping) { swiping = false; return; }
