@@ -117,12 +117,12 @@
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
-  .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,calc(-100% - 2px),0);pointer-events:none}
+  .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,calc(-100% - 4px),0);pointer-events:none}
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-panel.show){z-index:35}
   .list-tools:has(.fb-panel.show) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
-  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 2px),0)}}
+  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 4px),0)}}
   @supports (animation-timeline: scroll()){
     .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-range,0px 96px)}
   }
@@ -872,7 +872,7 @@
   // JS 只在超端點反向時重設 animation-range 區間；不支援走短動畫退路。
   var _toolsEl = null, _toolsInner = null, _tagSlot = null;
   var _toolsH = 96, _rangeStart = 0, _rangeEnd = 96, _lastY = null, _scrollAccum = 0, _toolsHidden = false, _wasLocked = false;
-  var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _revAccum = 0, _allowShortLock = true;
+  var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _revAccum = 0, _allowShortLock = true, _shortMode = null;
   var _sda = !!(window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()"));
   function syncHeaderHeight(){
     var h = document.querySelector("header");
@@ -880,9 +880,17 @@
   }
   // maxScroll 只在列表渲染完成／resize／RO 時量測快取，scroll handler 不讀 scrollHeight（避免每幀 reflow 抖動）。
   // 上限改變代表尺寸變動而非手勢：清掉上一筆座標與反向累積，下一筆捲動不誤算 delta。
+  // 短頁模式遲滯（dot 建議）：可捲距離 < H-8 進短頁、> H+8 出短頁，中間保留原狀，
+  // iOS 工具列收放讓 innerHeight 變動時不在門檻附近反覆切換鎖定露出。
+  function updateShortMode(){
+    if (_shortMode === null) _shortMode = _maxScroll < _toolsH;
+    else if (_maxScroll < _toolsH - 8) _shortMode = true;
+    else if (_maxScroll > _toolsH + 8) _shortMode = false;
+  }
   function refreshMaxScroll(){
     var next = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     if (Math.abs(next - _maxScroll) > 0.01) { _maxScroll = next; _lastY = null; _revAccum = 0; _scrollAccum = 0; }
+    updateShortMode();
     return _maxScroll;
   }
   function clampY(y){ return Math.min(Math.max(y, 0), _maxScroll); }
@@ -895,7 +903,7 @@
     if (toolsLocked()) return true;
     if (y >= _rangeEnd) _allowShortLock = false;
     else if (y <= _rangeStart) _allowShortLock = true;
-    return _maxScroll < _toolsH && _allowShortLock;
+    return !!_shortMode && _allowShortLock;
   }
   function toolsLocked(){
     return state.view !== "list" || !!state.openMenu || (typeof _composing !== "undefined" && _composing)
@@ -950,6 +958,7 @@
           _rangeStart = clampY(window.scrollY || 0) - prog * _toolsH;
           _rangeEnd = _rangeStart + _toolsH;
           applyRange();
+          updateShortMode();
         }
         if (state.view === "list") syncToolsState();
       });
