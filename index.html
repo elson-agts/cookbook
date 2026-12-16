@@ -1172,10 +1172,14 @@
         "把食譜連結或影片傳給你的 AI agent，請它整理後寫進這張 Sheet。寫好後回來按「同步」，新食譜就會出現在列表。來源沒寫的份量，agent 不會自己補數字。");
       var coSec = aboutSection("邀朋友共編",
         "先把 Sheet 分享給對方的 Google 帳號（編輯權限），再把提示詞傳給他，請他貼給自己的 agent；對方開啟帶 Sheet ID 的連結、登入後選那張表，就能看也能一起收。");
-      var promptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:14px">複製共編提示詞</button>');
+      var coPrompt = document.createElement("textarea");
+      coPrompt.className = "prompt-box"; coPrompt.readOnly = true; coPrompt.value = joinPromptText(sheetId());
+      coPrompt.style.marginTop = "14px";
+      coSec.appendChild(coPrompt);
+      var promptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製共編提示詞</button>');
       promptBtn.addEventListener("click", function(){
         if (!sheetId()) { toast("還沒有選擇 Sheet"); return; }
-        aboutCopy(joinPromptText(sheetId()), "已複製提示詞");
+        aboutCopy(coPrompt.value, "已複製提示詞");
       });
       coSec.appendChild(promptBtn);
       if (sheetId()) {
