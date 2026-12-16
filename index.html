@@ -552,9 +552,7 @@
       ["菜類","肉類","調味料","其他","家庭常備"].forEach(function(cat){
         if (groups[cat]) { out.push("【" + cat + "】"); groups[cat].forEach(function(t){ out.push("・" + t); }); }
       });
-      return out.length ? "採買清單
-" + out.join("
-") : "";
+      return out.length ? "採買清單\n" + out.join("\n") : "";
     }
     var order = ["菜類","肉類","調味料","其他","家庭常備"];
     var sortedBases = Object.keys(merged).sort(function(a,b){ return order.indexOf(categoryOf(a)) - order.indexOf(categoryOf(b)); });
@@ -644,9 +642,7 @@
       ["菜類","肉類","調味料","其他","家庭常備"].forEach(function(cat){
         if (groups[cat]) { out.push("【" + cat + "】"); groups[cat].forEach(function(t){ out.push("・" + t); }); }
       });
-      return out.length ? "採買清單
-" + out.join("
-") : "";
+      return out.length ? "採買清單\n" + out.join("\n") : "";
     }
     var rowBtns = $('<div class="row"></div>');
     var copyBtn = $('<button>複製未完成清單</button>');
