@@ -1,0 +1,64 @@
+---
+name: cookbook-keeper
+description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）整理後寫入 elson-agts/cookbook 服務的 Google Sheet（recipes 分頁），供 https://elson-agts.github.io/cookbook/ 顯示。只在使用者明確要求把食譜加入這個 cookbook Sheet、或建立符合此格式的新 Sheet 時使用；一般食譜問答、其他食譜服務或其他 Sheet 不適用。
+---
+
+# cookbook-keeper
+
+把一道食譜整理成一列，寫進 cookbook 格式的 Google Sheet。網站只讀這張表的格式；格式對了，食譜就會出現在網站上。
+
+## 範圍（避免與其他 skill 打架）
+
+- 本 skill 只管 cookbook 格式的 Sheet（`recipes` / `editors` / `menu` 三個分頁）。不處理其他食譜服務、其他資料庫或一般料理問答。
+- 名稱刻意用 `cookbook-keeper` 而非通用的 `cookbook`，避免與其他食譜 skill 撞名或誤觸發。
+- 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）與菜單（`menu` 分頁）由網站管理，agent 不要手動改。
+- 多個 agent 同時寫同一張表靠 append-only + UUID 避開衝突：每道食譜一個新 UUID，永遠新增一列，不搶同一列。
+
+## 前提
+
+- 使用者提供 Sheet 連結，且已把該 Sheet 分享編輯權限給你使用的帳號；沒有權限就直接告訴使用者，請他分享，不要猜其他表。
+- 你需要有 Google Sheets 存取能力；沒有就明說，不要假裝寫入成功。
+
+## recipes 分頁欄位（12 欄，順序固定，不要改表頭）
+
+1. `id`：UUID（例如 `crypto.randomUUID()`），不可與現有列重複；無法產生 UUID 才用 `r` + 日期 + 隨機字串。
+2. `title`：料理名稱。
+3. `tags`：2–4 個標籤，逗號分隔。優先從網站五類詞彙挑，網站才能正確分組：
+   - 主食材：豬肉、牛肉、雞肉、羊肉、海鮮、蝦、魚、貝類、蔬菜、蛋、豆腐、菇類
+   - 烹調方式：煎、炒、煮、蒸、烤、炸、滷、涼拌、燉、燙
+   - 菜式：湯、飯、麵、主菜、小菜、甜點、沙拉、粥、鍋物
+   - 菜系風格：日式、台式、韓式、義式、泰式、中式、西式、法式
+   - 情境：快炒、便當、下酒、宴客、家常、減脂、快速
+4. `ingredients`：食材一行一項，有份量就寫份量；來源沒給的份量不要自己編，標明「原貼文未提供份量」。
+5. `steps`：做法一行一步，照順序寫清楚。
+6. `notes`：備註、訣竅、份量缺失提醒；沒有就留空。
+7. `source_name`：來源平台與作者，例如「Threads @username（作者名）」。
+8. `source_url`：原文連結（https）。
+9. `added_date`：加入日期，格式 `YYYY-MM-DD`。
+10. `image_url`：代表料理的圖片，base64 data URI 直接存這一格。生成一張最能代表該料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 `data:image/jpeg;base64,...`，總長度不超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴使用者。
+11. `editor`：請你寫入這道食譜的人的名字。
+12. `archived`：網站封存標記，寫入新食譜時留空，不要填。
+
+## editors 分頁
+
+- 一人一列：`editor`, `editor_avatar`。頭像不要逐道食譜重複存。
+- 寫入前先看 editors 有沒有這位編輯者；沒有就新增一列，`editor_avatar` 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。
+
+## menu 分頁
+
+- 表頭：`recipe_id, added_at, added_by, updated_at, status`。網站同步菜單用，agent 不要手動改動。
+
+## 工作流程
+
+1. 打開食譜連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜。
+2. 寫入前先讀現有列查重（看 `source_url` 與 `title`）；重複就告訴使用者，不要重複寫。
+3. 用 append 新增一列寫入，不覆蓋、不刪除既有資料。
+4. 寫完回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理。
+
+## 從零建立新 Sheet（使用者還沒有表時）
+
+1. 新建 Google 試算表，名稱 `cookbook`。
+2. 建 `recipes` 分頁，表頭依上方 12 欄。
+3. 建 `menu` 分頁，表頭 `recipe_id, added_at, added_by, updated_at, status`。
+4. 建 `editors` 分頁，表頭 `editor, editor_avatar`，把使用者加進去。
+5. 回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者開啟後登入並在 Google 檔案選擇器裡選這張表。
