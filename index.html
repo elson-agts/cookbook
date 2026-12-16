@@ -1089,6 +1089,65 @@
       return;
     }
 
+
+    if (state.view === "about") {
+      var abox = $('<div></div>');
+      var aImgs = Object.keys(window.RECIPE_IMAGES || {}).slice(0,4).map(function(k){ return window.RECIPE_IMAGES[k]; });
+      if (!aImgs.length) aImgs = state.recipes.map(function(r){ return dishImage(r); }).filter(Boolean).slice(0,4);
+      var aHero = aImgs.length ? "<div style='display:flex;gap:10px;margin:30px 0 8px'>"
+        + aImgs.map(function(src,i){
+            return "<figure style='flex:1;min-width:0;margin:" + (i % 2 ? 0 : 28) + "px 0 0'>"
+              + "<img src='" + esc(src) + "' alt='' style='width:100%;height:" + (i % 2 ? 124 : 96) + "px;object-fit:cover;border-radius:14px;display:block'>"
+              + "</figure>";
+          }).join("") + "</div>" : "";
+      abox.innerHTML =
+        "<div style='padding:26px 2px 0'>"
+        + "<p style='margin:0;font-size:13px;letter-spacing:.35em;color:var(--muted)'>關於</p>"
+        + "<h2 style='margin:18px 0 14px;font-size:32px;line-height:1.4;font-weight:700'>把滑到的食譜，<br>收成自己的<span style='color:var(--accent,#e07a45)'>食譜本</span>。</h2>"
+        + "<p style='margin:0;line-height:2;color:var(--muted)'>這是你的食譜本。<br>滑到想做的，傳給 agent 收進來就好。</p>"
+        + "</div>"
+        + aHero
+        + "<p style='margin:24px 0 0;line-height:2;color:var(--muted);font-size:14px'>Threads、Facebook、YouTube、Instagram 的食譜都能收；食材能一鍵變購買清單，也能邀朋友共編同一本。</p>";
+      function aboutCopy(text, msg){
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function(){ toast(msg); }, function(){ toast("複製失敗"); });
+        } else toast("這個瀏覽器不支援複製");
+      }
+      function aboutSection(title, body){
+        var sec = $('<div style="margin-top:34px"></div>');
+        sec.innerHTML = "<h3 style='margin:0 0 8px;font-size:18px'>" + title + "</h3>"
+          + "<p style='margin:0;line-height:2;color:var(--muted);font-size:14px'>" + body + "</p>";
+        abox.appendChild(sec);
+        return sec;
+      }
+      aboutSection("加一道食譜",
+        "把食譜連結或影片傳給你的 AI agent，請它整理後寫進這張 Sheet。寫好後回來按「同步」，新食譜就會出現在列表。來源沒寫的份量，agent 不會自己補數字。");
+      var coSec = aboutSection("邀朋友共編",
+        "先把 Sheet 分享給對方的 Google 帳號（編輯權限），再把提示詞傳給他，請他貼給自己的 agent；對方開啟帶 Sheet ID 的連結、登入後選那張表，就能看也能一起收。");
+      var promptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:14px">複製共編提示詞</button>');
+      promptBtn.addEventListener("click", function(){
+        if (!sheetId()) { toast("還沒有選擇 Sheet"); return; }
+        aboutCopy(joinPromptText(sheetId()), "已複製提示詞");
+      });
+      coSec.appendChild(promptBtn);
+      if (sheetId()) {
+        var linkBtn = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:13px 22px;border-radius:14px;font-size:16px">複製帶 Sheet ID 的連結</button>');
+        linkBtn.addEventListener("click", function(){
+          aboutCopy(location.origin + location.pathname + "?sheet=" + encodeURIComponent(sheetId()), "已複製帶 Sheet ID 的連結");
+        });
+        coSec.appendChild(linkBtn);
+      }
+      aboutSection("菜單與採買",
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單會同步到 Sheet，換裝置也看得到。");
+      aboutSection("封存",
+        "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
+      var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
+      backBtn.addEventListener("click", function(){ state.view = "list"; render(); window.scrollTo(0,0); });
+      abox.appendChild(backBtn);
+      app.appendChild(abox);
+      return;
+    }
+
     if (state.view === "settings") {
       var wrap = $('<div></div>');
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
@@ -1406,7 +1465,7 @@
     var panel = $('<div style="position:absolute;left:0;top:0;bottom:0;width:240px;background:var(--card,#2b2118);padding:20px"></div>');
     var n = loadMenu().length;
     panel.innerHTML = "<h2 style='margin:0 0 16px'>我的食譜</h2>";
-    [["食譜列表","list"],["菜單" + (n ? "（" + n + "）" : ""),"menu"],["封存","archived"],["設定","settings"]].forEach(function(it){
+    [["食譜列表","list"],["菜單" + (n ? "（" + n + "）" : ""),"menu"],["封存","archived"],["關於","about"],["設定","settings"]].forEach(function(it){
       var b = $('<button class="icon-btn" style="display:block;width:100%;text-align:left;padding:13px;margin-bottom:10px"></button>');
       b.textContent = it[0];
       b.addEventListener("click", function(){ ov.remove(); state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
@@ -1419,7 +1478,7 @@
   document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
   document.getElementById("btn-refresh").addEventListener("click", function(){
     if (!token()) { login(); return; }
-    state.view = state.view === "detail" ? "detail" : "list";
+    state.view = (state.view === "detail" || state.view === "about") ? state.view : "list";
     fetchRecipes();
   });
   document.getElementById("btn-settings").addEventListener("click", function(){
