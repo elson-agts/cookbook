@@ -112,6 +112,7 @@
 <body>
 <header>
   <div class="bar">
+    <button class="icon-btn" id="btn-drawer" title="選單"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>
     <h1 id="app-title">我的食譜<span id="title-status" style="font-size:12px;font-weight:400;color:var(--muted);margin-left:6px;vertical-align:baseline"></span></h1>
     <button class="icon-btn" id="btn-refresh" title="重新載入"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>更新</button>
     <button class="icon-btn" id="btn-cart" title="菜單" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span id="cart-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--accent,#d98e4a);color:#2b2118;border-radius:999px;min-width:18px;height:18px;font-size:11px;line-height:18px;text-align:center;font-weight:700"></span></button>
@@ -272,12 +273,12 @@
 
   function rowsToRecipes(values){
     // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor（頭像存在 editors 分頁）
-    return (values||[]).filter(function(r){ return r && r[1]; }).map(function(r){
+    return (values||[]).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r && x.r[1]; }).map(function(x){ var r=x.r;
       return {
         id: r[0]||"", title: r[1]||"",
         tags: (r[2]||"").split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
         ingredients: r[3]||"", steps: r[4]||"", notes: r[5]||"",
-        sourceName: r[6]||"", sourceUrl: r[7]||"", addedDate: r[8]||"", imageUrl: r[9]||"", editor: r[10]||""
+        sourceName: r[6]||"", sourceUrl: r[7]||"", addedDate: r[8]||"", imageUrl: r[9]||"", editor: r[10]||"", archived: /^(true|1|yes)$/i.test((r[11]||"").trim()), row: x.row
       };
     });
   }
@@ -304,7 +305,7 @@
     var seq = ++state.reqSeq;
     state.loading = true; state.error = ""; render();
     var tab = CFG.SHEET_TAB || "recipes";
-    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:K1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000");
+    var ranges = "ranges=" + encodeURIComponent(tab + "!A1:L1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000") + "&ranges=" + encodeURIComponent("menu!A2:C1000");
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
@@ -314,7 +315,7 @@
       if (res.status === 404) throw new Error("找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。");
       if (res.status === 400) {
         // 對方的 Sheet 可能還沒有 editors 分頁，退回只讀 recipes
-        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A1:K1002"), {
+        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A1:L1002"), {
           headers: { "Authorization": "Bearer " + t }
         }).then(function(r2){
           if (r2.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已過期，請重新登入。"); }
@@ -332,7 +333,7 @@
       var allRows = (vr[0] && vr[0].values) || [];
       var header = (allRows[0] || []).join(",");
       state.notice = "";
-      if (header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor")
+      if (header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor" && header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived")
         state.notice = "提醒：recipes 表頭與約定格式不同，顯示可能不正確。";
       if (allRows.length > 1001)
         state.notice = (state.notice ? state.notice + " " : "") + "食譜超過 1000 道，目前只顯示前 1000 道。";
@@ -342,6 +343,12 @@
       if (dup) state.notice = (state.notice ? state.notice + " " : "") + "提醒：有重複的食譜 id，詳情可能開到另一道。";
       state.editors = {};
       ((vr[1] && vr[1].values) || []).forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
+      var remoteMenu = ((vr[2] && vr[2].values) || []).map(function(row){ return row[0]; }).filter(Boolean);
+      var localMenu = loadMenu();
+      var mergedMenu = remoteMenu.slice();
+      localMenu.forEach(function(mid){ if (mergedMenu.indexOf(mid) === -1) mergedMenu.push(mid); });
+      saveMenu(mergedMenu);
+      if (mergedMenu.length !== remoteMenu.length) writeMenu(mergedMenu);
       state.fromCache = false;
       state.needsPick = false;
       try {
@@ -422,6 +429,7 @@
   function filtered(){
     var q = state.query.trim().toLowerCase();
     return state.recipes.filter(function(r){
+      if (r.archived) return false;
       if (state.tags.length && !state.tags.every(function(t){ return r.tags.indexOf(t) !== -1; })) return false;
       var f = state.filters;
       if (f.editor && r.editor !== f.editor) return false;
@@ -450,6 +458,25 @@
   function menuKey(){ return "recipeApp.menu." + sheetId(); }
   function loadMenu(){ try { return JSON.parse(localStorage.getItem(menuKey())||"[]"); } catch(e){ return []; } }
   function saveMenu(m){ localStorage.setItem(menuKey(), JSON.stringify(m)); var b=document.getElementById("cart-badge"); if(b){ b.textContent=m.length; b.style.display=m.length?"":"none"; } }
+  function sheetWrite(range, values){
+    var t = token(); if (!t) { toast("請先登入再操作"); return Promise.reject(new Error("no token")); }
+    return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId()) + "/values/" + encodeURIComponent(range) + "?valueInputOption=RAW", {
+      method: "PUT", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" },
+      body: JSON.stringify({ values: values })
+    }).then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res; });
+  }
+  function setArchived(r, val){
+    r.archived = val; render();
+    sheetWrite((CFG.SHEET_TAB||"recipes") + "!L" + r.row, [[val ? "TRUE" : ""]])
+      .then(function(){ toast(val ? "已封存" : "已取消封存"); })
+      .catch(function(){ toast("寫入失敗，請確認 Sheet 有編輯權限"); });
+  }
+  function writeMenu(menu){
+    var rows = menu.map(function(id){ return [id, new Date().toISOString(), ""]; });
+    sheetWrite("menu!A2:C1000", rows.length ? rows : [["","",""]])
+      .catch(function(){ toast("菜單同步失敗，請確認 Sheet 有編輯權限"); });
+  }
+  function syncMenu(){ writeMenu(loadMenu()); }
   function cartKey(){ return "recipeApp.cart." + sheetId(); }
   function loadCart(){ try { return JSON.parse(localStorage.getItem(cartKey())||"[]"); } catch(e){ return []; } }
   function saveCart(c){ localStorage.setItem(cartKey(), JSON.stringify(c)); }
@@ -924,8 +951,8 @@
     var cartN = loadMenu().length;
     var badge = document.getElementById("cart-badge");
     if (badge) { badge.textContent = cartN; badge.style.display = cartN ? "" : "none"; }
-    document.getElementById("btn-cart").style.display = (loggedIn || state.recipes.length) ? "" : "none";
-    document.getElementById("btn-settings").style.display = (loggedIn || state.recipes.length) ? "" : "none";
+    document.getElementById("btn-cart").style.display = "none"; document.getElementById("btn-drawer").style.display = (loggedIn || state.recipes.length) ? "" : "none";
+    document.getElementById("btn-settings").style.display = "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
     var app = document.getElementById("app");
     app.innerHTML = "";
@@ -1086,7 +1113,7 @@
       if (!r) { state.view = "list"; render(); return; }
       var d = $('<div class="detail"></div>');
       var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
-      backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
+      backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : state.detailFrom === "archived" ? "archived" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
       var topRow=$('<div style="display:flex;align-items:center;gap:8px"></div>'); topRow.appendChild(backBtn); topRow.appendChild($('<div style="flex:1"></div>')); d.appendChild(topRow); state._topRow=topRow;
       var html = "<h2 style='margin:12px 0'>" + esc(r.title) + "</h2>";
       var img = recipeImage(r);
@@ -1119,7 +1146,7 @@
         var menu = loadMenu(), i = menu.indexOf(r.id);
         if (i === -1) { menu.push(r.id); toast("已加入菜單（共 " + menu.length + " 道）"); }
         else { menu.splice(i, 1); toast("已從菜單移除"); }
-        saveMenu(menu); refreshMenuBtn();
+        saveMenu(menu); syncMenu(); refreshMenuBtn();
       });
       var shareBtn = shareBtn0;
       shareBtn.addEventListener("click", function(){
@@ -1140,6 +1167,31 @@
       return;
     }
 
+    if (state.view === "archived") {
+      var backA = $('<button class="icon-btn" style="margin-bottom:12px">← 回食譜列表</button>');
+      backA.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      app.appendChild(backA);
+      app.appendChild($('<h2 style="margin:0 0 8px">封存</h2>'));
+      app.appendChild($('<div class="hint" style="margin-bottom:12px">封存的食譜不會出現在列表。想徹底刪除，請到 Google Sheet 的 recipes 分頁刪除該列。</div>'));
+      var arch = state.recipes.filter(function(r){ return r.archived; });
+      if (!arch.length) app.appendChild($('<div class="empty">沒有封存的食譜。</div>'));
+      arch.forEach(function(r){
+        var card = $('<div class="card"></div>');
+        var thumb = recipeImage(r);
+        card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2></div>" + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
+        var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
+        var un = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#5a7d4f;color:#fff;font-size:16px">取消封存</button>');
+        un.addEventListener("click", function(){ setArchived(r, false); });
+        card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
+        var sx=0,dx2=0,sw=false;
+        card.addEventListener("touchstart",function(e){ if(e.touches[0].clientX<24){sx=-9999;return;} sx=e.touches[0].clientX; dx2=0; sw=false; },{passive:true});
+        card.addEventListener("touchmove",function(e){ dx2=e.touches[0].clientX-sx; if(Math.abs(dx2)>12)sw=true; if(sw)card.style.transform="translateX("+Math.max(-72,Math.min(0,dx2))+"px)"; },{passive:true});
+        card.addEventListener("touchend",function(){ card.style.transform=dx2<-44?"translateX(-72px)":""; });
+        card.addEventListener("click",function(){ if(sw){sw=false;return;} state.currentId=r.id; state.detailFrom="archived"; state.view="detail"; render(); window.scrollTo(0,0); });
+        wrap.appendChild(un); wrap.appendChild(card); app.appendChild(wrap);
+      });
+      return;
+    }
     if (state.view === "menu") {
       var menuIds = loadMenu();
       var menuRecipes = menuIds.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
@@ -1158,7 +1210,7 @@
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px;top:1px;bottom:1px">刪除</button>');
         del.addEventListener("click", function(){
-          saveMenu(loadMenu().filter(function(id){ return id !== r.id; }));
+          saveMenu(loadMenu().filter(function(id){ return id !== r.id; })); syncMenu();
           render();
         });
         card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0";
@@ -1192,7 +1244,7 @@
         });
         app.appendChild(genBtn);
         var clearMenu = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin-top:10px">清空菜單</button>');
-        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？採買清單也會一起清除。")) return; saveMenu([]); saveCart([]); render(); toast("已清空菜單"); });
+        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？採買清單也會一起清除。")) return; saveMenu([]); syncMenu(); saveCart([]); render(); toast("已清空菜單"); });
         app.appendChild(clearMenu);
       }
       return;
@@ -1274,8 +1326,22 @@
         + (r.tags.length ? "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
         + "</div>"
         + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
-      card.addEventListener("click", function(){ state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
-      app.appendChild(card);
+      var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin:12px 0"></div>');
+      var archBtn = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px">封存</button>');
+      archBtn.addEventListener("click", function(){ setArchived(r, true); });
+      var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:16px">加入菜單</button>');
+      addBtn.addEventListener("click", function(){
+        var m = loadMenu(); if (m.indexOf(r.id) === -1) { m.push(r.id); saveMenu(m); syncMenu(); toast("已加入菜單（共 " + m.length + " 道）"); } else toast("已在菜單");
+        card.style.transform = "";
+      });
+      card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
+      var sx3=0,dx3=0,sw3=false;
+      card.addEventListener("touchstart",function(e){ if(e.touches[0].clientX<24){sx3=-9999;return;} sx3=e.touches[0].clientX; dx3=0; sw3=false; },{passive:true});
+      card.addEventListener("touchmove",function(e){ dx3=e.touches[0].clientX-sx3; if(Math.abs(dx3)>12)sw3=true; if(sw3)card.style.transform="translateX("+Math.max(-72,Math.min(72,dx3))+"px)"; },{passive:true});
+      card.addEventListener("touchend",function(){ card.style.transform=dx3<-44?"translateX(-72px)":dx3>44?"translateX(72px)":""; });
+      card.addEventListener("click", function(){ if(sw3){sw3=false;return;} state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
+      wrap.appendChild(addBtn); wrap.appendChild(archBtn); wrap.appendChild(card);
+      app.appendChild(wrap);
     });
     if (list.length > state.showCount) {
       var moreBtn = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin:6px 0 20px">載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
@@ -1284,6 +1350,21 @@
     }
   }
 
+  document.getElementById("btn-drawer").addEventListener("click", function(){
+    var ov = $('<div style="position:fixed;inset:0;background:rgba(20,12,6,.55);z-index:60"></div>');
+    var panel = $('<div style="position:absolute;left:0;top:0;bottom:0;width:240px;background:var(--card,#2b2118);padding:20px"></div>');
+    var n = loadMenu().length;
+    panel.innerHTML = "<h2 style='margin:0 0 16px'>我的食譜</h2>";
+    [["食譜列表","list"],["菜單" + (n ? "（" + n + "）" : ""),"menu"],["封存","archived"],["設定","settings"]].forEach(function(it){
+      var b = $('<button class="icon-btn" style="display:block;width:100%;text-align:left;padding:13px;margin-bottom:10px"></button>');
+      b.textContent = it[0];
+      b.addEventListener("click", function(){ ov.remove(); state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
+      panel.appendChild(b);
+    });
+    ov.appendChild(panel);
+    ov.addEventListener("click", function(e){ if (e.target === ov) ov.remove(); });
+    document.body.appendChild(ov);
+  });
   document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
   document.getElementById("btn-refresh").addEventListener("click", function(){
     if (!token()) { login(); return; }
