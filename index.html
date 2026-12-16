@@ -560,11 +560,13 @@
     Object.keys(meta).forEach(function(id){
       rows.push([id, meta[id].t || "", "", meta[id].t || "", meta[id].status || "active"]);
     });
-    var t = token(); if (!t) return;
-    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId()) + "/values/" + encodeURIComponent("menu!A1:E1000") + ":clear", {
-      method: "POST", headers: { "Authorization": "Bearer " + t }
-    }).then(function(){ return sheetWrite("menu!A1:E1000", rows); })
-      .catch(function(){ toast("菜單同步失敗，請確認 Sheet 有編輯權限"); });
+    var t = token(); if (!t) { toast("菜單同步失敗，請先登入後再同步"); return; }
+    // 一次提交覆寫整個範圍（含補空白列清掉舊尾列），不先 clear：
+    // 若寫入失敗，Sheet 上原菜單保持不變，不會留白。
+    var endRow = Math.max(1000, rows.length);
+    while (rows.length < endRow) rows.push(["","","","",""]);
+    sheetWrite("menu!A1:E" + endRow, rows)
+      .catch(function(){ toast("菜單同步失敗，原菜單未變更，請確認 Sheet 有編輯權限"); });
   }
   function syncMenu(){ writeMenu(); }
   function cartKey(){ return "recipeApp.cart." + sheetId(); }
