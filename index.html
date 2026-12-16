@@ -646,10 +646,10 @@
     var sortedBases = Object.keys(merged).sort(function(a,b){ return order.indexOf(categoryOf(a)) - order.indexOf(categoryOf(b)); });
     var lastCat = "";
     sortedBases.forEach(function(base){
-      var cat = categoryOf(base);
-      if (cat !== lastCat) { lastCat = cat; var ch = $('<div style="font-weight:700;margin:14px 0 4px;color:var(--accent,#d98e4a)"></div>'); ch.textContent = cat; listBox.appendChild(ch); }
         var item = merged[base];
         if (item.done) return;
+        var cat = categoryOf(base);
+        if (cat !== lastCat) { lastCat = cat; left.push("【" + cat + "】"); }
         var total = null, unit = "", name = base;
         item.refs.forEach(function(rf){
           var q = parseQty0(rf.text.split("（")[0].trim());
@@ -657,7 +657,7 @@
         });
         left.push(total !== null ? name + " " + total + unit : name);
       });
-      return left.length ? "採買清單\n" + left.map(function(t){ return "・" + t; }).join("\n") : "";
+      return left.length ? "採買清單\n" + left.map(function(t){ return t.charAt(0) === "【" ? t : "・" + t; }).join("\n") : "";
     }
     var rowBtns = $('<div class="row"></div>');
     var copyBtn = $('<button>複製未完成</button>');
@@ -798,9 +798,10 @@
       "",
       "建立步驟：",
       "1. 新建一個 Google 試算表，名稱「cookbook」",
-      "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor",
-      "3. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
-      "4. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
+      "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor, archived（archived 是網站封存用的，寫食譜時留空）",
+      "3. 建立 menu 分頁，表頭：recipe_id, added_at, added_by, updated_at, status（網站同步菜單用，不要手動改）",
+      "4. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
+      "5. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
       "",
       "之後寫入食譜的規則：",
       "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
@@ -830,6 +831,8 @@
       "9. added_date：加入日期，格式 YYYY-MM-DD",
       "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
       "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
+      "12. archived：網站封存標記，寫入新食譜時留空，不要填",
+      "另外 menu 分頁是網站同步菜單用的，不要手動改動。",
       "",
       "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
       "",
