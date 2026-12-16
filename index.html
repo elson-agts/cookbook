@@ -127,7 +127,7 @@
   .list-tools:focus-within .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-panel.show){z-index:35}
   .list-tools:has(.fb-panel.show) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
-  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,-100%,0)}}
+  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 2px),0)}}
   @supports (animation-timeline: scroll()){
     .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-range,0px 96px)}
   }
@@ -881,7 +881,7 @@
   var _sda = !!(window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()"));
   function syncHeaderHeight(){
     var h = document.querySelector("header");
-    if (h && h.offsetHeight !== _headerH) { _headerH = h.offsetHeight; document.documentElement.style.setProperty("--header-h", _headerH + "px"); }
+    if (h) { var hh = h.getBoundingClientRect().height; if (Math.abs(hh - _headerH) > 0.01) { _headerH = hh; document.documentElement.style.setProperty("--header-h", hh.toFixed(2) + "px"); } }
   }
   // maxScroll 只在 render／resize／RO 時量測快取，scroll handler 不讀 scrollHeight（避免每幀 reflow 抖動）
   function refreshMaxScroll(){ _maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight); return _maxScroll; }
@@ -912,8 +912,8 @@
     if (!_sda || state.view !== "list" || !_toolsEl) return;
     if (toolsLocked() || _maxScroll < _toolsH) return;
     var y = clampY(window.scrollY || 0);
-    if (y > _rangeEnd) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); }
-    else if (y < _rangeStart) resetRangeAt(y);
+    if (y > _rangeEnd) { _rangeEnd = y - 2; _rangeStart = _rangeEnd - _toolsH; applyRange(); }
+    else if (y < _rangeStart) resetRangeAt(y + 2);
   }
   function schedulePrearm(){
     if (_prearmTimer) clearTimeout(_prearmTimer);
@@ -937,7 +937,7 @@
       var ro = new ResizeObserver(function(){
         syncHeaderHeight();
         refreshMaxScroll();
-        var h = _toolsInner.offsetHeight;
+        var h = _toolsInner.getBoundingClientRect().height;
         if (h && Math.abs(h - _toolsH) > 0.5) {
           // 高度改變時保持目前進度，transform 連續不跳
           var prog = _toolsH ? Math.min(1, Math.max(0, (clampY(window.scrollY || 0) - _rangeStart) / _toolsH)) : 0;
