@@ -1134,7 +1134,7 @@
         card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2></div>"
           + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
-        var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px;top:0;bottom:0;border-radius:0 16px 16px 0">刪除</button>');
+        var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:16px;top:1px;bottom:1px">刪除</button>');
         del.addEventListener("click", function(){
           saveMenu(loadMenu().filter(function(id){ return id !== r.id; }));
           render();
