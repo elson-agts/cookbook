@@ -119,11 +119,9 @@
   .fb-scrim.show{opacity:1;pointer-events:auto}
   .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
   .fb-panel.show{opacity:1;transform:none;pointer-events:auto}
-  .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;background:var(--bg);margin:-14px -16px 0;padding:14px 16px 6px;border-bottom:1px solid var(--line);transition:transform .32s ease}
-  .list-tools.tools-hidden{transform:translateY(calc(-100% - 2px));pointer-events:none}
-  .list-tools:focus-within{transform:none;pointer-events:auto}
-  .list-tools:has(.fb-panel.show){z-index:35;transform:none;pointer-events:auto}
-  @media (prefers-reduced-motion: reduce){.list-tools{transition:none}}
+  .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;background:var(--bg);margin:-14px -16px 0;padding:14px 16px 6px;border-bottom:1px solid var(--line);will-change:transform}
+  .list-tools:focus-within{transform:none !important;pointer-events:auto !important}
+  .list-tools:has(.fb-panel.show){z-index:35;transform:none !important;pointer-events:auto !important}
 </style>
 </head>
 <body>
@@ -865,15 +863,21 @@
   }
 
   var _fb = null;
-  var _toolsHidden = false, _lastScrollY = 0, _scrollAccum = 0, _scrollTicking = false;
+  // 搜尋＋標籤列：transform 直接對應捲動量（下捲多少收多少、上捲同步滑回），
+  // 無門檻、無觸發動畫；停止捲動就停在當下位置，不吸附。
+  var _toolsOffset = 0, _lastScrollY = null, _scrollTicking = false;
   function syncHeaderHeight(){
     var h = document.querySelector("header");
     if (h) document.documentElement.style.setProperty("--header-h", h.offsetHeight + "px");
   }
-  function setToolsHidden(v){
-    _toolsHidden = !!v;
+  function applyToolsOffset(){
     var el = document.querySelector(".list-tools");
-    if (el) el.classList.toggle("tools-hidden", _toolsHidden);
+    if (!el) return;
+    var max = el.offsetHeight + 2;
+    if (_toolsOffset > max) _toolsOffset = max;
+    if (_toolsOffset < 0) _toolsOffset = 0;
+    el.style.transform = _toolsOffset ? "translateY(" + (-_toolsOffset) + "px)" : "";
+    el.style.pointerEvents = _toolsOffset >= max ? "none" : "";
   }
   function toolsLocked(){
     return state.view !== "list" || !!state.openMenu || _composing
@@ -882,14 +886,12 @@
   function onToolsScroll(){
     _scrollTicking = false;
     var y = window.scrollY || window.pageYOffset || 0;
-    if (toolsLocked() || y <= 80) { setToolsHidden(false); _scrollAccum = 0; _lastScrollY = y; return; }
-    var delta = y - _lastScrollY;
+    var delta = (_lastScrollY === null) ? 0 : y - _lastScrollY;
     _lastScrollY = y;
+    if (toolsLocked() || y <= 0) { _toolsOffset = 0; applyToolsOffset(); return; }
     if (!delta) return;
-    if ((_scrollAccum > 0 && delta < 0) || (_scrollAccum < 0 && delta > 0)) _scrollAccum = delta;
-    else _scrollAccum += delta;
-    if (_scrollAccum > 40 && y > 160) { setToolsHidden(true); _scrollAccum = 0; }
-    else if (_scrollAccum < -16) { setToolsHidden(false); _scrollAccum = 0; }
+    _toolsOffset += delta;
+    applyToolsOffset();
   }
   window.addEventListener("scroll", function(){
     if (_scrollTicking) return;
@@ -897,9 +899,9 @@
     if (window.requestAnimationFrame) window.requestAnimationFrame(onToolsScroll);
     else onToolsScroll();
   }, { passive: true });
-  window.addEventListener("resize", syncHeaderHeight);
+  window.addEventListener("resize", function(){ syncHeaderHeight(); applyToolsOffset(); });
   document.addEventListener("focusin", function(e){
-    if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) setToolsHidden(false);
+    if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) { _toolsOffset = 0; applyToolsOffset(); }
   });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
@@ -1102,7 +1104,7 @@
   }
   function render(){
     syncHeaderHeight();
-    if (state.view !== "list") _toolsHidden = false;
+    if (state.view !== "list") { _toolsOffset = 0; _lastScrollY = null; }
     var loggedIn = !!token();
     updateStatusPill();
     var rb = document.getElementById("btn-refresh");
@@ -1469,7 +1471,7 @@
       app.appendChild(pickCard);
     }
     var tools = document.createElement("div");
-    tools.className = "list-tools" + (_toolsHidden && !state.openMenu ? " tools-hidden" : "");
+    tools.className = "list-tools";
     if (app.lastChild) { tools.style.marginTop = "0"; tools.style.paddingTop = "2px"; }
     tools.appendChild(filterBar());
     app.appendChild(tools);
@@ -1495,6 +1497,8 @@
       tools.appendChild(tagBar);
     }
 
+    if (state.openMenu) _toolsOffset = 0;
+    applyToolsOffset();
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
     var metaText = "共 " + state.recipes.length + " 道";
