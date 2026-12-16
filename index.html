@@ -1163,7 +1163,7 @@
     bar.appendChild(sWrap);
     var shuffleIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M16 3h5v5'/><path d='M4 20 21 3'/><path d='M21 16v5h-5'/><path d='m15 15 6 6'/><path d='M4 4l5 5'/></svg>";
     var rnd = document.createElement("button"); rnd.className = "fb-random"; rnd.setAttribute("aria-label","隨機推薦"); rnd.title = "隨機推薦";
-    rnd.innerHTML = shuffleIcon + "<span>隨機</span>";
+    rnd.innerHTML = shuffleIcon;
     rnd.addEventListener("click", openRandom);
     bar.appendChild(rnd);
     var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選"); adv.innerHTML = filterIcon;
