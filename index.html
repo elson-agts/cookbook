@@ -484,10 +484,10 @@
       return { name: m[1].trim(), n: n, unit: m[3] || "" };
     }
     function categoryOf(name){
-      if (/水|鹽|糖|油|米|麵粉|澱粉/.test(name)) return "家庭常備";
-      if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒|鹽巴/.test(name)) return "調味料";
+      if (/^(水|鹽|糖|食用油|油|米|麵粉|澱粉)$/.test(name)) return "家庭常備";
+      if (/洋蔥|菜|菇|瓜|豆|茄|蘿蔔|芹|葉/.test(name)) return "菜類";
       if (/肉|雞|豬|牛|羊|蝦|魚|蛤|蛋|海鮮|貝/.test(name)) return "肉類";
-      if (/菜|洋蔥|菇|瓜|豆|茄|椒|蘿蔔|芹|葉/.test(name)) return "菜類";
+      if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒/.test(name)) return "調味料";
       return "其他";
     }
     var order = ["菜類","肉類","調味料","其他","家庭常備"];
@@ -535,13 +535,26 @@
     if (!cart.length) listBox.innerHTML = "<div class='hint'>採買清單是空的。先到菜單頁加入食譜，再建立採買清單。</div>";
     sheet.appendChild(listBox);
     function remainingText(){
-      var left = [];
-      function categoryOf(name){
-      if (/水|鹽|糖|油|米|麵粉|澱粉/.test(name)) return "家庭常備";
-      if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒|鹽巴/.test(name)) return "調味料";
-      if (/肉|雞|豬|牛|羊|蝦|魚|蛤|蛋|海鮮|貝/.test(name)) return "肉類";
-      if (/菜|洋蔥|菇|瓜|豆|茄|椒|蘿蔔|芹|葉/.test(name)) return "菜類";
-      return "其他";
+      var groups = {};
+      Object.keys(merged).forEach(function(base){
+        var item = merged[base];
+        if (item.done) return;
+        var total = null, unit = "", name = base;
+        item.refs.forEach(function(rf){
+          var q = parseQty0(rf.text.split("（")[0].trim());
+          if (q) { name = q.name; unit = q.unit; total = (total || 0) + q.n; }
+        });
+        var cat = categoryOf(name);
+        if (!groups[cat]) groups[cat] = [];
+        groups[cat].push(total !== null ? name + " " + total + unit : name);
+      });
+      var out = [];
+      ["菜類","肉類","調味料","其他","家庭常備"].forEach(function(cat){
+        if (groups[cat]) { out.push("【" + cat + "】"); groups[cat].forEach(function(t){ out.push("・" + t); }); }
+      });
+      return out.length ? "採買清單
+" + out.join("
+") : "";
     }
     var order = ["菜類","肉類","調味料","其他","家庭常備"];
     var sortedBases = Object.keys(merged).sort(function(a,b){ return order.indexOf(categoryOf(a)) - order.indexOf(categoryOf(b)); });
@@ -614,10 +627,26 @@
     });
     sheet.appendChild(listBox);
     function remainingText(){
-      var seen2 = {};
-      var left = items.filter(function(i){ seen2[i] = (seen2[i] || 0) + 1; return !done[i + "#" + seen2[i]]; });
-      if (!left.length) return "";
-      return "購買清單（" + r.title + "）\n" + left.map(function(i){ return "・" + i; }).join("\n");
+      var groups = {};
+      Object.keys(merged).forEach(function(base){
+        var item = merged[base];
+        if (item.done) return;
+        var total = null, unit = "", name = base;
+        item.refs.forEach(function(rf){
+          var q = parseQty0(rf.text.split("（")[0].trim());
+          if (q) { name = q.name; unit = q.unit; total = (total || 0) + q.n; }
+        });
+        var cat = categoryOf(name);
+        if (!groups[cat]) groups[cat] = [];
+        groups[cat].push(total !== null ? name + " " + total + unit : name);
+      });
+      var out = [];
+      ["菜類","肉類","調味料","其他","家庭常備"].forEach(function(cat){
+        if (groups[cat]) { out.push("【" + cat + "】"); groups[cat].forEach(function(t){ out.push("・" + t); }); }
+      });
+      return out.length ? "採買清單
+" + out.join("
+") : "";
     }
     var rowBtns = $('<div class="row"></div>');
     var copyBtn = $('<button>複製未完成清單</button>');
