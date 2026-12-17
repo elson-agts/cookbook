@@ -1900,10 +1900,10 @@
     var ov = document.createElement("div");
     ov.className = "auth-overlay";
     ov.innerHTML = '<div class="auth-dialog" role="alertdialog" aria-modal="true" aria-labelledby="auth-dialog-title">'
-      + '<h2 id="auth-dialog-title">登入已過期</h2>'
-      + '<p>目前顯示的是離線快取' + (syncLabel ? '，上次同步 ' + esc(syncLabel) : '') + '。重新登入後會同步最新食譜；維持離線則繼續看目前的資料。</p>'
+      + '<h2 id="auth-dialog-title">登入已到期</h2>'
+      + '<p>目前顯示的是離線快取' + (syncLabel ? '，上次同步 ' + esc(syncLabel) : '') + '。延展登入後會同步最新食譜；維持離線則繼續看目前的資料。</p>'
       + '<div class="row"><button type="button" data-act="offline">維持離線</button>'
-      + '<button type="button" class="main" data-act="login">重新登入並同步</button></div></div>';
+      + '<button type="button" class="main" data-act="login">延展並同步</button></div></div>';
     ov.querySelector('[data-act="offline"]').addEventListener("click", function(){ ov.remove(); });
     ov.querySelector('[data-act="login"]').addEventListener("click", function(){ ov.remove(); login(true); });
     document.body.appendChild(ov);
