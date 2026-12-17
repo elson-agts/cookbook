@@ -146,7 +146,6 @@
   <div class="bar">
     <button class="icon-btn" id="btn-drawer" title="選單"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>
     <h1 id="app-title">我的食譜</h1>
-    <button class="icon-btn" id="btn-refresh" title="同步"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>同步</span></button>
     <button class="icon-btn" id="btn-cart" title="菜單" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span id="cart-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--accent,#d98e4a);color:#2b2118;border-radius:999px;min-width:18px;height:18px;font-size:11px;line-height:18px;text-align:center;font-weight:700"></span></button>
     <button class="icon-btn" id="btn-settings" title="設定" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
@@ -1315,6 +1314,24 @@
       : d.toDateString() === y.toDateString() ? "昨日 " + hm
       : (d.getMonth()+1) + "/" + d.getDate() + " " + hm;
   }
+  function showLoginExpiredDialog(){
+    if (document.getElementById("login-expired-dialog")) return;
+    var syncLabel = syncTimeLabel();
+    var body = state.recipes.length
+      ? "目前顯示的是離線快取" + (syncLabel ? "，上次同步 " + syncLabel : "") + "。重新登入後會同步最新食譜；維持離線則繼續看目前的資料。"
+      : "目前尚未取得食譜。重新登入後會同步最新食譜；維持離線則先不登入。";
+    var ov = $('<div class="overlay" id="login-expired-dialog" role="alertdialog" aria-modal="true" aria-labelledby="login-expired-title" style="align-items:center;padding:20px;z-index:70"></div>');
+    var box = $('<div class="sheet" style="max-width:420px;border-radius:20px;padding:22px"></div>');
+    box.innerHTML = "<h3 id='login-expired-title'>登入已過期</h3><p style='margin:8px 0 0;color:var(--muted);line-height:1.7'>" + esc(body) + "</p>";
+    var row = $('<div class="row"></div>');
+    var offlineBtn = $('<button type="button">維持離線</button>');
+    var loginBtn = $('<button type="button" class="main">重新登入並同步</button>');
+    offlineBtn.addEventListener("click", function(){ ov.remove(); });
+    loginBtn.addEventListener("click", function(){ ov.remove(); login(); });
+    row.appendChild(offlineBtn); row.appendChild(loginBtn); box.appendChild(row); ov.appendChild(box);
+    document.body.appendChild(ov);
+    loginBtn.focus();
+  }
   function updateStatusPill(){
     var pill = document.getElementById("status-pill");
     if (!pill) return;
@@ -1346,10 +1363,6 @@
     if (state.view !== "list") { _toolsHidden = false; _lastY = null; _scrollAccum = 0; }
     var loggedIn = !!token();
     updateStatusPill();
-    var rb = document.getElementById("btn-refresh");
-    rb.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:18px;height:18px'><polyline points='23 4 23 10 17 10'/><path d='M20.49 15a9 9 0 1 1-2.12-9.36L23 10'/></svg><span>同步</span>";
-    rb.title = "同步";
-    document.getElementById("btn-refresh").style.display = (loggedIn || state.recipes.length) ? "" : "none";
     var cartN = loadMenu().length;
     var badge = document.getElementById("cart-badge");
     if (badge) { badge.textContent = cartN; badge.style.display = cartN ? "" : "none"; }
@@ -1453,7 +1466,7 @@
         return sec;
       }
       aboutSection("加一道食譜",
-        "把食譜連結或影片傳給你的 AI agent，請它整理後寫進這張 Sheet。寫好後回來按「同步」，新食譜就會出現在列表。來源沒寫的份量，agent 不會自己補數字。");
+        "把食譜連結或影片傳給你的 AI agent，請它整理後寫進這張 Sheet。寫好後回來下拉同步，新食譜就會出現在列表。來源沒寫的份量，agent 不會自己補數字。");
       var coSec = aboutSection("邀朋友共編",
         "先把 Sheet 分享給對方的 Google 帳號（編輯權限），再把提示詞傳給他，請他貼給自己的 agent；對方開啟帶 Sheet ID 的連結、登入後選那張表，就能看也能一起收。");
       var coPrompt = document.createElement("textarea");
@@ -1808,7 +1821,7 @@
     app.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && token())
-        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再按「同步」。</div>'));
+        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再下拉同步。</div>'));
       else if (!state.recipes.length)
         app.appendChild($('<div class="empty">還沒有食譜。</div>'));
       else
@@ -1878,11 +1891,6 @@
     document.body.appendChild(ov);
   });
   document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
-  document.getElementById("btn-refresh").addEventListener("click", function(){
-    if (!token()) { login(); return; }
-    state.view = (state.view === "detail" || state.view === "about" || state.view === "random") ? state.view : "list";
-    fetchRecipes();
-  });
   document.getElementById("btn-settings").addEventListener("click", function(){
     if (!token() && !state.recipes.length) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
     state.view = state.view === "settings" ? "list" : "settings";
@@ -1930,10 +1938,10 @@
         el.style.transition = "transform .25s ease,opacity .25s ease";
         el.style.transform = "translate(-50%,10px)"; el.style.opacity = "1";
         if (!token()) {
-          // 滑動不是點擊手勢，iOS 會擋 GIS 登入彈窗；改提示點下方藥丸同步（點擊觸發）
-          label.textContent = "請點下方同步登入";
-          toast("尚未登入，請點下方「同步」登入");
-          setTimeout(function(){ reset(true); }, 1400);
+          // 滑動不是點擊手勢，iOS 會擋 GIS 登入彈窗；先跳窗二選一，
+          // 由使用者點擊「重新登入並同步」才開登入（點擊手勢不會被擋）。
+          reset(true);
+          showLoginExpiredDialog();
         } else {
           label.textContent = "同步中…";
           setTimeout(function(){ reset(true); }, 650);
