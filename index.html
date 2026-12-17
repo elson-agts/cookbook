@@ -177,7 +177,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0 };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -209,7 +209,7 @@
     return safeHttps(v);
   }
   // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
-  var tokenClient = null, pendingLogin = false, loginFromPull = false;
+  var tokenClient = null, pendingLogin = false, loginFromPull = false, loginFromPill = false;
   function hasLoggedInBefore(){ return !!localStorage.getItem("recipeApp.authorized"); }
   function token(){
     var t = localStorage.getItem(LS.token);
@@ -231,31 +231,31 @@
             localStorage.setItem(LS.token, resp.access_token);
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
             localStorage.setItem("recipeApp.authorized", "1");
-            state.justLoggedIn = pendingLogin; pendingLogin = false; loginFromPull = false;
+            state.justLoggedIn = pendingLogin; pendingLogin = false; loginFromPull = false; loginFromPill = false;
             if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
             else if (sheetId()) fetchRecipes();
             else { state.view = "settings"; state.needsPick = true; render(); }
           } else {
             pendingLogin = false;
-            if (loginFromPull) { loginFromPull = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
-            else if (state.view !== "login") { state.view = "login"; render(); }
+            if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
+            else { loginFromPill = false; if (state.view !== "login") { state.view = "login"; render(); } }
           }
         },
         error_callback: function(){
           pendingLogin = false;
           // 下拉跳窗後登入被擋/取消時留在原頁，底部藥丸「同步」是 fallback 入口。
-          if (loginFromPull) { loginFromPull = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
-          else if (!token() && state.view !== "login") { state.view = "login"; render(); }
+          if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
+          else { loginFromPill = false; if (!token() && state.view !== "login") { state.view = "login"; render(); } }
         }
       });
       cb();
     };
-    script.onerror = function(){ if (loginFromPull) { loginFromPull = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { state.error = "Google 登入元件載入失敗，請檢查網路後重新整理。"; render(); } };
+    script.onerror = function(){ if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; state.error = "Google 登入元件載入失敗，請檢查網路後重新整理。"; render(); } };
     document.head.appendChild(script);
   }
-  function login(fromPull){
+  function login(mode){
     if (!CFG.GOOGLE_CLIENT_ID) { state.error = "尚未設定 Google Client ID，請先完成 config.js 設定。"; render(); return; }
-    pendingLogin = true; loginFromPull = !!fromPull;
+    pendingLogin = true; loginFromPull = (mode === true || mode === "pull"); loginFromPill = (mode === "pill");
     // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
   }
@@ -343,7 +343,7 @@
     } catch(e){ return false; }
   }
 
-  function fetchRecipes(){
+  function fetchRecipes(fromPull){
     var id = sheetId();
     if (!id) { state.view = "settings"; state.error = "還沒有指定要讀取的 Google Sheet。請按下方「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡選你的食譜表。"; render(); return; }
     var t = token();
@@ -357,7 +357,7 @@
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
       if (seq !== state.reqSeq) return null;
-      if (res.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已過期，請重新登入。"); }
+      if (res.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已到期，請延展後再同步。"); }
       if (res.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
       if (res.status === 404) throw new Error("找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。");
       if (res.status === 400) {
@@ -365,7 +365,7 @@
         return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values/" + encodeURIComponent(tab + "!A1:L1002"), {
           headers: { "Authorization": "Bearer " + t }
         }).then(function(r2){
-          if (r2.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已過期，請重新登入。"); }
+          if (r2.status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); throw new Error("登入已到期，請延展後再同步。"); }
           if (r2.status === 403) throw new Error("這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。");
           if (r2.status === 404) throw new Error("找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。");
           if (!r2.ok) throw new Error("讀不到 recipes 分頁（HTTP " + r2.status + "）。請確認這張表有 recipes 分頁，且表頭正確；若是暫時性錯誤，稍後再同步。");
@@ -436,7 +436,13 @@
       }
       state.error = err.message || String(err);
       if (!state.recipes.length) loadCache();
-      if (state.error.indexOf("登入已過期") !== -1 && !state.recipes.length) state.view = "login";
+      var is401 = state.error.indexOf("登入已到期") === 0;
+      if (is401 && fromPull) {
+        // 下拉同步遇 401（token 被撤銷/提早失效）與 token 到期一致：跳二選一窗，不留錯誤區。
+        state.error = ""; state.syncFailed = false;
+        render(); showLoginExpiredDialog(); return;
+      }
+      if (is401 && !state.recipes.length) state.view = "login";
       render();
     });
   }
@@ -1577,6 +1583,31 @@
       back.addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
       actions.appendChild(back);
       wrap.appendChild(actions);
+      // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v132</button>');
+      verBtn.addEventListener("click", function(){
+        if (state.devUnlocked) return;
+        state.devTaps++;
+        if (state.devTaps >= 5) { state.devUnlocked = true; state.devTaps = 0; toast("開發者介面已開啟"); render(); }
+      });
+      wrap.appendChild(verBtn);
+      if (state.devUnlocked) {
+        var devBox = $('<div style="margin-top:18px;border:1px dashed var(--line);border-radius:14px;padding:14px"></div>');
+        devBox.innerHTML = "<h3 style='margin:0 0 6px'>開發者介面（模擬）</h3>"
+          + "<p class='hint'>只影響本機畫面，不會改 token、Sheet 或快取資料。跳窗的「延展並同步」在模擬時不會真的登入。</p>";
+        function devBtn(label, fn){
+          var b = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:11px 16px;font-size:15px;text-align:left">' + label + '</button>');
+          b.addEventListener("click", fn);
+          devBox.appendChild(b);
+        }
+        devBtn("模擬 401 錯誤區", function(){ state.view = "list"; state.error = "登入已到期，請延展後再同步。"; state.syncFailed = false; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬同步失敗藥丸", function(){ state.view = "list"; state.error = ""; state.syncFailed = true; state.needsPick = false; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬離線快取藥丸", function(){ state.view = "list"; state.error = ""; state.syncFailed = false; state.fromCache = true; state.loading = false; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，藥丸不會顯示"); });
+        devBtn("模擬登入到期跳窗", function(){ showLoginExpiredDialog(true); });
+        devBtn("模擬延展失敗 toast", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
+        devBtn("清除模擬狀態", function(){ state.error = ""; state.syncFailed = false; state.fromCache = false; state.loading = false; render(); toast("已清除模擬狀態"); });
+        wrap.appendChild(devBox);
+      }
       app.appendChild(wrap);
       return;
     }
@@ -1859,7 +1890,7 @@
 
   document.getElementById("status-pill-btn").addEventListener("click", function(){
     if (state.needsPick || !sheetId()) { state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return; }
-    if (!token()) { login(); return; }
+    if (!token()) { login("pill"); return; }
     fetchRecipes();
   });
   document.getElementById("btn-drawer").addEventListener("click", function(){
@@ -1893,8 +1924,8 @@
   });
 
   // 下拉遇 token 過期：二選一跳窗（無關閉按鈕、點背景不關），
-  // 「重新登入並同步」是點擊手勢，GIS popup 不會被 iOS 阻擋。
-  function showLoginExpiredDialog(){
+  // 「延展並同步」是點擊手勢，GIS popup 不會被 iOS 阻擋。
+  function showLoginExpiredDialog(simulated){
     if (document.querySelector(".auth-overlay")) return;
     var syncLabel = syncTimeLabel();
     var ov = document.createElement("div");
@@ -1904,8 +1935,8 @@
       + '<p>目前顯示的是離線快取' + (syncLabel ? '，上次同步 ' + esc(syncLabel) : '') + '。延展登入後會同步最新食譜；維持離線則繼續看目前的資料。</p>'
       + '<div class="row"><button type="button" data-act="offline">維持離線</button>'
       + '<button type="button" class="main" data-act="login">延展並同步</button></div></div>';
-    ov.querySelector('[data-act="offline"]').addEventListener("click", function(){ ov.remove(); });
-    ov.querySelector('[data-act="login"]').addEventListener("click", function(){ ov.remove(); login(true); });
+    ov.querySelector('[data-act="offline"]').addEventListener("click", function(){ ov.remove(); if (simulated) toast("（模擬）維持離線"); });
+    ov.querySelector('[data-act="login"]').addEventListener("click", function(){ ov.remove(); if (simulated) toast("（模擬）延展並同步"); else login(true); });
     document.body.appendChild(ov);
     ov.querySelector('[data-act="login"]').focus();
   }
@@ -1960,7 +1991,7 @@
         } else {
           label.textContent = "同步中…";
           setTimeout(function(){ reset(true); }, 650);
-          fetchRecipes();
+          fetchRecipes(true);
         }
       } else reset(true);
       armed = false;
