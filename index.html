@@ -201,7 +201,8 @@
     return safeHttps(v);
   }
   // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
-  var tokenClient = null, pendingLogin = false;
+  var tokenClient = null, pendingLogin = false, loginFromPull = false;
+  function hasLoggedInBefore(){ return !!localStorage.getItem("recipeApp.authorized"); }
   function token(){
     var t = localStorage.getItem(LS.token);
     var exp = parseInt(localStorage.getItem(LS.tokenExp)||"0",10);
@@ -222,18 +223,21 @@
             localStorage.setItem(LS.token, resp.access_token);
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
             localStorage.setItem("recipeApp.authorized", "1");
-            state.justLoggedIn = pendingLogin; pendingLogin = false;
+            state.justLoggedIn = pendingLogin; pendingLogin = false; loginFromPull = false;
             if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
             else if (sheetId()) fetchRecipes();
             else { state.view = "settings"; state.needsPick = true; render(); }
           } else {
             pendingLogin = false;
-            if (state.view !== "login") { state.view = "login"; render(); }
+            if (loginFromPull) { loginFromPull = false; toast("登入未完成，請點下方「同步」登入"); render(); }
+            else if (state.view !== "login") { state.view = "login"; render(); }
           }
         },
         error_callback: function(){
           pendingLogin = false;
-          if (!token() && state.view !== "login") { state.view = "login"; render(); }
+          // 下拉實驗被擋/取消時留在原頁，底部藥丸「同步」是 fallback 入口。
+          if (loginFromPull) { loginFromPull = false; toast("登入視窗被阻擋，請點下方「同步」登入"); render(); }
+          else if (!token() && state.view !== "login") { state.view = "login"; render(); }
         }
       });
       cb();
@@ -241,9 +245,11 @@
     script.onerror = function(){ state.error = "Google 登入元件載入失敗，請檢查網路後重新整理。"; render(); };
     document.head.appendChild(script);
   }
-  function login(){
+  function login(fromPull){
     if (!CFG.GOOGLE_CLIENT_ID) { state.error = "尚未設定 Google Client ID，請先完成 config.js 設定。"; render(); return; }
-    pendingLogin = true;
+    pendingLogin = true; loginFromPull = !!fromPull;
+    // 實驗：tokenClient 已預載時，requestAccessToken 在 touchend 當下同步呼叫，
+    // 測試 iOS Safari 是否把 touchend 算 user activation 而不擋 GIS popup。
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
   }
   function silentLogin(){
@@ -1314,24 +1320,6 @@
       : d.toDateString() === y.toDateString() ? "昨日 " + hm
       : (d.getMonth()+1) + "/" + d.getDate() + " " + hm;
   }
-  function showLoginExpiredDialog(){
-    if (document.getElementById("login-expired-dialog")) return;
-    var syncLabel = syncTimeLabel();
-    var body = state.recipes.length
-      ? "目前顯示的是離線快取" + (syncLabel ? "，上次同步 " + syncLabel : "") + "。重新登入後會同步最新食譜；維持離線則繼續看目前的資料。"
-      : "目前尚未取得食譜。重新登入後會同步最新食譜；維持離線則先不登入。";
-    var ov = $('<div class="overlay" id="login-expired-dialog" role="alertdialog" aria-modal="true" aria-labelledby="login-expired-title" style="align-items:center;padding:20px;z-index:70"></div>');
-    var box = $('<div class="sheet" style="max-width:420px;border-radius:20px;padding:22px"></div>');
-    box.innerHTML = "<h3 id='login-expired-title'>登入已過期</h3><p style='margin:8px 0 0;color:var(--muted);line-height:1.7'>" + esc(body) + "</p>";
-    var row = $('<div class="row"></div>');
-    var offlineBtn = $('<button type="button">維持離線</button>');
-    var loginBtn = $('<button type="button" class="main">重新登入並同步</button>');
-    offlineBtn.addEventListener("click", function(){ ov.remove(); });
-    loginBtn.addEventListener("click", function(){ ov.remove(); login(); });
-    row.appendChild(offlineBtn); row.appendChild(loginBtn); box.appendChild(row); ov.appendChild(box);
-    document.body.appendChild(ov);
-    loginBtn.focus();
-  }
   function updateStatusPill(){
     var pill = document.getElementById("status-pill");
     if (!pill) return;
@@ -1909,6 +1897,9 @@
       pulling = false; armed = false; dist = 0;
     }
     document.addEventListener("touchstart", function(e){
+      // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期才走下拉登入實驗。
+      if (!hasLoggedInBefore()) { pulling=false; armed=false; return; }
+      if (!token()) ensureTokenClient(function(){}); // 預載 GIS，讓 touchend 能同步開 popup
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
       if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-panel,input,textarea,select")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
@@ -1929,7 +1920,7 @@
       el.style.opacity = String(Math.min(1, dist / 40));
       var ready = dist >= 70;
       el.classList.toggle("ready", ready);
-      label.textContent = ready ? (token() ? "放開同步" : "需登入同步") : "下拉同步";
+      label.textContent = ready ? (token() ? "放開同步" : "放開登入同步") : "下拉同步";
     }, {passive:false});
     document.addEventListener("touchend", function(){
       if (!pulling) { armed=false; return; }
@@ -1938,10 +1929,11 @@
         el.style.transition = "transform .25s ease,opacity .25s ease";
         el.style.transform = "translate(-50%,10px)"; el.style.opacity = "1";
         if (!token()) {
-          // 滑動不是點擊手勢，iOS 會擋 GIS 登入彈窗；先跳窗二選一，
-          // 由使用者點擊「重新登入並同步」才開登入（點擊手勢不會被擋）。
+          // 實驗版：在 touchend 事件中直接觸發 GIS 登入，不跳二選一窗，
+          // 測試 iOS Safari 是否擋 popup；被擋時 toast 引導點底部藥丸「同步」。
+          label.textContent = "登入中…";
           reset(true);
-          showLoginExpiredDialog();
+          login(true);
         } else {
           label.textContent = "同步中…";
           setTimeout(function(){ reset(true); }, 650);
@@ -1962,6 +1954,7 @@
   state.view = loadCache() ? "list" : "login";
   render();
   if (token() && sheetId()) fetchRecipes();
+  else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，下拉 touchend 才能同步開登入 popup
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
