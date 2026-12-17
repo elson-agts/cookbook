@@ -1584,7 +1584,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v132</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v133</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1600,12 +1600,16 @@
           b.addEventListener("click", fn);
           devBox.appendChild(b);
         }
-        devBtn("模擬 401 錯誤區", function(){ state.view = "list"; state.error = "登入已到期，請延展後再同步。"; state.syncFailed = false; state.loading = false; render(); window.scrollTo(0,0); });
-        devBtn("模擬同步失敗藥丸", function(){ state.view = "list"; state.error = ""; state.syncFailed = true; state.needsPick = false; state.loading = false; render(); window.scrollTo(0,0); });
-        devBtn("模擬離線快取藥丸", function(){ state.view = "list"; state.error = ""; state.syncFailed = false; state.fromCache = true; state.loading = false; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，藥丸不會顯示"); });
+        devBtn("模擬 401 錯誤區", function(){ state.view = "list"; state.error = "登入已到期，請延展後再同步。"; state.notice = ""; state.syncFailed = false; state.needsPick = false; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬同步失敗藥丸", function(){ state.view = "list"; state.error = ""; state.notice = ""; state.syncFailed = true; state.needsPick = false; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬離線快取藥丸", function(){ state.view = "list"; state.error = ""; state.notice = ""; state.syncFailed = false; state.needsPick = false; state.fromCache = true; state.loading = false; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，藥丸不會顯示"); });
         devBtn("模擬登入到期跳窗", function(){ showLoginExpiredDialog(true); });
         devBtn("模擬延展失敗 toast", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
-        devBtn("清除模擬狀態", function(){ state.error = ""; state.syncFailed = false; state.fromCache = false; state.loading = false; render(); toast("已清除模擬狀態"); });
+        devBtn("模擬尚未授權 Sheet", function(){ state.view = "list"; state.error = "這個應用還沒有被授權讀取這張 Sheet。請到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表。"; state.notice = ""; state.syncFailed = true; state.needsPick = true; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬 404 長錯誤", function(){ state.view = "list"; state.error = "找不到這張 Sheet，或這個帳號沒有權限。請確認登入的是正確帳號、Sheet 已分享給這個帳號，再到設定重新選擇。"; state.notice = ""; state.syncFailed = true; state.needsPick = false; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬提醒訊息", function(){ state.view = "list"; state.error = ""; state.notice = "提醒：recipes 表頭與約定格式不同，顯示可能不正確。"; state.syncFailed = false; state.needsPick = false; state.loading = false; render(); window.scrollTo(0,0); });
+        devBtn("模擬寫入失敗 toast", function(){ toast("菜單同步失敗，原菜單未變更，請確認 Sheet 有編輯權限"); });
+        devBtn("清除模擬狀態", function(){ state.error = ""; state.notice = ""; state.syncFailed = false; state.needsPick = false; state.fromCache = false; state.loading = false; render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
       app.appendChild(wrap);
