@@ -237,20 +237,20 @@
             else { state.view = "settings"; state.needsPick = true; render(); }
           } else {
             pendingLogin = false;
-            if (loginFromPull) { loginFromPull = false; toast("登入未完成，請點下方「同步」登入"); render(); }
+            if (loginFromPull) { loginFromPull = false; toast("延展失敗，仍是離線狀態，可點下方同步重試"); render(); }
             else if (state.view !== "login") { state.view = "login"; render(); }
           }
         },
         error_callback: function(){
           pendingLogin = false;
           // 下拉跳窗後登入被擋/取消時留在原頁，底部藥丸「同步」是 fallback 入口。
-          if (loginFromPull) { loginFromPull = false; toast("登入視窗被阻擋，請點下方「同步」登入"); render(); }
+          if (loginFromPull) { loginFromPull = false; toast("延展失敗，仍是離線狀態，可點下方同步重試"); render(); }
           else if (!token() && state.view !== "login") { state.view = "login"; render(); }
         }
       });
       cb();
     };
-    script.onerror = function(){ state.error = "Google 登入元件載入失敗，請檢查網路後重新整理。"; render(); };
+    script.onerror = function(){ if (loginFromPull) { loginFromPull = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，可點下方同步重試"); render(); } else { state.error = "Google 登入元件載入失敗，請檢查網路後重新整理。"; render(); } };
     document.head.appendChild(script);
   }
   function login(fromPull){
