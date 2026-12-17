@@ -16,10 +16,10 @@
   :root{
     --bg:#fffaf3; --card:#ffffff; --ink:#2b2118; --muted:#8a7a68;
     --accent:#b34724; --accent-ink:#ffffff; --line:#eadfce; --chip:#f6ecdd;
-    --shadow:0 1px 3px rgba(90,55,20,.08),0 4px 14px rgba(90,55,20,.06);
+    --shadow:0 1px 3px rgba(90,55,20,.08),0 4px 14px rgba(90,55,20,.06); --dialog:#fffdf8;
   }
   @media (prefers-color-scheme: dark){
-    :root{--bg:#1c1712;--card:#2a211a;--ink:#f2e8da;--muted:#b3a08a;--accent:#e07a4a;--line:#40342a;--chip:#3a2d22;--shadow:none;}
+    :root{--dialog:#3d2f24;--bg:#1c1712;--card:#2a211a;--ink:#f2e8da;--muted:#b3a08a;--accent:#e07a4a;--line:#40342a;--chip:#3a2d22;--shadow:none;}
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;overscroll-behavior-y:none}
@@ -77,6 +77,14 @@
   .ing-head h3{margin:0}
   .buy-btn{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
   .overlay{position:fixed;inset:0;overscroll-behavior:contain;touch-action:none;background:rgba(20,12,6,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+  .auth-overlay{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(8,5,3,.74);backdrop-filter:blur(9px) saturate(.75);-webkit-backdrop-filter:blur(9px) saturate(.75);overscroll-behavior:contain;touch-action:none}
+  .auth-dialog{width:100%;max-width:420px;background:var(--dialog);color:var(--ink);border:1px solid rgba(255,235,210,.28);border-radius:20px;padding:24px;box-shadow:0 28px 72px rgba(0,0,0,.62),0 4px 18px rgba(0,0,0,.45)}
+  .auth-dialog h2{margin:0 0 10px;font-size:22px}
+  .auth-dialog p{margin:0;color:var(--muted);line-height:1.65}
+  .auth-dialog .row{display:flex;gap:10px;margin-top:22px}
+  .auth-dialog .row button{flex:1;appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:13px 10px;font-size:15px;cursor:pointer}
+  .auth-dialog .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+  .auth-dialog .row button:active{opacity:.82}
   .sheet{overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
   .sheet h3{margin:0 0 4px;font-size:19px}
   .todo{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:16px}
@@ -235,7 +243,7 @@
         },
         error_callback: function(){
           pendingLogin = false;
-          // 下拉實驗被擋/取消時留在原頁，底部藥丸「同步」是 fallback 入口。
+          // 下拉跳窗後登入被擋/取消時留在原頁，底部藥丸「同步」是 fallback 入口。
           if (loginFromPull) { loginFromPull = false; toast("登入視窗被阻擋，請點下方「同步」登入"); render(); }
           else if (!token() && state.view !== "login") { state.view = "login"; render(); }
         }
@@ -248,8 +256,7 @@
   function login(fromPull){
     if (!CFG.GOOGLE_CLIENT_ID) { state.error = "尚未設定 Google Client ID，請先完成 config.js 設定。"; render(); return; }
     pendingLogin = true; loginFromPull = !!fromPull;
-    // 實驗：tokenClient 已預載時，requestAccessToken 在 touchend 當下同步呼叫，
-    // 測試 iOS Safari 是否把 touchend 算 user activation 而不擋 GIS popup。
+    // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
   }
   function silentLogin(){
@@ -1885,6 +1892,24 @@
     state.error = ""; render(); window.scrollTo(0,0);
   });
 
+  // 下拉遇 token 過期：二選一跳窗（無關閉按鈕、點背景不關），
+  // 「重新登入並同步」是點擊手勢，GIS popup 不會被 iOS 阻擋。
+  function showLoginExpiredDialog(){
+    if (document.querySelector(".auth-overlay")) return;
+    var syncLabel = syncTimeLabel();
+    var ov = document.createElement("div");
+    ov.className = "auth-overlay";
+    ov.innerHTML = '<div class="auth-dialog" role="alertdialog" aria-modal="true" aria-labelledby="auth-dialog-title">'
+      + '<h2 id="auth-dialog-title">登入已過期</h2>'
+      + '<p>目前顯示的是離線快取' + (syncLabel ? '，上次同步 ' + esc(syncLabel) : '') + '。重新登入後會同步最新食譜；維持離線則繼續看目前的資料。</p>'
+      + '<div class="row"><button type="button" data-act="offline">維持離線</button>'
+      + '<button type="button" class="main" data-act="login">重新登入並同步</button></div></div>';
+    ov.querySelector('[data-act="offline"]').addEventListener("click", function(){ ov.remove(); });
+    ov.querySelector('[data-act="login"]').addEventListener("click", function(){ ov.remove(); login(true); });
+    document.body.appendChild(ov);
+    ov.querySelector('[data-act="login"]').focus();
+  }
+
   // 下拉同步：頁面在頂部時下拉約 70px 觸發同步（取代原生下拉刷新）
   (function(){
     var el = document.getElementById("pull-sync");
@@ -1897,9 +1922,9 @@
       pulling = false; armed = false; dist = 0;
     }
     document.addEventListener("touchstart", function(e){
-      // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期才走下拉登入實驗。
+      // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期下拉跳二選一窗。
       if (!hasLoggedInBefore()) { pulling=false; armed=false; return; }
-      if (!token()) ensureTokenClient(function(){}); // 預載 GIS，讓 touchend 能同步開 popup
+      if (!token()) ensureTokenClient(function(){}); // 預載 GIS，跳窗按鈕點擊後能立即開登入
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
       if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-panel,input,textarea,select")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
@@ -1920,7 +1945,7 @@
       el.style.opacity = String(Math.min(1, dist / 40));
       var ready = dist >= 70;
       el.classList.toggle("ready", ready);
-      label.textContent = ready ? (token() ? "放開同步" : "放開登入同步") : "下拉同步";
+      label.textContent = ready ? "放開同步" : "下拉同步";
     }, {passive:false});
     document.addEventListener("touchend", function(){
       if (!pulling) { armed=false; return; }
@@ -1929,11 +1954,9 @@
         el.style.transition = "transform .25s ease,opacity .25s ease";
         el.style.transform = "translate(-50%,10px)"; el.style.opacity = "1";
         if (!token()) {
-          // 實驗版：在 touchend 事件中直接觸發 GIS 登入，不跳二選一窗，
-          // 測試 iOS Safari 是否擋 popup；被擋時 toast 引導點底部藥丸「同步」。
-          label.textContent = "登入中…";
+          // touchend 直接開 GIS popup 實測仍被 iOS 擋，改跳二選一窗由點擊登入。
           reset(true);
-          login(true);
+          showLoginExpiredDialog();
         } else {
           label.textContent = "同步中…";
           setTimeout(function(){ reset(true); }, 650);
@@ -1954,7 +1977,7 @@
   state.view = loadCache() ? "list" : "login";
   render();
   if (token() && sheetId()) fetchRecipes();
-  else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，下拉 touchend 才能同步開登入 popup
+  else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，下拉跳窗後點擊登入更順
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
