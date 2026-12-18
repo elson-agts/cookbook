@@ -90,9 +90,11 @@
   .auth-dialog .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
   .auth-dialog .row button:active{opacity:.82}
   .pick-block{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:16px;box-shadow:var(--shadow)}
-  .pick-block h2{margin:0 0 8px;font-size:22px}
-  .pick-block p{margin:0 0 6px;color:var(--muted);line-height:1.65;font-size:15px}
-  .pick-block .primary{display:block;margin-top:16px}
+  .pick-cols{display:flex;align-items:center;gap:14px}
+  .pick-block h2{flex:none;margin:0;font-size:22px;line-height:1.35}
+  .pick-text{flex:1 1 auto;min-width:0;text-align:center}
+  .pick-text p{margin:0;color:var(--muted);line-height:1.65;font-size:14.5px}
+  .pick-block .primary{flex:none;margin-top:0;padding:16px 18px;line-height:1.4;text-align:center}
   .pick-help{margin-top:14px;text-align:left;font-size:12.5px;color:var(--muted);line-height:1.6}
   .pick-help button{appearance:none;background:none;border:none;padding:0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
   .sheet{overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
@@ -202,7 +204,7 @@
   // 常駐＋可關閉最多三條，同代碼合併不重複；訊息保留「，或點擊」後接協助按鈕。
   var HELP_ITEMS = [
     { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"下拉同步後在跳窗選「延展並同步」，或點下方通知列的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
-    { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
+    { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-404", title:"找不到這份 Sheet", body:"可能 Sheet 已被刪除、分享連結帶錯了，或登入的不是有權限的帳號。", action:"確認登入帳號正確，再到設定重新選擇 Sheet；若是別人分享的，請對方重新傳連結並確認分享對象。", task:"確認 Sheet 是否還存在、連結是否正確、是否已分享給使用者登入的帳號；找到正確的表後，引導他在網站設定裡重新選擇。不要新建一張表冒充原表。" },
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方通知列重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
@@ -1749,19 +1751,22 @@
         + (!needsPickBlock && !sheetId() ? "<p class='hint'>按下方按鈕會開啟 Google 檔案選擇器：在搜尋框輸入你的食譜表名稱（例如 cookbook）找到它，點選即可。若是別人分享給你的表，先確認對方已把 Sheet 分享到你登入的帳號，再搜尋表名。</p>" : "")
         + (!needsPickBlock && sheetId() ? "<p class='hint'>目前使用的 Sheet ID：" + esc(sheetId()) + "</p>" : "");
       if (needsPickBlock) {
-        // 尚未授權且無快取：區塊取代 Sheet ID 與原按鈕，文字與按鈕都置左；選完 Picker 回列表（openPicker 成功路徑）。
+        // 尚未授權且無快取：區塊取代 Sheet ID 與原按鈕，三欄（左標題兩行／中內文／右按鈕），協助文字在區塊最底下；選完 Picker 回列表（openPicker 成功路徑）。
         var pickBlock = $('<div class="pick-block"></div>');
-        pickBlock.innerHTML = "<h2>還差一步</h2>"
-          + "<p>選一次你的食譜 Sheet，之後就會自動讀取。</p>"
-          + "<p>若是別人分享，先確認對方已把 Sheet 分享到你登入的帳號。</p>";
-        var pickBtn2 = $('<button class="primary">選擇我的食譜</button>');
+        var pickCols = $('<div class="pick-cols"></div>');
+        pickCols.innerHTML = "<h2>還差<br>一步</h2>"
+          + "<div class='pick-text'><p>選一次你的食譜 Sheet，<br>之後就會自動讀取。</p></div>";
+        var pickBtn2 = $('<button class="primary">選擇我的<br>食譜 Sheet</button>');
         pickBtn2.addEventListener("click", function(){
-          if (state.devSaved) { toast("（模擬）選擇我的食譜"); return; }
+          if (state.devSaved) { toast("（模擬）選擇我的食譜 Sheet"); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
         });
-        pickBlock.appendChild(pickBtn2);
-        var pickHelp = $('<div class="pick-help">如需協助請至 <button type="button">協助</button> 找 CB-SYNC-403 《Sheet 沒有權限／權限被收回》 章節</div>');
-        pickHelp.querySelector("button").addEventListener("click", function(){ openHelp("CB-SYNC-403"); });
+        pickCols.appendChild(pickBtn2);
+        pickBlock.appendChild(pickCols);
+        var pickHelp = $('<div class="pick-help">如需協助請至 <button type="button" class="pick-help-link">協助</button> 找 <button type="button" class="pick-help-link">CB-SYNC-403 《Sheet 沒有權限／權限被收回》</button> 章節</div>');
+        pickHelp.querySelectorAll(".pick-help-link").forEach(function(b){
+          b.addEventListener("click", function(){ openHelp("CB-SYNC-403"); });
+        });
         pickBlock.appendChild(pickHelp);
         wrap.appendChild(pickBlock);
       } else {
@@ -1846,7 +1851,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v150</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v151</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
