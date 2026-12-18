@@ -97,6 +97,9 @@
   .pick-block .primary{flex:none;margin-top:0;padding:14px;line-height:1.4;text-align:left}
   .pick-help{margin-top:12px;margin-left:-3px;text-align:left;font-size:min(10px,2.5vw);color:var(--muted);line-height:1.4;white-space:nowrap;letter-spacing:-.03em}
   .pick-help button{appearance:none;background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:none;cursor:pointer}
+  .revoked-block .hint{margin:0 0 10px;line-height:1.6;overflow-wrap:anywhere}
+  .revoked-block .primary{margin-top:4px;padding:13px 22px;text-align:center}
+  .revoked-help-link{appearance:none;background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:none;cursor:pointer}
   .sheet{overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
   .sheet h3{margin:0 0 4px;font-size:19px}
   .todo{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:16px}
@@ -1539,15 +1542,14 @@
     }
     // 可關閉：同步失敗等錯誤、寫入失敗、一般問題、資料提醒（同代碼已合併），與離線快取並存
     var dismissible = [];
-    // 尚未授權且無快取：跳設定頁以「還差一步」區塊說明，不再跳通知訊息重複。
-    if (state.syncFailed && !(state.needsPick && !state.recipes.length) && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
+    // 尚未授權（無快取跳設定頁「還差一步」區塊／有快取權限被收回在設定頁框起來說明）不跳錯誤通知重複；離線快取常駐列仍保留。
+    if (state.syncFailed && !state.needsPick && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
       var helpCode = state.issueCode || "CB-SYNC-NET";
-      if (state.needsPick) dismissible.push(notifyRow("issue:" + helpCode, "無法同步，權限已變更", { helpCode: helpCode, dismissible: true }));
-      else dismissible.push(notifyRow("issue:" + helpCode, "同步失敗，請稍後重試", { helpCode: helpCode, dismissible: true }));
+      dismissible.push(notifyRow("issue:" + helpCode, "同步失敗，請稍後重試", { helpCode: helpCode, dismissible: true }));
     }
     if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
       dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗，請稍後同步", { helpCode: "CB-WRITE-001", dismissible: true }));
-    if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.dismissedNotify["issue:" + state.issueCode])
+    if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.needsPick && !state.dismissedNotify["issue:" + state.issueCode])
       dismissible.push(notifyRow("issue:" + state.issueCode, "發生問題", { helpCode: state.issueCode, dismissible: true }));
     (state.notices || []).forEach(function(n){
       if (state.dismissedNotify["notice:" + n.code]) return;
@@ -1787,13 +1789,17 @@
             + (displaySheetId ? "<p class='hint'>離線快取來源 Sheet ID：" + esc(displaySheetId) + "</p>" : "");
           pickLabel = "登入後選擇食譜 Sheet";
         } else if (revokedBlock) {
-          scenarioHtml = "<p class='hint'>目前使用的 Sheet 已無法存取，列表仍可離線看。</p>"
-            + (displaySheetId ? "<p class='hint'>Sheet ID：" + esc(displaySheetId) + "</p>" : "");
+          scenarioHtml = "<p class='hint'>目前使用的 Sheet 已無法存取（<button type='button' class='revoked-help-link'>CB-SYNC-403</button>），列表仍可離線看。</p>"
+            + (displaySheetId ? "<p class='hint'>離線快取來源 Sheet ID：" + esc(displaySheetId) + "</p>" : "");
           pickLabel = "重新選擇食譜 Sheet";
         }
+        var scenarioBox = null;
         if (scenarioHtml) {
-          var scenarioBox = $('<div></div>');
+          // 權限被收回比照未授權框起來；未登入有快取是正常離線狀態，不框。
+          scenarioBox = $('<div' + (revokedBlock ? ' class="pick-block revoked-block"' : '') + '></div>');
           scenarioBox.innerHTML = scenarioHtml;
+          var revokedHelp = scenarioBox.querySelector(".revoked-help-link");
+          if (revokedHelp) revokedHelp.addEventListener("click", function(){ openHelp("CB-SYNC-403"); });
           wrap.appendChild(scenarioBox);
         }
         var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "icon-btn" ? ' style="padding:11px 22px;font-size:16px"' : "") + '>' + pickLabel + '</button>');
@@ -1801,7 +1807,8 @@
           if (state.devScenario) { toast("（模擬）" + pickLabel); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
         });
-        wrap.appendChild(pickBtn);
+        if (revokedBlock && scenarioBox) scenarioBox.appendChild(pickBtn);
+        else wrap.appendChild(pickBtn);
       }
       var shareBox = $('<div style="margin-top:26px"></div>');
       shareBox.innerHTML = "<h3 style='margin:0 0 6px'>分享這個應用</h3>"
@@ -1880,7 +1887,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v155</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v156</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1926,12 +1933,11 @@
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐通知不會顯示");
         });
-        devBtn("模擬設定頁情境：權限被收回（有快取）", function(){
+        devBtn("模擬設定頁情境：權限被收回（有快取，框起來、不跳錯誤通知）", function(){
           devReset(); state.devScenario = "revoked"; state.view = "settings";
           state.fromCache = true; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）分享權限已被收回，離線快取仍可看。");
           render(); window.scrollTo(0,0);
-          if (!state.recipes.length) toast("目前沒有食譜快取，通知列不會顯示");
         });
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
