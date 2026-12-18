@@ -99,13 +99,13 @@
   .sheet .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   /* 系統訊息通知列：常駐（限一條）／可關閉（x＋左右滑）／自動消失（不列入三條上限） */
   #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
-  .notify{pointer-events:auto;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
+  .notify{pointer-events:auto;display:flex;align-items:center;gap:4px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
   .notify.no-btn{padding-right:14px}
   .notify-text{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block;-webkit-line-clamp:1}
   .notify button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
-  .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;font-weight:400}
-  .notify button.help .code{font-size:9px;opacity:.75;margin-left:3px;letter-spacing:0;font-weight:400}
+  .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:2px 6px;font-size:12px;line-height:1.15;font-weight:400}
+  .notify button.help .code{font-size:7.5px;opacity:.7;margin-left:1px;letter-spacing:-.02em;font-weight:400;vertical-align:1px}
   .notify button.close{background:transparent;color:inherit;padding:3px 7px;font-size:14px;font-weight:400;line-height:1}
   .notify button:active{opacity:.8}
   .status-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.85;animation:status-spin .8s linear infinite}
@@ -193,7 +193,7 @@
 
   // 系統訊息通知列三型態：常駐不能關閉（限一條，只有離線快取狀態）、
   // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
-  // 常駐＋可關閉最多三條，同代碼合併不重複；排版實驗：訊息不寫協助字樣，文字後直接接協助按鈕，按鈕內小字括號代碼。
+  // 常駐＋可關閉最多三條，同代碼合併不重複；訊息保留「，或點擊」後接協助按鈕，按鈕內更小字括號代碼貼近「協助」，按鈕縮小緊湊。
   var HELP_ITEMS = [
     { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"下拉同步後在跳窗選「延展並同步」，或點下方通知列的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
     { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
@@ -1445,7 +1445,7 @@
     el.innerHTML = "";
     if (opts.spinner) el.appendChild($('<span class="status-spinner"></span>'));
     var span = document.createElement("span");
-    span.className = "notify-text"; span.textContent = text;
+    span.className = "notify-text"; span.textContent = opts.helpCode ? text + "，或點擊" : text;
     el.appendChild(span);
     if (opts.helpCode) {
       var hb = document.createElement("button");
@@ -1807,7 +1807,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v141</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v142</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
