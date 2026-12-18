@@ -192,7 +192,7 @@
 
   // 系統訊息通知列三型態：常駐不能關閉（限一條，只有離線快取狀態）、
   // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
-  // 常駐＋可關閉最多三條，同代碼合併不重複；代碼直接露，協助頁講為什麼與怎麼修。
+  // 常駐＋可關閉最多三條，同代碼合併不重複；通知列白話不露代碼，代碼與修法在協助頁。
   var HELP_ITEMS = [
     { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"下拉同步後在跳窗選「延展並同步」，或點下方通知列的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
     { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
@@ -1519,17 +1519,16 @@
     var dismissible = [];
     if (state.syncFailed && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
       var helpCode = state.issueCode || "CB-SYNC-NET";
-      if (state.needsPick) dismissible.push(notifyRow("issue:" + helpCode, (state.recipes.length ? "無法同步・權限變更" : "尚未授權") + "（" + helpCode + "）", { helpCode: helpCode, action: state.recipes.length ? "重新選擇" : "選擇 Sheet", dismissible: true }));
-      else if (state.recipes.length) dismissible.push(notifyRow("issue:" + helpCode, "同步失敗・上次資料（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步", dismissible: true }));
-      else dismissible.push(notifyRow("issue:" + helpCode, "同步失敗・未取得食譜（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步", dismissible: true }));
+      if (state.needsPick) dismissible.push(notifyRow("issue:" + helpCode, state.recipes.length ? "無法同步，權限已變更，請點擊［協助］" : "尚未授權，請點擊［協助］", { helpCode: helpCode, dismissible: true }));
+      else dismissible.push(notifyRow("issue:" + helpCode, "同步失敗，請稍後重試，或點擊［協助］", { helpCode: helpCode, dismissible: true }));
     }
     if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
-      dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗・待同步（CB-WRITE-001）", { helpCode: "CB-WRITE-001", action: "同步", dismissible: true }));
+      dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗，請稍後同步，或點擊［協助］", { helpCode: "CB-WRITE-001", dismissible: true }));
     if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.dismissedNotify["issue:" + state.issueCode])
-      dismissible.push(notifyRow("issue:" + state.issueCode, "發生問題（" + state.issueCode + "）", { helpCode: state.issueCode, dismissible: true }));
+      dismissible.push(notifyRow("issue:" + state.issueCode, "發生問題，請點擊［協助］", { helpCode: state.issueCode, dismissible: true }));
     (state.notices || []).forEach(function(n){
       if (state.dismissedNotify["notice:" + n.code]) return;
-      dismissible.push(notifyRow("notice:" + n.code, n.short + "（" + n.code + "）", { helpCode: n.code, dismissible: true }));
+      dismissible.push(notifyRow("notice:" + n.code, n.short + "，請點擊［協助］", { helpCode: n.code, dismissible: true }));
     });
     // 常駐＋可關閉＋更新中最多三條：超過時只留前面的可關閉（同步失敗、寫入失敗優先）
     var allowed = 3 - (persistent ? 1 : 0) - (state.loading ? 1 : 0);
@@ -1807,7 +1806,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v139</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v140</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
