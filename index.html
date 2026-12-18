@@ -97,17 +97,17 @@
   .sheet .row{display:flex;gap:10px;margin-top:16px}
   .sheet .row button{flex:1;appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;font-size:15px;cursor:pointer}
   .sheet .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;line-height:1.45;text-align:center;max-width:calc(100vw - 32px);z-index:60;box-shadow:0 8px 24px rgba(20,12,6,.28)}
-  .status-pill{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);border-radius:24px;padding:7px 7px 7px 16px;font-size:13px;line-height:1.35;box-shadow:0 8px 24px rgba(20,12,6,.28)}
-  #status-pill-text{min-width:0}
-  .status-pill button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:5px 10px;font-size:13px;font-weight:400}
-  .status-pill.no-btn{padding-right:16px}
-  .status-pill button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;cursor:pointer;flex:none}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13px;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:max-content;max-width:calc(100vw - 24px);z-index:60;box-shadow:0 8px 24px rgba(20,12,6,.28)}
+  .status-pill{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28)}
+  #status-pill-text{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .status-pill button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;font-weight:400}
+  .status-pill.no-btn{padding-right:14px}
+  .status-pill button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
   .status-pill button:active{opacity:.8}
   .status-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.85;animation:status-spin .8s linear infinite}
   @keyframes status-spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.status-spinner{animation:none}}
-  body.status-pill-visible .toast{bottom:calc(env(safe-area-inset-bottom) + 76px)}
+  body.status-pill-visible .toast{bottom:calc(env(safe-area-inset-bottom) + 60px)}
   .hidden{display:none!important}
   .drawer-item{appearance:none;width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:16px;text-align:left;padding:14px 4px;cursor:pointer}
   .drawer-item:active{opacity:.65}
@@ -1414,16 +1414,16 @@
     } else if (state.syncFailed) {
       helpCode = state.issueCode || "CB-SYNC-NET";
       if (state.needsPick) {
-        text = (state.recipes.length ? "無法同步・權限已變更" : "尚未授權這張 Sheet") + "（" + helpCode + "）";
+        text = (state.recipes.length ? "無法同步・權限變更" : "尚未授權") + "（" + helpCode + "）";
         btnLabel = state.recipes.length ? "重新選擇" : "選擇 Sheet";
       } else if (state.recipes.length) {
-        text = "同步失敗・顯示上次資料（" + helpCode + "）"; btnLabel = token() ? "重試" : "同步";
+        text = "同步失敗・上次資料（" + helpCode + "）"; btnLabel = token() ? "重試" : "同步";
       } else {
-        text = "同步失敗・尚未取得食譜（" + helpCode + "）"; btnLabel = token() ? "重試" : "同步";
+        text = "同步失敗・未取得食譜（" + helpCode + "）"; btnLabel = token() ? "重試" : "同步";
       }
     } else if (state.writeFailed) {
       helpCode = "CB-WRITE-001";
-      text = "寫入失敗・本機待同步（" + helpCode + "）";
+      text = "寫入失敗・待同步（" + helpCode + "）";
     } else if (state.noticeCode) {
       helpCode = state.noticeCode;
       text = "資料提醒（" + helpCode + "）"; showBtn = false;
@@ -1431,9 +1431,9 @@
       helpCode = state.issueCode;
       text = "發生問題（" + helpCode + "）"; showBtn = false;
     } else if (!token() && state.recipes.length) {
-      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "") + "・請執行同步";
+      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "");
     } else if (token() && state.fromCache && state.recipes.length) {
-      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "") + "・尚未更新";
+      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "");
     }
     if (!text) { pill.classList.add("hidden"); document.body.classList.remove("status-pill-visible"); return; }
     document.getElementById("status-pill-text").textContent = text;
@@ -1706,7 +1706,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v135</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v136</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
