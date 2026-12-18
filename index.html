@@ -411,7 +411,7 @@
     if (!t) { state.view = "login"; render(); return; }
     if (state.loading) return;
     var seq = ++state.reqSeq;
-    state.loading = true; state.error = ""; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; render();
+    state.loading = true; state.error = ""; render(); // 資料提醒同步成功後再換，失敗時保留原列不突然消失
     var tab = CFG.SHEET_TAB || "recipes";
     var ranges = "ranges=" + encodeURIComponent(tab + "!A1:L1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000") + "&ranges=" + encodeURIComponent("menu!A2:E1000");
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
@@ -479,7 +479,11 @@
       notices.forEach(function(n){
         var ex = mergedNotices.filter(function(m){ return m.code === n.code; })[0];
         if (ex) ex.detail += "\n" + n.detail; else mergedNotices.push({ code:n.code, short:n.short, detail:n.detail });
-        delete state.dismissedNotify["notice:" + n.code];
+      });
+      // 已關閉的提醒：內容沒變不重現，內容變了（代碼細節不同）才重新顯示
+      mergedNotices.forEach(function(n){
+        var dismissed = state.dismissedNotify["notice:" + n.code];
+        if (dismissed && dismissed !== n.detail) delete state.dismissedNotify["notice:" + n.code];
       });
       state.notices = mergedNotices;
       state.noticeCode = mergedNotices.length ? mergedNotices[0].code : "";
@@ -1469,7 +1473,10 @@
     return el;
   }
   function dismissNotify(key){
-    state.dismissedNotify[key] = true;
+    if (key.indexOf("notice:") === 0) {
+      var n = (state.notices || []).filter(function(x){ return "notice:" + x.code === key; })[0];
+      state.dismissedNotify[key] = n ? n.detail : true;
+    } else state.dismissedNotify[key] = true;
     var el = notifyEls[key];
     if (el) { el.remove(); delete notifyEls[key]; }
   }
@@ -1523,8 +1530,8 @@
       if (state.dismissedNotify["notice:" + n.code]) return;
       dismissible.push(notifyRow("notice:" + n.code, n.short + "（" + n.code + "）", { helpCode: n.code, dismissible: true }));
     });
-    // 常駐＋可關閉最多三條：超過時只留前面的可關閉（寫入失敗優先）
-    var allowed = 3 - (persistent ? 1 : 0);
+    // 常駐＋可關閉＋更新中最多三條：超過時只留前面的可關閉（寫入失敗優先）
+    var allowed = 3 - (persistent ? 1 : 0) - (state.loading ? 1 : 0);
     dismissible = dismissible.slice(0, Math.max(0, allowed));
     rows = rows.concat(dismissible);
     if (persistent) rows.push(persistent);
@@ -1799,7 +1806,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v137</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v138</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1844,7 +1851,7 @@
         });
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
-        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗常駐通知。"); state.writeFailed = true; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }, { code:"CB-DATA-002", short:"資料提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); toast("已加入菜單（自動消失，不列入上限）"); });
+        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗常駐通知。"); state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }, { code:"CB-DATA-002", short:"資料提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); toast("已加入菜單（自動消失，不列入上限）"); });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
