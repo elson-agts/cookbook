@@ -190,8 +190,8 @@
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 
-  // 系統訊息通知列三型態：常駐不能關閉（限一條，離線／無法同步狀態）、
-  // 可關閉（x＋左右滑，資料提醒／寫入失敗）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
+  // 系統訊息通知列三型態：常駐不能關閉（限一條，只有離線快取狀態）、
+  // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
   // 常駐＋可關閉最多三條，同代碼合併不重複；代碼直接露，協助頁講為什麼與怎麼修。
   var HELP_ITEMS = [
     { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"下拉同步後在跳窗選「延展並同步」，或點下方通知列的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
@@ -513,7 +513,7 @@
       setIssue(code, detail);
       if (!state.recipes.length) loadCache();
       if (code === "CB-SYNC-401" && !state.recipes.length) state.view = "login";
-      render(); // 同步失敗只進常駐通知列，不再另外跳 toast 重複
+      render(); // 同步失敗進可關閉通知列（與離線快取常駐並存），不再另外跳 toast 重複
     });
   }
 
@@ -1510,18 +1510,19 @@
     var syncLabel = syncTimeLabel();
     var rows = []; // {key, el} 由上而下：更新中（暫態）→ 可關閉 → 常駐
     if (state.loading) rows.push(notifyRow("loading", "更新中…", { spinner: true }));
-    // 常駐：限一條
+    // 常駐：限一條，只有離線快取狀態，不能關閉
     var persistent = null;
-    if (state.syncFailed) {
-      var helpCode = state.issueCode || "CB-SYNC-NET";
-      if (state.needsPick) persistent = notifyRow("persistent", (state.recipes.length ? "無法同步・權限變更" : "尚未授權") + "（" + helpCode + "）", { helpCode: helpCode, action: state.recipes.length ? "重新選擇" : "選擇 Sheet" });
-      else if (state.recipes.length) persistent = notifyRow("persistent", "同步失敗・上次資料（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步" });
-      else persistent = notifyRow("persistent", "同步失敗・未取得食譜（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步" });
-    } else if ((!token() || state.fromCache) && state.recipes.length) {
+    if ((!token() || state.fromCache) && state.recipes.length) {
       persistent = notifyRow("persistent", "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : ""), { action: "同步" });
     }
-    // 可關閉：寫入失敗、一般問題、資料提醒（同代碼已合併）
+    // 可關閉：同步失敗等錯誤、寫入失敗、一般問題、資料提醒（同代碼已合併），與離線快取並存
     var dismissible = [];
+    if (state.syncFailed && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
+      var helpCode = state.issueCode || "CB-SYNC-NET";
+      if (state.needsPick) dismissible.push(notifyRow("issue:" + helpCode, (state.recipes.length ? "無法同步・權限變更" : "尚未授權") + "（" + helpCode + "）", { helpCode: helpCode, action: state.recipes.length ? "重新選擇" : "選擇 Sheet", dismissible: true }));
+      else if (state.recipes.length) dismissible.push(notifyRow("issue:" + helpCode, "同步失敗・上次資料（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步", dismissible: true }));
+      else dismissible.push(notifyRow("issue:" + helpCode, "同步失敗・未取得食譜（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步", dismissible: true }));
+    }
     if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
       dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗・待同步（CB-WRITE-001）", { helpCode: "CB-WRITE-001", action: "同步", dismissible: true }));
     if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.dismissedNotify["issue:" + state.issueCode])
@@ -1530,7 +1531,7 @@
       if (state.dismissedNotify["notice:" + n.code]) return;
       dismissible.push(notifyRow("notice:" + n.code, n.short + "（" + n.code + "）", { helpCode: n.code, dismissible: true }));
     });
-    // 常駐＋可關閉＋更新中最多三條：超過時只留前面的可關閉（寫入失敗優先）
+    // 常駐＋可關閉＋更新中最多三條：超過時只留前面的可關閉（同步失敗、寫入失敗優先）
     var allowed = 3 - (persistent ? 1 : 0) - (state.loading ? 1 : 0);
     dismissible = dismissible.slice(0, Math.max(0, allowed));
     rows = rows.concat(dismissible);
@@ -1806,7 +1807,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v138</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v139</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1831,7 +1832,7 @@
           state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
         }
         devBtn("模擬 401（登入到期二選一跳窗）", function(){ devReset(); state.view = "list"; render(); window.scrollTo(0,0); showLoginExpiredDialog(true); });
-        devBtn("模擬同步失敗 404（常駐通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
+        devBtn("模擬同步失敗 404（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
         devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
         devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
         devBtn("模擬尚未授權（無快取，整頁引導）", function(){
@@ -1851,7 +1852,7 @@
         });
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
-        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗常駐通知。"); state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }, { code:"CB-DATA-002", short:"資料提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); toast("已加入菜單（自動消失，不列入上限）"); });
+        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
@@ -2060,7 +2061,7 @@
       app.appendChild(pickCard);
       return;
     }
-    // 權限被收回但有快取：列表照常離線使用，常駐通知顯示無法同步＋重新選擇＋協助，不再疊引導卡。
+    // 權限被收回但有快取：列表照常離線使用，可關閉通知顯示無法同步＋重新選擇＋協助（離線快取常駐並存），不再疊引導卡。
     var tools = toolsEl();
     if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; }
     else { tools.style.marginTop = ""; _toolsInner.style.paddingTop = ""; }
