@@ -90,12 +90,11 @@
   .auth-dialog .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
   .auth-dialog .row button:active{opacity:.82}
   .pick-dialog{position:relative}
-  .pick-cols{display:grid;grid-template-columns:6fr 4fr;gap:16px;align-items:center}
-  .pick-cols h2{margin:0 0 8px}
-  .pick-cols .pick-body{color:var(--muted);line-height:1.65;font-size:15px}
-  .pick-cols .pick-btn{width:100%;margin-top:0;padding:14px 10px;line-height:1.45}
-  .pick-help{margin-top:18px;font-size:12.5px;color:var(--muted);line-height:1.7}
-  .pick-help button{appearance:none;background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12.5px;cursor:pointer;vertical-align:1px}
+  .pick-dialog h2{margin:0 0 8px;padding-right:28px}
+  .pick-body{color:var(--muted);line-height:1.65;font-size:15px}
+  .pick-btn{display:block;width:100%;margin-top:18px;padding:14px 10px;line-height:1.45}
+  .pick-help{margin-top:14px;text-align:center;font-size:12.5px;color:var(--muted);line-height:1.7}
+  .pick-help button{appearance:none;background:none;border:none;padding:0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   .pick-close{position:absolute;top:8px;right:10px;appearance:none;background:none;border:none;color:var(--muted);font-size:20px;line-height:1;padding:6px;cursor:pointer}
   .sheet{overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
   .sheet h3{margin:0 0 4px;font-size:19px}
@@ -522,6 +521,8 @@
       setIssue(code, detail);
       if (!state.recipes.length) loadCache();
       if (code === "CB-SYNC-401" && !state.recipes.length) state.view = "login";
+      // 從介紹頁登入後遇到尚未授權且無快取：跳窗底下改為設定頁，關窗後可直接選 Sheet。
+      if (state.needsPick && !state.recipes.length && state.view === "login") state.view = "settings";
       render(); // 同步失敗進可關閉通知列（與離線快取常駐並存），不再另外跳 toast 重複
       if (state.needsPick && !state.recipes.length) showNeedsPickDialog();
     });
@@ -1827,7 +1828,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v146</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v147</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1855,11 +1856,11 @@
         devBtn("模擬同步失敗 404（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
         devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
         devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
-        devBtn("模擬尚未授權（無快取，原頁跳窗）", function(){
+        devBtn("模擬尚未授權（無快取，設定頁跳窗）", function(){
           devReset();
           state.devSaved = { recipes: state.recipes, editors: state.editors, fromCache: state.fromCache };
           state.recipes = []; state.editors = {}; state.fromCache = false;
-          state.view = "list"; state.syncFailed = true; state.needsPick = true;
+          state.view = "settings"; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）從未授權且無離線快取。");
           render(); window.scrollTo(0,0); showNeedsPickDialog(true);
         });
@@ -2184,17 +2185,17 @@
     state.error = ""; render(); window.scrollTo(0,0);
   });
 
-  // 尚未授權且無快取：原頁跳窗（兩欄左六右四），不跳通知、導覽不卡（可關閉／點背景關閉）。
+  // 尚未授權且無快取：原頁跳窗（單欄），不跳通知、導覽不卡（可關閉／點背景關閉）；介紹頁登入進來時底下為設定頁。
   function showNeedsPickDialog(simulated){
     if (document.querySelector(".pick-overlay")) return;
     var ov = document.createElement("div");
     ov.className = "auth-overlay pick-overlay";
     ov.innerHTML = '<div class="auth-dialog pick-dialog" role="alertdialog" aria-modal="true" aria-labelledby="pick-dialog-title">'
       + '<button type="button" class="pick-close" data-act="close" aria-label="關閉">×</button>'
-      + '<div class="pick-cols"><div><h2 id="pick-dialog-title">還差一步</h2>'
-      + '<div class="pick-body">選一次你的食譜 Sheet，之後就會自動讀取。</div></div>'
-      + '<div><button type="button" class="primary pick-btn" data-act="pick">選擇我的食譜 Sheet</button></div></div>'
-      + '<div class="pick-help">如需協助請至 <button type="button" data-act="help">協助</button> 找 CB-SYNC-403《Sheet 沒有權限／權限被收回》章節</div></div>';
+      + '<h2 id="pick-dialog-title">還差一步</h2>'
+      + '<div class="pick-body">選一次你的食譜 Sheet，之後就會自動讀取。</div>'
+      + '<button type="button" class="primary pick-btn" data-act="pick">選擇我的食譜 Sheet</button>'
+      + '<div class="pick-help">需<button type="button" data-act="help">協助</button>？見 <button type="button" data-act="help">CB-SYNC-403《Sheet 沒有權限／權限被收回》</button> 章節</div></div>';
     ov.querySelector('[data-act="close"]').addEventListener("click", function(){ ov.remove(); });
     ov.addEventListener("click", function(e){ if (e.target === ov) ov.remove(); });
     ov.querySelector('[data-act="pick"]').addEventListener("click", function(){
@@ -2202,7 +2203,7 @@
       if (simulated) { toast("（模擬）選擇我的食譜 Sheet"); return; }
       if (token()) openPicker(); else { state.pendingPick = true; login(); }
     });
-    ov.querySelector('[data-act="help"]').addEventListener("click", function(){ ov.remove(); openHelp("CB-SYNC-403"); });
+    Array.prototype.forEach.call(ov.querySelectorAll('[data-act="help"]'), function(b){ b.addEventListener("click", function(){ ov.remove(); openHelp("CB-SYNC-403"); }); });
     document.body.appendChild(ov);
     ov.querySelector('[data-act="pick"]').focus();
   }
