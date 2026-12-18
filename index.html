@@ -34,7 +34,7 @@
   .bar .icon-btn svg{width:18px;height:18px;vertical-align:-3px}
   #btn-cart svg{margin-right:0}
   #btn-drawer svg{margin-right:0}
-  main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 96px)}
+  main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 168px)}
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
   .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
@@ -97,17 +97,19 @@
   .sheet .row{display:flex;gap:10px;margin-top:16px}
   .sheet .row button{flex:1;appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;font-size:15px;cursor:pointer}
   .sheet .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13px;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:max-content;max-width:calc(100vw - 24px);z-index:60;box-shadow:0 8px 24px rgba(20,12,6,.28)}
-  .status-pill{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28)}
-  #status-pill-text{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .status-pill button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;font-weight:400}
-  .status-pill.no-btn{padding-right:14px}
-  .status-pill button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
-  .status-pill button:active{opacity:.8}
+  /* 系統訊息通知列：常駐（限一條）／可關閉（x＋左右滑）／自動消失（不列入三條上限） */
+  #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
+  .notify{pointer-events:auto;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
+  .notify.no-btn{padding-right:14px}
+  .notify-text{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block;-webkit-line-clamp:1}
+  .notify button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
+  .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;font-weight:400}
+  .notify button.close{background:transparent;color:inherit;padding:3px 7px;font-size:14px;font-weight:400;line-height:1}
+  .notify button:active{opacity:.8}
   .status-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.85;animation:status-spin .8s linear infinite}
   @keyframes status-spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.status-spinner{animation:none}}
-  body.status-pill-visible .toast{bottom:calc(env(safe-area-inset-bottom) + 60px)}
   .hidden{display:none!important}
   .drawer-item{appearance:none;width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:16px;text-align:left;padding:14px 4px;cursor:pointer}
   .drawer-item:active{opacity:.65}
@@ -166,7 +168,7 @@
 </header>
 <div id="pull-sync" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 12 12 18 18 12"/></svg><span>下拉同步</span></div>
 <main id="app"></main>
-<div id="status-pill" class="status-pill hidden" role="status" aria-live="polite"><span id="status-spinner" class="status-spinner hidden"></span><span id="status-pill-text"></span><button id="status-pill-help" class="help hidden" type="button">協助</button><button id="status-pill-btn" type="button">同步</button></div>
+<div id="notify-stack" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
 <script src="images.js"></script>
@@ -183,18 +185,19 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", noticeCode: "", noticeDetail: "", writeFailed: false, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0 };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0 };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 
-  // 錯誤呈現三個角色：toast 講剛發生什麼（短句＋代碼）、藥丸講狀態與下一步（含協助入口）、
-  // 協助頁講為什麼與怎麼修（白話說明＋給 agent 的修正提示詞＋技術細節）。不再用頂部紅色錯誤區。
+  // 系統訊息通知列三型態：常駐不能關閉（限一條，離線／無法同步狀態）、
+  // 可關閉（x＋左右滑，資料提醒／寫入失敗）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
+  // 常駐＋可關閉最多三條，同代碼合併不重複；代碼直接露，協助頁講為什麼與怎麼修。
   var HELP_ITEMS = [
-    { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"下拉同步後在跳窗選「延展並同步」，或點下方藥丸的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
+    { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"下拉同步後在跳窗選「延展並同步」，或點下方通知列的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
     { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-404", title:"找不到這份 Sheet", body:"可能 Sheet 已被刪除、分享連結帶錯了，或登入的不是有權限的帳號。", action:"確認登入帳號正確，再到設定重新選擇 Sheet；若是別人分享的，請對方重新傳連結並確認分享對象。", task:"確認 Sheet 是否還存在、連結是否正確、是否已分享給使用者登入的帳號；找到正確的表後，引導他在網站設定裡重新選擇。不要新建一張表冒充原表。" },
-    { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方藥丸重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
+    { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方通知列重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
     { code:"CB-SYNC-500", title:"Google 服務暫時異常", body:"Google 那邊暫時出問題，或回了無法分類的錯誤。已同步過的食譜可以離線看。", action:"稍後再下拉同步；一直失敗就把代碼與技術細節給你的 agent 看。", task:"依技術細節判斷是暫時性服務問題還是 Sheet 本身的問題；暫時性問題引導使用者稍後重試，不要改動 Sheet 內容。" },
     { code:"CB-DATA-001", title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
@@ -207,9 +210,9 @@
   function issueError(code, short, detail){
     var e = new Error(short); e.code = code; e.short = short; e.detail = detail || short; return e;
   }
-  function setIssue(code, detail, toastShort){
+  function setIssue(code, detail){
     state.issueCode = code || ""; state.issueDetail = detail || "";
-    if (toastShort) toast(toastShort + "（" + code + "）");
+    if (code) delete state.dismissedNotify["issue:" + code];
   }
   function clearIssue(){ state.issueCode = ""; state.issueDetail = ""; }
   function openHelp(code){
@@ -291,7 +294,7 @@
         },
         error_callback: function(){
           pendingLogin = false;
-          // 下拉跳窗後登入被擋/取消時留在原頁，底部藥丸「同步」是 fallback 入口。
+          // 下拉跳窗後登入被擋/取消時留在原頁，底部常駐通知「同步」是 fallback 入口。
           if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
           else { loginFromPill = false; if (!token() && state.view !== "login") { state.view = "login"; render(); } }
         }
@@ -322,7 +325,7 @@
     });
     state.recipes = []; state.editors = {}; state.fromCache = false;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false;
-    state.noticeCode = ""; state.noticeDetail = ""; clearIssue();
+    state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
   }
 
   function editorHtml(r){
@@ -408,7 +411,7 @@
     if (!t) { state.view = "login"; render(); return; }
     if (state.loading) return;
     var seq = ++state.reqSeq;
-    state.loading = true; state.error = ""; state.noticeCode = ""; state.noticeDetail = ""; render();
+    state.loading = true; state.error = ""; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; render();
     var tab = CFG.SHEET_TAB || "recipes";
     var ranges = "ranges=" + encodeURIComponent(tab + "!A1:L1002") + "&ranges=" + encodeURIComponent("editors!A2:B1000") + "&ranges=" + encodeURIComponent("menu!A2:E1000");
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
@@ -471,8 +474,16 @@
         notices.push({ code:"CB-DATA-003", short:"離線快照存不了", detail:"localStorage 寫入失敗（本機空間不足），資料照常顯示。" });
       }
       state.loading = false; state.syncFailed = false; clearIssue();
-      state.noticeCode = notices.length ? notices[0].code : "";
-      state.noticeDetail = notices.map(function(n){ return n.detail; }).join("\n");
+      // 同代碼合併成一條可關閉通知
+      var mergedNotices = [];
+      notices.forEach(function(n){
+        var ex = mergedNotices.filter(function(m){ return m.code === n.code; })[0];
+        if (ex) ex.detail += "\n" + n.detail; else mergedNotices.push({ code:n.code, short:n.short, detail:n.detail });
+        delete state.dismissedNotify["notice:" + n.code];
+      });
+      state.notices = mergedNotices;
+      state.noticeCode = mergedNotices.length ? mergedNotices[0].code : "";
+      state.noticeDetail = mergedNotices.map(function(n){ return n.detail; }).join("\n");
       var validTags = allTags();
       state.tags = state.tags.filter(function(t){ return validTags.indexOf(t) !== -1; });
       if (state.filters.editor && !state.recipes.some(function(r){ return r.editor === state.filters.editor; })) state.filters.editor = "";
@@ -480,7 +491,6 @@
       if (state.filters.channel && !state.recipes.some(function(r){ return sourceAuthor(r) === state.filters.channel; })) state.filters.channel = "";
       if (state.view === "login") state.view = "list";
       render();
-      if (notices.length) toast(notices[0].short + "（" + notices[0].code + "）");
       flushPendingArchive(id);
     }).catch(function(err){
       if (seq !== state.reqSeq) return;
@@ -499,8 +509,7 @@
       setIssue(code, detail);
       if (!state.recipes.length) loadCache();
       if (code === "CB-SYNC-401" && !state.recipes.length) state.view = "login";
-      render();
-      if (code !== "CB-SYNC-401") toast(short + "（" + code + "）");
+      render(); // 同步失敗只進常駐通知列，不再另外跳 toast 重複
     });
   }
 
@@ -594,15 +603,25 @@
   function recipeImage(r){
     return validDishImage(r.imageUrl) || (window.RECIPE_IMAGES||{})[r.id] || "";
   }
+  // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
+  var autoNotify = {};
   function toast(msg){
-    var t = $('<div class="toast">' + esc(msg) + "</div>");
-    document.body.appendChild(t);
-    var ms = Math.min(4500, Math.max(2200, 1400 + String(msg).length * 90));
-    setTimeout(function(){ t.remove(); }, ms);
+    msg = String(msg);
+    var ex = autoNotify[msg];
+    if (ex) { clearTimeout(ex.timer); }
+    else {
+      var el = $('<div class="notify auto no-btn"><span class="notify-text">' + esc(msg) + "</span></div>");
+      ex = autoNotify[msg] = { el: el, timer: null };
+      var stack = document.getElementById("notify-stack");
+      if (stack) stack.insertBefore(el, stack.firstChild);
+    }
+    var ms = Math.min(4500, Math.max(2200, 1400 + msg.length * 90));
+    ex.timer = setTimeout(function(){ ex.el.remove(); delete autoNotify[msg]; }, ms);
   }
   function markWriteFailure(detail, short){
     state.writeFailed = true;
-    setIssue("CB-WRITE-001", detail, short);
+    delete state.dismissedNotify["write:CB-WRITE-001"];
+    setIssue("CB-WRITE-001", detail);
     render();
   }
   function clearWriteFailure(){
@@ -1404,49 +1423,123 @@
       : d.toDateString() === y.toDateString() ? "昨日 " + hm
       : (d.getMonth()+1) + "/" + d.getDate() + " " + hm;
   }
-  function updateStatusPill(){
-    var pill = document.getElementById("status-pill");
-    if (!pill) return;
-    var text = "", btnLabel = "同步", showBtn = true, spinning = false, helpCode = "";
-    var syncLabel = syncTimeLabel();
-    if (state.loading) {
-      text = "更新中…"; showBtn = false; spinning = true;
-    } else if (state.syncFailed) {
-      helpCode = state.issueCode || "CB-SYNC-NET";
-      if (state.needsPick) {
-        text = (state.recipes.length ? "無法同步・權限變更" : "尚未授權") + "（" + helpCode + "）";
-        btnLabel = state.recipes.length ? "重新選擇" : "選擇 Sheet";
-      } else if (state.recipes.length) {
-        text = "同步失敗・上次資料（" + helpCode + "）"; btnLabel = token() ? "重試" : "同步";
-      } else {
-        text = "同步失敗・未取得食譜（" + helpCode + "）"; btnLabel = token() ? "重試" : "同步";
-      }
-    } else if (state.writeFailed) {
-      helpCode = "CB-WRITE-001";
-      text = "寫入失敗・待同步（" + helpCode + "）";
-    } else if (state.noticeCode) {
-      helpCode = state.noticeCode;
-      text = "資料提醒（" + helpCode + "）"; showBtn = false;
-    } else if (state.issueCode) {
-      helpCode = state.issueCode;
-      text = "發生問題（" + helpCode + "）"; showBtn = false;
-    } else if (!token() && state.recipes.length) {
-      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "");
-    } else if (token() && state.fromCache && state.recipes.length) {
-      text = "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : "");
+  // 通知列渲染：常駐（限一條）＋可關閉合計最多三條，自動消失在最上方不計入。
+  // 每條以 key 保留 DOM 節點，文字不變時不重建，避免突然變化與打斷左右滑。
+  var notifyEls = {};
+  function notifyRow(key, text, opts){
+    opts = opts || {};
+    var sig = text + "|" + (opts.helpCode||"") + "|" + (opts.action||"") + "|" + (opts.dismissible?"x":"") + "|" + (opts.spinner?"s":"");
+    var el = notifyEls[key];
+    if (el && el._sig === sig) return el;
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "notify";
+      notifyEls[key] = el;
     }
-    if (!text) { pill.classList.add("hidden"); document.body.classList.remove("status-pill-visible"); return; }
-    document.getElementById("status-pill-text").textContent = text;
-    var btn = document.getElementById("status-pill-btn");
-    btn.textContent = btnLabel;
-    btn.classList.toggle("hidden", !showBtn);
-    var helpBtn = document.getElementById("status-pill-help");
-    helpBtn.classList.toggle("hidden", !helpCode);
-    helpBtn.setAttribute("data-code", helpCode);
-    document.getElementById("status-spinner").classList.toggle("hidden", !spinning);
-    pill.classList.toggle("no-btn", !showBtn && !helpCode);
-    pill.classList.remove("hidden");
-    document.body.classList.add("status-pill-visible");
+    el._sig = sig;
+    el.innerHTML = "";
+    if (opts.spinner) el.appendChild($('<span class="status-spinner"></span>'));
+    var span = document.createElement("span");
+    span.className = "notify-text"; span.textContent = text;
+    el.appendChild(span);
+    if (opts.helpCode) {
+      var hb = document.createElement("button");
+      hb.type = "button"; hb.className = "help"; hb.textContent = "協助";
+      hb.addEventListener("click", function(){ openHelp(opts.helpCode); });
+      el.appendChild(hb);
+    }
+    if (opts.action) {
+      var ab = document.createElement("button");
+      ab.type = "button"; ab.textContent = opts.action;
+      ab.addEventListener("click", function(){
+        if (state.needsPick || !sheetId()) { state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return; }
+        if (!token()) { login("pill"); return; }
+        fetchRecipes();
+      });
+      el.appendChild(ab);
+    }
+    if (opts.dismissible) {
+      var xb = document.createElement("button");
+      xb.type = "button"; xb.className = "close"; xb.textContent = "×"; xb.setAttribute("aria-label", "關閉通知");
+      xb.addEventListener("click", function(){ dismissNotify(key); });
+      el.appendChild(xb);
+      attachNotifySwipe(el, key);
+    }
+    el.classList.toggle("no-btn", !opts.helpCode && !opts.action && !opts.dismissible);
+    return el;
+  }
+  function dismissNotify(key){
+    state.dismissedNotify[key] = true;
+    var el = notifyEls[key];
+    if (el) { el.remove(); delete notifyEls[key]; }
+  }
+  function attachNotifySwipe(el, key){
+    if (el._swipe) return; el._swipe = true;
+    var startX = 0, startY = 0, dx = 0, active = false;
+    el.addEventListener("touchstart", function(e){
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX; startY = e.touches[0].clientY; dx = 0; active = true;
+      el.style.transition = "none";
+    }, { passive: true });
+    el.addEventListener("touchmove", function(e){
+      if (!active) return;
+      dx = e.touches[0].clientX - startX;
+      var dy = e.touches[0].clientY - startY;
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) el.style.transform = "translateX(" + dx + "px)";
+    }, { passive: true });
+    el.addEventListener("touchend", function(){
+      if (!active) return; active = false;
+      el.style.transition = "transform .25s ease";
+      if (Math.abs(dx) > 60) {
+        el.style.transform = "translateX(" + (dx > 0 ? 120 : -120) + "vw)";
+        setTimeout(function(){ dismissNotify(key); }, 200);
+      } else el.style.transform = "";
+      dx = 0;
+    });
+  }
+  function updateStatusPill(){
+    var stack = document.getElementById("notify-stack");
+    if (!stack) return;
+    var syncLabel = syncTimeLabel();
+    var rows = []; // {key, el} 由上而下：更新中（暫態）→ 可關閉 → 常駐
+    if (state.loading) rows.push(notifyRow("loading", "更新中…", { spinner: true }));
+    // 常駐：限一條
+    var persistent = null;
+    if (state.syncFailed) {
+      var helpCode = state.issueCode || "CB-SYNC-NET";
+      if (state.needsPick) persistent = notifyRow("persistent", (state.recipes.length ? "無法同步・權限變更" : "尚未授權") + "（" + helpCode + "）", { helpCode: helpCode, action: state.recipes.length ? "重新選擇" : "選擇 Sheet" });
+      else if (state.recipes.length) persistent = notifyRow("persistent", "同步失敗・上次資料（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步" });
+      else persistent = notifyRow("persistent", "同步失敗・未取得食譜（" + helpCode + "）", { helpCode: helpCode, action: token() ? "重試" : "同步" });
+    } else if ((!token() || state.fromCache) && state.recipes.length) {
+      persistent = notifyRow("persistent", "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : ""), { action: "同步" });
+    }
+    // 可關閉：寫入失敗、一般問題、資料提醒（同代碼已合併）
+    var dismissible = [];
+    if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
+      dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗・待同步（CB-WRITE-001）", { helpCode: "CB-WRITE-001", action: "同步", dismissible: true }));
+    if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.dismissedNotify["issue:" + state.issueCode])
+      dismissible.push(notifyRow("issue:" + state.issueCode, "發生問題（" + state.issueCode + "）", { helpCode: state.issueCode, dismissible: true }));
+    (state.notices || []).forEach(function(n){
+      if (state.dismissedNotify["notice:" + n.code]) return;
+      dismissible.push(notifyRow("notice:" + n.code, n.short + "（" + n.code + "）", { helpCode: n.code, dismissible: true }));
+    });
+    // 常駐＋可關閉最多三條：超過時只留前面的可關閉（寫入失敗優先）
+    var allowed = 3 - (persistent ? 1 : 0);
+    dismissible = dismissible.slice(0, Math.max(0, allowed));
+    rows = rows.concat(dismissible);
+    if (persistent) rows.push(persistent);
+    // 清掉不再顯示的節點（自動消失通知不在 notifyEls 內，不受影響）
+    Object.keys(notifyEls).forEach(function(k){
+      if (rows.indexOf(notifyEls[k]) === -1) { notifyEls[k].remove(); delete notifyEls[k]; }
+    });
+    // 依序插入：自動消失保持在最上方，其餘依 rows 順序接在後面
+    var anchor = null;
+    Array.prototype.forEach.call(stack.children, function(c){ if (c.classList.contains("auto")) anchor = c; });
+    rows.forEach(function(el){
+      if (anchor) { if (anchor.nextSibling !== el) stack.insertBefore(el, anchor.nextSibling); }
+      else if (stack.firstChild !== el) stack.insertBefore(el, stack.firstChild);
+      anchor = el;
+    });
   }
   function render(){
     syncHeaderHeight();
@@ -1706,7 +1799,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v136</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v137</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1728,29 +1821,30 @@
         function devReset(){
           devRestore();
           state.error = ""; state.syncFailed = false; state.needsPick = false; state.loading = false;
-          state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; clearIssue();
+          state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
         }
         devBtn("模擬 401（登入到期二選一跳窗）", function(){ devReset(); state.view = "list"; render(); window.scrollTo(0,0); showLoginExpiredDialog(true); });
-        devBtn("模擬同步失敗 404（toast＋藥丸＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); toast("同步失敗：找不到這份 Sheet（CB-SYNC-404）"); });
-        devBtn("模擬離線快取藥丸", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，藥丸不會顯示"); });
-        devBtn("模擬延展失敗 toast", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
+        devBtn("模擬同步失敗 404（常駐通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
+        devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
+        devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
         devBtn("模擬尚未授權（無快取，整頁引導）", function(){
           devReset();
           state.devSaved = { recipes: state.recipes, editors: state.editors, fromCache: state.fromCache };
           state.recipes = []; state.editors = {}; state.fromCache = false;
           state.view = "list"; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）從未授權且無離線快取。");
-          render(); window.scrollTo(0,0); toast("同步失敗：Sheet 權限不足（CB-SYNC-403）");
+          render(); window.scrollTo(0,0);
         });
         devBtn("模擬權限被收回（有快取，離線使用）", function(){
           devReset();
           if (!state.recipes.length) { toast("目前沒有食譜快取，無法模擬有快取狀態"); return; }
           state.view = "list"; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）分享權限已被收回，離線快取仍可看。");
-          render(); window.scrollTo(0,0); toast("同步失敗：Sheet 權限不足（CB-SYNC-403）");
+          render(); window.scrollTo(0,0);
         });
-        devBtn("模擬資料提醒（表頭格式）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; render(); window.scrollTo(0,0); toast("資料格式提醒（CB-DATA-001）"); });
-        devBtn("模擬寫入失敗（toast＋藥丸＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); toast("菜單同步失敗，原菜單未變更（CB-WRITE-001）"); });
+        devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
+        devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
+        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗常駐通知。"); state.writeFailed = true; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }, { code:"CB-DATA-002", short:"資料提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); toast("已加入菜單（自動消失，不列入上限）"); });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
@@ -1959,7 +2053,7 @@
       app.appendChild(pickCard);
       return;
     }
-    // 權限被收回但有快取：列表照常離線使用，藥丸顯示無法同步＋重新選擇＋協助，不再疊引導卡。
+    // 權限被收回但有快取：列表照常離線使用，常駐通知顯示無法同步＋重新選擇＋協助，不再疊引導卡。
     var tools = toolsEl();
     if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; }
     else { tools.style.marginTop = ""; _toolsInner.style.paddingTop = ""; }
@@ -2037,14 +2131,6 @@
     syncToolsState();
   }
 
-  document.getElementById("status-pill-btn").addEventListener("click", function(){
-    if (state.needsPick || !sheetId()) { state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return; }
-    if (!token()) { login("pill"); return; }
-    fetchRecipes();
-  });
-  document.getElementById("status-pill-help").addEventListener("click", function(){
-    openHelp(this.getAttribute("data-code") || "");
-  });
   document.getElementById("btn-drawer").addEventListener("click", function(){
     var ov = $('<div class="drawer-overlay" style="position:fixed;inset:0;background:rgba(20,12,6,.55);z-index:60"></div>');
     var panel = $('<div style="position:absolute;left:0;top:0;bottom:0;width:240px;background:var(--card,#2b2118);padding:20px"></div>');
