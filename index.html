@@ -194,7 +194,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0 };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -1745,11 +1745,15 @@
 
     if (state.view === "settings") {
       var wrap = $('<div></div>');
-      var needsPickBlock = state.needsPick && !state.recipes.length;
+      var devScenario = state.devScenario || "";
+      var needsPickBlock = devScenario ? devScenario === "needsPick" : (state.needsPick && !state.recipes.length);
+      var revokedBlock = devScenario ? devScenario === "revoked" : (state.needsPick && state.recipes.length > 0);
+      var offlineCacheBlock = devScenario ? devScenario === "offline" : (!token() && state.recipes.length > 0 && !revokedBlock);
+      var pickedBlock = devScenario ? devScenario === "picked" : (!!token() && !!sheetId() && !needsPickBlock && !revokedBlock);
+      var displaySheetId = sheetId() || (devScenario ? "（模擬 Sheet ID）" : "");
       wrap.innerHTML = "<h2 style='margin:6px 0'>設定</h2>"
-        + "<p class='hint'>用 Google 檔案選擇器選你自己的食譜 Sheet（或別人分享給你的）。選一次就記住，之後直接讀取；想換一張表，再選一次即可。</p>"
-        + (!needsPickBlock && !sheetId() ? "<p class='hint'>按下方按鈕會開啟 Google 檔案選擇器：在搜尋框輸入你的食譜表名稱（例如 cookbook）找到它，點選即可。若是別人分享給你的表，先確認對方已把 Sheet 分享到你登入的帳號，再搜尋表名。</p>" : "")
-        + (!needsPickBlock && sheetId() ? "<p class='hint'>目前使用的 Sheet ID：" + esc(sheetId()) + "</p>" : "");
+        + "<p class='hint'>食譜存在你自己的 Google Sheet（或別人分享給你的）。這個應用只能存取你親自授權的那張表。</p>"
+        + (!needsPickBlock && !devScenario && !sheetId() ? "<p class='hint'>按下方按鈕會開啟 Google 檔案選擇器：在搜尋框輸入你的食譜表名稱（例如 cookbook）找到它，點選即可。若是別人分享給你的表，先確認對方已把 Sheet 分享到你登入的帳號，再搜尋表名。</p>" : "");
       if (needsPickBlock) {
         // 尚未授權且無快取：區塊取代 Sheet ID 與原按鈕，三欄（左標題兩行／中內文／右按鈕），協助文字在區塊最底下；選完 Picker 回列表（openPicker 成功路徑）。
         var pickBlock = $('<div class="pick-block"></div>');
@@ -1758,7 +1762,7 @@
           + "<div class='pick-text'><p>選一次你的食譜 Sheet，<br>之後就會自動讀取。</p></div>";
         var pickBtn2 = $('<button class="primary">選擇我的<br>食譜 Sheet</button>');
         pickBtn2.addEventListener("click", function(){
-          if (state.devSaved) { toast("（模擬）選擇我的食譜 Sheet"); return; }
+          if (state.devSaved || state.devScenario) { toast("（模擬）選擇我的食譜 Sheet"); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
         });
         pickCols.appendChild(pickBtn2);
@@ -1770,8 +1774,33 @@
         pickBlock.appendChild(pickHelp);
         wrap.appendChild(pickBlock);
       } else {
-        var pickBtn = $('<button class="primary">' + (token() ? "選擇我的食譜 Sheet" : "登入後選擇食譜 Sheet") + '</button>');
-        pickBtn.addEventListener("click", function(){ if (token()) openPicker(); else { state.pendingPick = true; login(); } });
+        // 情境文案：已選表／未登入有快取（顯示快取來源 Sheet ID）／權限被收回有快取，其餘維持原按鈕。
+        var scenarioHtml = "";
+        var pickLabel = token() ? "選擇我的食譜 Sheet" : "登入後選擇食譜 Sheet";
+        var pickClass = "primary";
+        if (pickedBlock) {
+          scenarioHtml = "<p class='hint'>目前使用的 Sheet ID：" + esc(displaySheetId) + "</p>"
+            + "<p class='hint'>想換一張表，再選一次即可。</p>";
+          pickLabel = "換一張表"; pickClass = "icon-btn";
+        } else if (offlineCacheBlock) {
+          scenarioHtml = "<p class='hint'>目前顯示離線快取。登入後可同步或換表。</p>"
+            + (displaySheetId ? "<p class='hint'>離線快取來源 Sheet ID：" + esc(displaySheetId) + "</p>" : "");
+          pickLabel = "登入後選擇食譜 Sheet";
+        } else if (revokedBlock) {
+          scenarioHtml = "<p class='hint'>目前使用的 Sheet 已無法存取，列表仍可離線看。</p>"
+            + (displaySheetId ? "<p class='hint'>Sheet ID：" + esc(displaySheetId) + "</p>" : "");
+          pickLabel = "重新選擇食譜 Sheet";
+        }
+        if (scenarioHtml) {
+          var scenarioBox = $('<div></div>');
+          scenarioBox.innerHTML = scenarioHtml;
+          wrap.appendChild(scenarioBox);
+        }
+        var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "icon-btn" ? ' style="padding:11px 22px;font-size:16px"' : "") + '>' + pickLabel + '</button>');
+        pickBtn.addEventListener("click", function(){
+          if (state.devScenario) { toast("（模擬）" + pickLabel); return; }
+          if (token()) openPicker(); else { state.pendingPick = true; login(); }
+        });
         wrap.appendChild(pickBtn);
       }
       var shareBox = $('<div style="margin-top:26px"></div>');
@@ -1851,7 +1880,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v154</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v155</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1873,26 +1902,36 @@
         function devReset(){
           devRestore();
           state.error = ""; state.syncFailed = false; state.needsPick = false; state.loading = false;
-          state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
+          state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; state.devScenario = ""; clearIssue();
         }
         devBtn("模擬 401（登入到期二選一跳窗）", function(){ devReset(); state.view = "list"; render(); window.scrollTo(0,0); showLoginExpiredDialog(true); });
         devBtn("模擬同步失敗 404（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
         devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
         devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
-        devBtn("模擬尚未授權（無快取，設定頁區塊）", function(){
+        devBtn("模擬設定頁情境：未授權（無快取）", function(){
           devReset();
           state.devSaved = { recipes: state.recipes, editors: state.editors, fromCache: state.fromCache };
           state.recipes = []; state.editors = {}; state.fromCache = false;
+          state.devScenario = "needsPick";
           state.view = "settings"; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）從未授權且無離線快取。");
           render(); window.scrollTo(0,0);
         });
-        devBtn("模擬權限被收回（有快取，離線使用）", function(){
-          devReset();
-          if (!state.recipes.length) { toast("目前沒有食譜快取，無法模擬有快取狀態"); return; }
-          state.view = "list"; state.syncFailed = true; state.needsPick = true;
+        devBtn("模擬設定頁情境：已選表（已登入）", function(){
+          devReset(); state.devScenario = "picked"; state.view = "settings";
+          render(); window.scrollTo(0,0);
+        });
+        devBtn("模擬設定頁情境：未登入（有快取）", function(){
+          devReset(); state.devScenario = "offline"; state.view = "settings"; state.fromCache = true;
+          render(); window.scrollTo(0,0);
+          if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐通知不會顯示");
+        });
+        devBtn("模擬設定頁情境：權限被收回（有快取）", function(){
+          devReset(); state.devScenario = "revoked"; state.view = "settings";
+          state.fromCache = true; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）分享權限已被收回，離線快取仍可看。");
           render(); window.scrollTo(0,0);
+          if (!state.recipes.length) toast("目前沒有食譜快取，通知列不會顯示");
         });
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
