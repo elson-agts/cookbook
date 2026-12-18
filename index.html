@@ -99,7 +99,6 @@
   .pick-help button{appearance:none;background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:none;cursor:pointer}
   .revoked-block .hint{margin:0 0 10px;line-height:1.6;overflow-wrap:anywhere}
   .revoked-block .primary{margin-top:4px;padding:13px 22px;text-align:center}
-  .revoked-help-link{appearance:none;background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:none;cursor:pointer}
   .sheet{overscroll-behavior:contain;touch-action:pan-y;background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:86vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
   .sheet h3{margin:0 0 4px;font-size:19px}
   .todo{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:16px}
@@ -1789,7 +1788,7 @@
             + (displaySheetId ? "<p class='hint'>離線快取來源 Sheet ID：" + esc(displaySheetId) + "</p>" : "");
           pickLabel = "登入後選擇食譜 Sheet";
         } else if (revokedBlock) {
-          scenarioHtml = "<p class='hint'>目前使用的 Sheet 已無法存取（<button type='button' class='revoked-help-link'>CB-SYNC-403</button>），列表仍可離線看。</p>"
+          scenarioHtml = "<p class='hint'>目前使用的 Sheet 已無法存取，列表仍可離線看。</p>"
             + (displaySheetId ? "<p class='hint'>離線快取來源 Sheet ID：" + esc(displaySheetId) + "</p>" : "");
           pickLabel = "重新選擇食譜 Sheet";
         }
@@ -1798,8 +1797,6 @@
           // 權限被收回比照未授權框起來；未登入有快取是正常離線狀態，不框。
           scenarioBox = $('<div' + (revokedBlock ? ' class="pick-block revoked-block"' : '') + '></div>');
           scenarioBox.innerHTML = scenarioHtml;
-          var revokedHelp = scenarioBox.querySelector(".revoked-help-link");
-          if (revokedHelp) revokedHelp.addEventListener("click", function(){ openHelp("CB-SYNC-403"); });
           wrap.appendChild(scenarioBox);
         }
         var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "icon-btn" ? ' style="padding:11px 22px;font-size:16px"' : "") + '>' + pickLabel + '</button>');
@@ -1807,8 +1804,14 @@
           if (state.devScenario) { toast("（模擬）" + pickLabel); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
         });
-        if (revokedBlock && scenarioBox) scenarioBox.appendChild(pickBtn);
-        else wrap.appendChild(pickBtn);
+        if (revokedBlock && scenarioBox) {
+          scenarioBox.appendChild(pickBtn);
+          var revokedHelp = $('<div class="pick-help">如需協助請至 <button type="button" class="pick-help-link">協助</button> 找 <button type="button" class="pick-help-link">CB-SYNC-403 《Sheet 沒有權限／權限被收回》</button> 章節</div>');
+          revokedHelp.querySelectorAll(".pick-help-link").forEach(function(b){
+            b.addEventListener("click", function(){ openHelp("CB-SYNC-403"); });
+          });
+          scenarioBox.appendChild(revokedHelp);
+        } else wrap.appendChild(pickBtn);
       }
       var shareBox = $('<div style="margin-top:26px"></div>');
       shareBox.innerHTML = "<h3 style='margin:0 0 6px'>分享這個應用</h3>"
@@ -1887,7 +1890,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v156</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v157</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
