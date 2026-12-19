@@ -111,26 +111,19 @@
   #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
   .notify{pointer-events:auto;display:flex;align-items:center;gap:4px;min-height:35px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
   .notify.no-btn{padding-right:14px}
-  /* 帶協助的可關閉通知（dot 小卡版）：固定寬訊息小卡，正文上方、× 右上、錯誤碼＋協助成組右下操作列；
-     錯誤碼與協助不參與正文換行，任何字數／小螢幕都不留殘尾。常駐／自動消失維持藥丸。 */
+  /* 可關閉通知：16px 圓角矩形，一行接近藥丸、兩行像小卡；寬度貼合內容、最多滿寬，靠左，不做 JS 量測縮寬、不截斷。常駐／自動消失維持藥丸。 */
   .notify.dismissible{border-radius:16px;padding:8px 8px 8px 14px}
-  .notify.dismissible.has-help{width:min(360px,calc(100vw - 24px));display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"message close" "meta meta";align-items:start;gap:6px 8px;padding:10px 8px 8px 14px}
   .notify.dismissible .notify-text{line-height:1.45;text-wrap:balance}
-  .has-help .notify-text{grid-area:message;padding-top:3px}
-  .has-help .close{grid-area:close}
-  .has-help .notify-meta{grid-area:meta;justify-self:end;display:flex;align-items:center;gap:6px;white-space:nowrap}
-  .has-help .notify-meta :is(.notify-code,.help){margin-left:0}
   .notify-text{text-align:left;min-width:0;overflow-wrap:anywhere}
   .notify-code{font-size:7.5px;opacity:.65;margin-left:2px;letter-spacing:.02em;white-space:nowrap}
   /* 開發者長文案模擬專用：文字可直接編輯，錯誤碼／協助在編輯區外，不會被刪掉。真實通知不可編輯。 */
   .notify-edit{outline:none;cursor:text;-webkit-user-select:text;user-select:text}
   .notify-edit:empty::before{content:"（點此輸入文字）";opacity:.55}
+  .notify-tail{white-space:nowrap}
   .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block}
   .notify button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
   .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;line-height:1.3;font-weight:400;margin-left:6px;vertical-align:middle}
   .notify button.close{background:transparent;color:inherit;padding:3px 7px;font-size:14px;font-weight:400;line-height:1}
-  .has-help button.help{min-height:30px;padding:5px 12px;margin-left:0}
-  .has-help button.close{min-width:32px;min-height:32px;padding:6px 8px}
   .notify button:active{opacity:.8}
   .status-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.85;animation:status-spin .8s linear infinite}
   @keyframes status-spin{to{transform:rotate(360deg)}}
@@ -1471,7 +1464,6 @@
     }
     el._sig = sig;
     el.classList.toggle("dismissible", !!opts.dismissible);
-    el.classList.toggle("has-help", !!(opts.dismissible && opts.helpCode));
     el.innerHTML = "";
     if (opts.spinner) el.appendChild($('<span class="status-spinner"></span>'));
     var span = document.createElement("span");
@@ -1518,22 +1510,33 @@
         if (stack) stack.style.bottom = "";
       });
       span.appendChild(edit);
-    } else span.textContent = text;
-    el.appendChild(span);
-    // 錯誤碼＋協助成組放右下操作列（notify-meta），與正文同層、不參與換行；正式與可編輯模擬共用。
-    // 沒有協助的通知不建 meta，不留空 footer。
-    if (opts.dismissible && opts.helpCode) {
-      var meta = document.createElement("div");
-      meta.className = "notify-meta";
+      var tail = document.createElement("span");
+      tail.className = "notify-tail";
+      if (opts.helpCode) {
+        var ecode = document.createElement("span");
+        ecode.className = "notify-code"; ecode.textContent = "(" + opts.helpCode + ")";
+        tail.appendChild(ecode);
+        var ehb = document.createElement("button");
+        ehb.type = "button"; ehb.className = "help"; ehb.textContent = "協助"; ehb.setAttribute("aria-label", "協助");
+        ehb.addEventListener("click", function(){ openHelp(opts.helpCode); });
+        tail.appendChild(ehb);
+      }
+      span.appendChild(tail);
+    } else if (opts.helpCode) {
+      var comma = text.indexOf("，");
+      var head = comma === -1 ? text : text.slice(0, comma);
+      var rest = comma === -1 ? "" : text.slice(comma);
+      span.appendChild(document.createTextNode(head));
       var code = document.createElement("span");
       code.className = "notify-code"; code.textContent = "(" + opts.helpCode + ")";
-      meta.appendChild(code);
+      span.appendChild(code);
+      span.appendChild(document.createTextNode(rest));
       var hb = document.createElement("button");
       hb.type = "button"; hb.className = "help"; hb.textContent = "協助"; hb.setAttribute("aria-label", "協助");
       hb.addEventListener("click", function(){ openHelp(opts.helpCode); });
-      meta.appendChild(hb);
-      el.appendChild(meta);
-    }
+      span.appendChild(hb);
+    } else span.textContent = text;
+    el.appendChild(span);
     if (opts.action) {
       var ab = document.createElement("button");
       ab.type = "button"; ab.textContent = opts.action;
@@ -1951,7 +1954,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v166</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v167</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
