@@ -1080,12 +1080,38 @@
       if (!oldId) window.scrollTo(0,0);
     });
   }
+  // Picker iframe 插入／取得焦點時，iOS 可能把背景頁捲到底。開啟前記下位置，
+  // 開啟期間與關閉後短時間內把背景頁拉回原位；不鎖捲動（不用 overflow:hidden）。
+  var pickerScrollY = null, pickerScrollReleaseTimer = null;
+  function restorePickerScroll(){
+    if (pickerScrollY === null) return;
+    if (Math.abs((window.scrollY || 0) - pickerScrollY) > 1) window.scrollTo(0, pickerScrollY);
+  }
+  function beginPickerScrollGuard(){
+    if (pickerScrollReleaseTimer) { clearTimeout(pickerScrollReleaseTimer); pickerScrollReleaseTimer = null; pickerScrollY = null; }
+    if (pickerScrollY === null) {
+      pickerScrollY = window.scrollY || 0;
+      window.addEventListener("scroll", restorePickerScroll, { passive: true });
+    }
+  }
+  function endPickerScrollGuard(delay){
+    if (pickerScrollY === null) return;
+    restorePickerScroll();
+    if (pickerScrollReleaseTimer) clearTimeout(pickerScrollReleaseTimer);
+    pickerScrollReleaseTimer = setTimeout(function(){
+      restorePickerScroll();
+      window.removeEventListener("scroll", restorePickerScroll);
+      pickerScrollY = null;
+      pickerScrollReleaseTimer = null;
+    }, delay || 800);
+  }
   function openPicker(){
     if (!CFG.GOOGLE_API_KEY || !CFG.GOOGLE_PROJECT_NUMBER) {
       setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_API_KEY 或 GOOGLE_PROJECT_NUMBER。", "網站設定未完成，請聯絡維護者"); render(); return;
     }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
+    beginPickerScrollGuard();
     loadPicker(function(){
       var view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS)
         .setMimeTypes("application/vnd.google-apps.spreadsheet")
@@ -1108,12 +1134,17 @@
         .addView(sharedView)
         .setCallback(function(data){
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
+            endPickerScrollGuard(350);
             validateAndSwitchSheet(data.docs[0].id);
+          } else if (data.action === google.picker.Action.CANCEL) {
+            endPickerScrollGuard(800);
           }
         })
         .build();
       picker.setVisible(true);
-    });
+      restorePickerScroll();
+      requestAnimationFrame(restorePickerScroll);
+    }, function(){ endPickerScrollGuard(800); });
   }
 
   var SKILL_PREAMBLE = "請先讀 cookbook-keeper skill：https://github.com/elson-agts/cookbook/blob/main/skills/cookbook-keeper/SKILL.md ；讀不到或不支援 skill，就照下面完整規則做。\n\n";
@@ -2043,7 +2074,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v186</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v187</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
