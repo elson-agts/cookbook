@@ -116,6 +116,10 @@
   .notify.dismissible .notify-text{line-height:1.45}
   .notify-text{text-align:left;min-width:0;overflow-wrap:anywhere}
   .notify-code{font-size:7.5px;opacity:.65;margin-left:2px;letter-spacing:.02em;white-space:nowrap}
+  /* 開發者長文案模擬專用：文字可直接編輯，錯誤碼／協助在編輯區外，不會被刪掉。真實通知不可編輯。 */
+  .notify-edit{outline:none;cursor:text;-webkit-user-select:text;user-select:text}
+  .notify-edit:empty::before{content:"（點此輸入文字）";opacity:.55}
+  .notify-tail{white-space:nowrap}
   .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block}
   .notify button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
   .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;line-height:1.3;font-weight:400;margin-left:6px;vertical-align:middle}
@@ -199,7 +203,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -1449,7 +1453,8 @@
   var notifyEls = {};
   function notifyRow(key, text, opts){
     opts = opts || {};
-    var sig = text + "|" + (opts.helpCode||"") + "|" + (opts.action||"") + "|" + (opts.dismissible?"x":"") + "|" + (opts.spinner?"s":"");
+    // 可編輯模擬的 sig 不含文字：編輯中重渲染不重建節點，不丟焦點／游標。
+    var sig = (opts.editable ? "editable" : text) + "|" + (opts.helpCode||"") + "|" + (opts.action||"") + "|" + (opts.dismissible?"x":"") + "|" + (opts.spinner?"s":"") + "|" + (opts.editable?"e":"");
     var el = notifyEls[key];
     if (el && el._sig === sig) return el;
     if (!el) {
@@ -1463,7 +1468,61 @@
     if (opts.spinner) el.appendChild($('<span class="status-spinner"></span>'));
     var span = document.createElement("span");
     span.className = "notify-text";
-    if (opts.helpCode) {
+    if (opts.editable) {
+      var edit = document.createElement("span");
+      edit.className = "notify-edit";
+      edit.contentEditable = "true";
+      edit.setAttribute("role", "textbox");
+      edit.setAttribute("aria-label", "模擬通知文字，可編輯");
+      edit.setAttribute("spellcheck", "false");
+      edit.setAttribute("autocorrect", "off");
+      edit.setAttribute("autocapitalize", "off");
+      edit.textContent = text;
+      edit.addEventListener("input", function(){
+        if (!edit.textContent.trim()) edit.innerHTML = "";
+        state.devLongText = edit.textContent;
+      });
+      edit.addEventListener("keydown", function(e){
+        if (e.key === "Enter") { e.preventDefault(); edit.blur(); }
+      });
+      edit.addEventListener("paste", function(e){
+        e.preventDefault();
+        var t = ((e.clipboardData || window.clipboardData).getData("text") || "").replace(/\s*\n\s*/g, "");
+        document.execCommand("insertText", false, t);
+      });
+      ["touchstart","touchmove","touchend","click"].forEach(function(ev){
+        edit.addEventListener(ev, function(e){ e.stopPropagation(); }, { passive: true });
+      });
+      // 編輯時鍵盤會蓋住底部通知：用 visualViewport 把通知列抬到鍵盤上方，刪字時看得到版面變化。
+      var liftStack = function(){
+        var stack = document.getElementById("notify-stack");
+        if (!stack || !window.visualViewport) return;
+        var kb = window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop;
+        stack.style.bottom = kb > 40 ? (kb + 12) + "px" : "";
+      };
+      edit.addEventListener("focus", function(){
+        liftStack();
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", liftStack);
+      });
+      edit.addEventListener("blur", function(){
+        if (window.visualViewport) window.visualViewport.removeEventListener("resize", liftStack);
+        var stack = document.getElementById("notify-stack");
+        if (stack) stack.style.bottom = "";
+      });
+      span.appendChild(edit);
+      var tail = document.createElement("span");
+      tail.className = "notify-tail";
+      if (opts.helpCode) {
+        var ecode = document.createElement("span");
+        ecode.className = "notify-code"; ecode.textContent = "(" + opts.helpCode + ")";
+        tail.appendChild(ecode);
+        var ehb = document.createElement("button");
+        ehb.type = "button"; ehb.className = "help"; ehb.textContent = "協助"; ehb.setAttribute("aria-label", "協助");
+        ehb.addEventListener("click", function(){ openHelp(opts.helpCode); });
+        tail.appendChild(ehb);
+      }
+      span.appendChild(tail);
+    } else if (opts.helpCode) {
       var comma = text.indexOf("，");
       var head = comma === -1 ? text : text.slice(0, comma);
       var rest = comma === -1 ? "" : text.slice(comma);
@@ -1493,12 +1552,13 @@
       xb.type = "button"; xb.className = "close"; xb.textContent = "×"; xb.setAttribute("aria-label", "關閉通知");
       xb.addEventListener("click", function(){ dismissNotify(key); });
       el.appendChild(xb);
-      attachNotifySwipe(el, key);
+      if (!opts.editable) attachNotifySwipe(el, key); // 可編輯模擬不掛滑動關閉，選字／刪字不會誤觸
     }
     el.classList.toggle("no-btn", !opts.helpCode && !opts.action && !opts.dismissible);
     return el;
   }
   function dismissNotify(key){
+    if (key === "dev-long") { state.devEditableNotify = false; state.devLongText = ""; clearIssue(); }
     if (key.indexOf("notice:") === 0) {
       var n = (state.notices || []).filter(function(x){ return "notice:" + x.code === key; })[0];
       state.dismissedNotify[key] = n ? n.detail : true;
@@ -1550,7 +1610,9 @@
     }
     if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
       dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗，請稍後同步", { helpCode: "CB-WRITE-001", dismissible: true }));
-    if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.needsPick && !state.dismissedNotify["issue:" + state.issueCode])
+    if (state.devEditableNotify)
+      dismissible.push(notifyRow("dev-long", state.devLongText, { helpCode: "CB-DATA-002", dismissible: true, editable: true }));
+    else if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.needsPick && !state.dismissedNotify["issue:" + state.issueCode])
       dismissible.push(notifyRow("issue:" + state.issueCode, state.issueShort || "發生問題", { helpCode: state.issueCode, dismissible: true }));
     (state.notices || []).forEach(function(n){
       if (state.dismissedNotify["notice:" + n.code]) return;
@@ -1892,7 +1954,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v163</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v164</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1914,7 +1976,10 @@
         function devReset(){
           devRestore();
           state.error = ""; state.syncFailed = false; state.needsPick = false; state.loading = false;
-          state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; state.devScenario = ""; clearIssue();
+          state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; state.devScenario = "";
+          state.devEditableNotify = false; state.devLongText = "";
+          if (notifyEls["dev-long"]) { notifyEls["dev-long"].remove(); delete notifyEls["dev-long"]; }
+          clearIssue();
         }
         devBtn("模擬 401（登入到期二選一跳窗）", function(){ devReset(); state.view = "list"; render(); window.scrollTo(0,0); showLoginExpiredDialog(true); });
         devBtn("模擬同步失敗 404（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
@@ -1950,7 +2015,7 @@
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
         devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
-        devBtn("模擬長文案通知（非真實訊息）", function(){ devReset(); state.view = "list"; setIssue("CB-DATA-002", "（模擬）故意長文案，驗證小螢幕換行，不是真實訊息。", "這是一則故意寫得很長的模擬通知，用來確認小螢幕上換成兩到三行時版面仍然成立，請忽略內容"); render(); window.scrollTo(0,0); });
+        devBtn("模擬長文案通知（可點文字編輯，非真實訊息）", function(){ devReset(); state.view = "list"; state.devEditableNotify = true; state.devLongText = "這是一則故意寫得很長的模擬通知，用來確認小螢幕上換成兩到三行時版面仍然成立，請忽略內容"; setIssue("CB-DATA-002", "（模擬）故意長文案，點通知文字可直接編輯刪減，驗證版面變化，不是真實訊息。"); render(); window.scrollTo(0,0); });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
@@ -2296,7 +2361,7 @@
       if (!hasLoggedInBefore()) { pulling=false; armed=false; return; }
       if (!token()) ensureTokenClient(function(){}); // 預載 GIS，跳窗按鈕點擊後能立即開登入
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
-      if (e.target.closest && e.target.closest(".overlay,.auth-overlay,.drawer-overlay,.fb-panel,input,textarea,select")) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.auth-overlay,.drawer-overlay,.fb-panel,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
     }, {passive:true});
     document.addEventListener("touchmove", function(e){
