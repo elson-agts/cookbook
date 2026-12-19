@@ -1970,7 +1970,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v173</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v174</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2356,7 +2356,7 @@
   });
 
   // 主動同步（下拉／點常駐列「同步」）失敗跳窗：判準是觸發動作，不是錯誤種類。
-  // 所有跳窗可關閉（×／點背景／「關閉」）；背景自動同步失敗維持通知條，不走這裡。
+  // 所有跳窗可關閉（右上×／點背景，下方不放「關閉」按鈕，最多主要動作＋協助兩顆）；背景自動同步失敗維持通知條，不走這裡。
   function showSyncFailureDialog(code, detail, simulated){
     if (document.querySelector(".auth-overlay")) return;
     var item = helpItem(code) || helpItem("CB-SYNC-500");
@@ -2379,7 +2379,6 @@
       + '<p>' + esc(body) + '</p>'
       + '<p>下一步：' + esc(item.action) + '</p>'
       + '<div class="row"><button type="button" data-act="help">協助</button>'
-      + '<button type="button" data-act="close">關閉</button>'
       + (primary ? '<button type="button" class="main" data-act="primary">' + esc(primary) + '</button>' : '')
       + '</div></div>';
     function close(){ ov.remove(); }
