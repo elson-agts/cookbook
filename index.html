@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>if("scrollRestoration" in history)history.scrollRestoration="manual";</script>
 <title>我的食譜</title>
 <meta name="description" content="個人食譜蒐集，資料來自 Google Sheets">
 <meta name="theme-color" content="#b34724">
@@ -1697,7 +1698,7 @@
     // 常駐：限一條，只有離線快取狀態，不能關閉。
     // 權限被收回（needsPick 且有快取）時改講無法存取＋選擇 Sheet，點按鈕去設定頁區塊；不另外跳錯誤通知。
     var persistent = null;
-    if (state.recipes.length && (state.needsPick || !token() || state.fromCache)) {
+    if (!state.loading && state.recipes.length && (state.needsPick || !token() || state.fromCache)) {
       persistent = state.needsPick
         ? notifyRow("persistent", "離線快取・Sheet 已無法存取", { action: "選擇 Sheet" })
         : notifyRow("persistent", "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : ""), { action: "同步" });
@@ -2074,7 +2075,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v187</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v188</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2528,6 +2529,8 @@
   // 有離線快取就先顯示列表，token 等使用者下拉或點「同步」時再取。
   state.view = loadCache() ? "list" : "login";
   render();
+  window.scrollTo(0,0);
+  requestAnimationFrame(function(){ window.scrollTo(0,0); });
   if (token() && sheetId()) fetchRecipes();
   else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展登入更順
 
@@ -2538,6 +2541,7 @@
     navigator.serviceWorker.addEventListener("controllerchange", function(){
       if (!hadController || reloadingForUpdate) return;
       reloadingForUpdate = true;
+      window.scrollTo(0,0);
       window.location.reload();
     });
     navigator.serviceWorker.register("sw.js").then(function(reg){
