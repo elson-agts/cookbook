@@ -81,19 +81,6 @@
   .ing-head h3{margin:0}
   .buy-btn{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
   .overlay{position:fixed;inset:0;overscroll-behavior:contain;touch-action:none;background:rgba(20,12,6,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-  .auth-overlay{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,12,6,.45);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);overscroll-behavior:contain;touch-action:none}
-  .auth-dialog{position:relative;width:100%;max-width:420px;background:var(--dialog);color:var(--ink);border:1px solid rgba(255,235,210,.28);border-radius:20px;padding:24px;box-shadow:0 16px 44px rgba(0,0,0,.38),0 2px 10px rgba(0,0,0,.25)}
-  .auth-dialog h2{margin:0 0 10px;font-size:22px}
-  .auth-dialog p{margin:0;color:var(--muted);line-height:1.65}
-  .auth-dialog .row{display:flex;gap:10px;margin-top:22px}
-  .auth-dialog .row button{flex:1;appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:13px 10px;font-size:15px;cursor:pointer}
-  .auth-dialog .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
-  .auth-dialog .row button:active{opacity:.82}
-  .auth-dialog .auth-close{position:absolute;top:10px;right:10px;appearance:none;border:none;background:none;color:var(--muted);font-size:22px;line-height:1;padding:8px;cursor:pointer}
-  .auth-dialog .auth-inline-code{font-size:10px;opacity:.65;letter-spacing:.02em;white-space:nowrap}
-  .auth-dialog .auth-inline-help{appearance:none;background:transparent;color:inherit;border:1px solid currentColor;border-radius:999px;padding:2px 10px;font-size:12.5px;line-height:1.3;cursor:pointer;margin-left:6px;vertical-align:middle;white-space:nowrap}
-  .auth-dialog .row{flex-wrap:wrap}
-  .auth-dialog .row button.main{flex:1.3}
   .pick-block{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 14px;margin-top:16px;box-shadow:var(--shadow)}
   .pick-cols{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;align-items:center;column-gap:12px}
   .pick-block h3{flex:none;margin:0;line-height:1.35}
@@ -216,7 +203,7 @@
   // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
   // 常駐＋可關閉最多三條，同代碼合併不重複；訊息縮短到一行，後接協助按鈕。
   var HELP_ITEMS = [
-    { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"在跳窗選「延展並同步」，或點下方通知列的「同步」。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
+    { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"點下方通知列的「同步」延展登入後再同步。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
     { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-404", title:"找不到這份 Sheet", body:"可能 Sheet 已被刪除、分享連結帶錯了，或登入的不是有權限的帳號。", action:"確認登入帳號正確，再到設定重新選擇 Sheet；若是別人分享的，請對方重新傳連結並確認分享對象。", task:"確認 Sheet 是否還存在、連結是否正確、是否已分享給使用者登入的帳號；找到正確的表後，引導他在網站設定裡重新選擇。不要新建一張表冒充原表。" },
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方通知列重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
@@ -282,7 +269,7 @@
     return safeHttps(v);
   }
   // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
-  var tokenClient = null, pendingLogin = false, loginFromPull = false, loginFromPill = false;
+  var tokenClient = null, pendingLogin = false, loginFromPill = false;
   function hasLoggedInBefore(){ return !!localStorage.getItem("recipeApp.authorized"); }
   function token(){
     var t = localStorage.getItem(LS.token);
@@ -305,31 +292,31 @@
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
             localStorage.setItem("recipeApp.authorized", "1"); clearIssue();
             state.justLoggedIn = pendingLogin; pendingLogin = false;
-            var manualLogin = loginFromPull || loginFromPill; loginFromPull = false; loginFromPill = false;
+            loginFromPill = false;
             if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
-            else if (sheetId()) fetchRecipes(manualLogin ? "manual" : undefined);
+            else if (sheetId()) fetchRecipes();
             else { state.view = "settings"; state.needsPick = true; render(); }
           } else {
             pendingLogin = false;
-            if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
+            if (loginFromPill && state.recipes.length) { loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
             else { loginFromPill = false; if (state.view !== "login") { state.view = "login"; render(); } }
           }
         },
         error_callback: function(){
           pendingLogin = false;
-          // 下拉跳窗後登入被擋/取消時留在原頁，底部常駐通知「同步」是 fallback 入口。
-          if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
+          // 點常駐列「同步」延展被擋/取消時留在原頁，常駐通知「同步」是重試入口。
+          if (loginFromPill && state.recipes.length) { loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
           else { loginFromPill = false; if (!token() && state.view !== "login") { state.view = "login"; render(); } }
         }
       });
       cb();
     };
-    script.onerror = function(){ if (loginFromPull || (loginFromPill && state.recipes.length)) { loginFromPull = false; loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; pendingLogin = false; if (!state.recipes.length) state.view = "login"; setIssue("CB-SYNC-NET", "Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); } };
+    script.onerror = function(){ if (loginFromPill && state.recipes.length) { loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; pendingLogin = false; if (!state.recipes.length) state.view = "login"; setIssue("CB-SYNC-NET", "Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); } };
     document.head.appendChild(script);
   }
   function login(mode){
     if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡維護者"); render(); return; }
-    pendingLogin = true; loginFromPull = (mode === true || mode === "pull"); loginFromPill = (mode === "pill");
+    pendingLogin = true; loginFromPill = (mode === "pill");
     // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
   }
@@ -427,14 +414,16 @@
     if (status === 400 && isFallback) return issueError("CB-DATA-001", "同步失敗：Sheet 格式不符", "Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu），或分頁名稱、表頭與約定格式不同。");
     return issueError("CB-SYNC-500", "同步失敗：Google 服務暫時異常", "Sheets API 回 HTTP " + status + "。");
   }
-  // source="manual"（下拉／點常駐列「同步」，含其延展登入後的同步）：失敗跳窗。
-  // 未傳 source＝背景自動同步（開站／選表後／一般登入後）：失敗維持可關閉通知條。
-  function fetchRecipes(source){
-    var manual = (source === "manual" || source === true);
+  // 不論主動（下拉／點常駐列「同步」）或背景自動同步，失敗都用可關閉通知條。
+  function fetchRecipes(){
     var id = sheetId();
     if (!id) { state.view = "settings"; state.needsPick = true; render(); window.scrollTo(0,0); return; }
     var t = token();
-    if (!t) { if (manual) { render(); showSyncFailureDialog("CB-SYNC-401"); } else { state.view = "login"; render(); } return; }
+    if (!t) {
+      if (state.recipes.length) { state.syncFailed = true; state.fromCache = true; setIssue("CB-SYNC-401", "登入憑證到期，或被 Google 撤銷、提早失效。"); render(); }
+      else { state.view = "login"; render(); }
+      return;
+    }
     if (state.loading) return;
     var seq = ++state.reqSeq;
     state.loading = true; state.error = ""; render(); // 資料提醒同步成功後再換，失敗時保留原列不突然消失
@@ -533,17 +522,11 @@
       if (state.needsPick) state.justLoggedIn = false;
       setIssue(code, detail);
       if (!state.recipes.length) loadCache();
-      if (manual) {
-        // 主動同步失敗：不論錯誤種類都跳窗（判準是觸發動作），不同時跳通知條。
-        // 抑制同代碼可關閉通知；之後背景同步再失敗時 setIssue 會解除抑制、回到通知條。
-        state.dismissedNotify["issue:" + code] = true;
-        if (state.recipes.length) state.fromCache = true; // 關窗後常駐列留「同步／選擇 Sheet」入口
-        render(); showSyncFailureDialog(code, detail); return;
-      }
+      if (state.recipes.length) state.fromCache = true; // 常駐列留「同步／選擇 Sheet」入口
       if (code === "CB-SYNC-401" && !state.recipes.length) state.view = "login";
-      // 尚未授權且無快取：直接跳設定頁，說明文下方以「還差一步」區塊引導選表，不跳窗、不跳通知。
+      // 尚未授權且無快取：直接跳設定頁，說明文下方以「還差一步」區塊引導選表，不跳通知。
       if (state.needsPick && !state.recipes.length) state.view = "settings";
-      render(); // 背景同步失敗進可關閉通知列（與離線快取常駐並存），不再另外跳 toast 重複
+      render(); // 同步失敗進可關閉通知列（與離線快取常駐並存），不再另外跳 toast 重複
       if (state.needsPick && !state.recipes.length) window.scrollTo(0,0);
     });
   }
@@ -1553,7 +1536,7 @@
       ab.addEventListener("click", function(){
         if (state.needsPick || !sheetId()) { state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return; }
         if (!token()) { login("pill"); return; }
-        fetchRecipes("manual");
+        fetchRecipes();
       });
       el.appendChild(ab);
     }
@@ -1619,7 +1602,8 @@
     // 尚未授權（無快取跳設定頁「還差一步」區塊／有快取權限被收回在設定頁框起來說明）不跳錯誤通知重複；離線快取常駐列仍保留。
     if (state.syncFailed && !state.needsPick && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
       var helpCode = state.issueCode || "CB-SYNC-NET";
-      var syncText = helpCode === "CB-SYNC-429" ? "同步失敗，請等幾分鐘再重試"
+      var syncText = helpCode === "CB-SYNC-401" ? "登入已到期，請延展後再同步"
+        : helpCode === "CB-SYNC-429" ? "同步失敗，請等幾分鐘再重試"
         : helpCode === "CB-SYNC-404" ? "同步失敗，請到設定重新選擇"
         : "同步失敗，請稍後重試";
       dismissible.push(notifyRow("issue:" + helpCode, syncText, { helpCode: helpCode, dismissible: true }));
@@ -1970,7 +1954,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v176</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v177</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1980,7 +1964,7 @@
       if (state.devUnlocked) {
         var devBox = $('<div style="margin-top:18px;border:1px dashed var(--line);border-radius:14px;padding:14px"></div>');
         devBox.innerHTML = "<h3 style='margin:0 0 6px'>開發者介面（模擬）</h3>"
-          + "<p class='hint'>只影響本機畫面，不會改 token、Sheet 或快取資料。主動同步失敗跳窗的「延展並同步／重試」在模擬時不會真的登入或同步。</p>";
+          + "<p class='hint'>只影響本機畫面，不會改 token、Sheet 或快取資料。同步失敗模擬只顯示通知條，不會真的登入或同步。</p>";
         function devBtn(label, fn){
           var b = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:11px 16px;font-size:15px;text-align:left">' + label + '</button>');
           b.addEventListener("click", fn);
@@ -1997,19 +1981,19 @@
           if (notifyEls["dev-long"]) { notifyEls["dev-long"].remove(); delete notifyEls["dev-long"]; }
           clearIssue();
         }
-        function devSyncDialog(code, detail){
+        function devSyncNotice(code, detail){
           devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true;
           state.needsPick = (code === "CB-SYNC-403");
-          setIssue(code, detail); state.dismissedNotify["issue:" + code] = true;
-          render(); window.scrollTo(0,0); showSyncFailureDialog(code, detail, true);
+          setIssue(code, detail);
+          render(); window.scrollTo(0,0);
+          if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示");
         }
-        devBtn("模擬主動同步失敗 401（跳窗・延展並同步）", function(){ devSyncDialog("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
-        devBtn("模擬主動同步失敗 403（跳窗・去設定）", function(){ devSyncDialog("CB-SYNC-403", "（模擬）Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。"); });
-        devBtn("模擬主動同步失敗 404（跳窗・去設定重新選擇）", function(){ devSyncDialog("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); });
-        devBtn("模擬主動同步失敗 429（跳窗・等幾分鐘）", function(){ devSyncDialog("CB-SYNC-429", "（模擬）Sheets API 回 429：短時間請求太多。"); });
-        devBtn("模擬主動同步失敗 NET（跳窗・重試）", function(){ devSyncDialog("CB-SYNC-NET", "（模擬）網路請求失敗。"); });
-        devBtn("模擬主動同步失敗 500（跳窗・重試）", function(){ devSyncDialog("CB-SYNC-500", "（模擬）Sheets API 回 HTTP 500。"); });
-        devBtn("模擬背景同步失敗 404（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
+        devBtn("模擬同步失敗 401（通知條・延展）", function(){ devSyncNotice("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
+        devBtn("模擬同步失敗 403（常駐列提示・選擇 Sheet）", function(){ devSyncNotice("CB-SYNC-403", "（模擬）Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。"); });
+        devBtn("模擬同步失敗 404（通知條・去設定重新選擇）", function(){ devSyncNotice("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); });
+        devBtn("模擬同步失敗 429（通知條・等幾分鐘）", function(){ devSyncNotice("CB-SYNC-429", "（模擬）Sheets API 回 429：短時間請求太多。"); });
+        devBtn("模擬同步失敗 NET（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-NET", "（模擬）網路請求失敗。"); });
+        devBtn("模擬同步失敗 500（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-500", "（模擬）Sheets API 回 HTTP 500。"); });
         devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡維護者"); render(); window.scrollTo(0,0); });
@@ -2355,59 +2339,6 @@
     state.error = ""; render(); window.scrollTo(0,0);
   });
 
-  // 主動同步（下拉／點常駐列「同步」）失敗跳窗：判準是觸發動作，不是錯誤種類。
-  // 標題講具體錯誤，內文兩句（現在狀態＋接下來怎麼做），錯誤碼小字＋協助 inline 融入內文；
-  // 下方只剩主要動作一顆（429、DATA-001 無，格式沒修好前重試無用），右上×／點背景可關閉。背景自動同步失敗維持通知條，不走這裡。
-  function showSyncFailureDialog(code, detail, simulated){
-    if (document.querySelector(".auth-overlay")) return;
-    var item = helpItem(code) || helpItem("CB-SYNC-500");
-    code = item.code;
-    var hasCache = !!state.recipes.length;
-    var cacheState = hasCache ? "目前顯示離線快取" : "目前還沒有可顯示的食譜";
-    var copy = {
-      "CB-SYNC-401": { title:"登入已到期", body: cacheState + "。延展登入後會重新同步" + (hasCache ? "，列表仍可離線看。" : "。") },
-      "CB-SYNC-403": { title:"Sheet 沒有權限", body: cacheState + "，暫時不能同步。請到設定重新選擇這張 Sheet，或確認分享權限。" },
-      "CB-SYNC-404": { title:"找不到食譜 Sheet", body: cacheState + "。原本的 Sheet 可能被刪除或移動，請到設定重新選擇。" },
-      "CB-SYNC-429": { title:"請求太頻繁", body: cacheState + "，資料沒有壞。請等幾分鐘再同步。" },
-      "CB-SYNC-NET": { title:"網路連不上", body: cacheState + "。請確認網路後再重試同步。" },
-      "CB-SYNC-500": { title:"Google 服務暫時異常", body: cacheState + "。請稍後再重試同步。" },
-      "CB-DATA-001": { title:"Sheet 格式不符", body: cacheState + "，顯示可能不正確。請看協助頁說明，再請 agent 檢查表頭。" }
-    }[code] || { title:item.title, body: cacheState + "。請稍後再重試同步。" };
-    var primary = code === "CB-SYNC-401" ? "延展並同步"
-      : code === "CB-SYNC-403" ? "去設定"
-      : code === "CB-SYNC-404" ? "去設定重新選擇"
-      : code === "CB-SYNC-429" || code === "CB-DATA-001" ? ""
-      : "重試";
-    var ov = document.createElement("div");
-    ov.className = "auth-overlay";
-    ov.innerHTML = '<div class="auth-dialog" role="alertdialog" aria-modal="true" aria-labelledby="auth-dialog-title">'
-      + '<button type="button" class="auth-close" data-act="close" aria-label="關閉">×</button>'
-      + '<h2 id="auth-dialog-title">' + esc(copy.title) + '</h2>'
-      + '<p>' + esc(copy.body) + ' <span class="auth-inline-code">' + esc(code) + '</span>'
-      + '<button type="button" class="auth-inline-help" data-act="help">協助</button></p>'
-      + (primary ? '<div class="row"><button type="button" class="main" data-act="primary">' + esc(primary) + '</button></div>' : '')
-      + '</div>';
-    function close(){ ov.remove(); }
-    ov.addEventListener("click", function(e){ if (e.target === ov) close(); });
-    ov.querySelectorAll('[data-act="close"]').forEach(function(b){
-      b.addEventListener("click", function(){ close(); if (simulated) toast("（模擬）關閉跳窗"); });
-    });
-    ov.querySelector('[data-act="help"]').addEventListener("click", function(){ close(); openHelp(code); });
-    var primaryBtn = ov.querySelector('[data-act="primary"]');
-    if (primaryBtn) primaryBtn.addEventListener("click", function(){
-      close();
-      if (code === "CB-SYNC-403" || code === "CB-SYNC-404") {
-        state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return;
-      }
-      if (simulated) { toast("（模擬）" + primary); return; }
-      if (code === "CB-SYNC-401" || !token()) login(true); // 點擊手勢開 GIS，不被 iOS 阻擋；登入後以 manual 同步
-      else fetchRecipes("manual");
-    });
-    document.body.appendChild(ov);
-    (primaryBtn || ov.querySelector('[data-act="close"]')).focus();
-  }
-  function showLoginExpiredDialog(simulated){ showSyncFailureDialog("CB-SYNC-401", "", simulated); }
-
   // 下拉同步：頁面在頂部時下拉約 70px 觸發同步（取代原生下拉刷新）
   (function(){
     var el = document.getElementById("pull-sync");
@@ -2420,11 +2351,11 @@
       pulling = false; armed = false; dist = 0;
     }
     document.addEventListener("touchstart", function(e){
-      // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期下拉跳可關閉跳窗。
+      // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期下拉顯示 401 通知條。
       if (!hasLoggedInBefore()) { pulling=false; armed=false; return; }
-      if (!token()) ensureTokenClient(function(){}); // 預載 GIS，跳窗按鈕點擊後能立即開登入
+      if (!token()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展時能立即開登入
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
-      if (e.target.closest && e.target.closest(".overlay,.auth-overlay,.drawer-overlay,.fb-panel,input,textarea,select,.notify-edit")) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-panel,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
     }, {passive:true});
     document.addEventListener("touchmove", function(e){
@@ -2452,13 +2383,14 @@
         el.style.transition = "transform .25s ease,opacity .25s ease";
         el.style.transform = "translate(-50%,10px)"; el.style.opacity = "1";
         if (!token()) {
-          // touchend 直接開 GIS popup 實測仍被 iOS 擋，改跳窗由點擊「延展並同步」登入。
+          // touchend 直接開 GIS popup 實測仍被 iOS 擋；顯示 401 通知條，由點擊常駐列「同步」延展登入。
           reset(true);
-          showLoginExpiredDialog();
+          if (state.recipes.length) { state.syncFailed = true; state.fromCache = true; setIssue("CB-SYNC-401", "登入憑證到期，或被 Google 撤銷、提早失效。"); render(); }
+          else { state.view = "login"; render(); }
         } else {
           label.textContent = "同步中…";
           setTimeout(function(){ reset(true); }, 650);
-          fetchRecipes("manual");
+          fetchRecipes();
         }
       } else reset(true);
       armed = false;
@@ -2475,7 +2407,7 @@
   state.view = loadCache() ? "list" : "login";
   render();
   if (token() && sheetId()) fetchRecipes();
-  else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，下拉跳窗後點擊登入更順
+  else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展登入更順
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
