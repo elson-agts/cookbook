@@ -1605,6 +1605,7 @@
       var syncText = helpCode === "CB-SYNC-401" ? "登入已到期，請延展後再同步"
         : helpCode === "CB-SYNC-429" ? "同步失敗，請等幾分鐘再重試"
         : helpCode === "CB-SYNC-404" ? "同步失敗，請到設定重新選擇"
+        : helpCode === "CB-DATA-001" ? "同步失敗，食譜表格式有問題"
         : "同步失敗，請稍後重試";
       dismissible.push(notifyRow("issue:" + helpCode, syncText, { helpCode: helpCode, dismissible: true }));
     }
@@ -1954,7 +1955,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v177</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v178</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1994,6 +1995,7 @@
         devBtn("模擬同步失敗 429（通知條・等幾分鐘）", function(){ devSyncNotice("CB-SYNC-429", "（模擬）Sheets API 回 429：短時間請求太多。"); });
         devBtn("模擬同步失敗 NET（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-NET", "（模擬）網路請求失敗。"); });
         devBtn("模擬同步失敗 500（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-500", "（模擬）Sheets API 回 HTTP 500。"); });
+        devBtn("模擬同步失敗 DATA-001（通知條・格式有問題）", function(){ devSyncNotice("CB-DATA-001", "（模擬）Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu），或分頁名稱、表頭與約定格式不同。"); });
         devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡維護者"); render(); window.scrollTo(0,0); });
