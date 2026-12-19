@@ -1079,15 +1079,6 @@
     }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
-    // Picker iframe 以頁面位置定位：在設定頁下方開啟會出現在畫面上方。
-    // 開啟前捲回頂部並鎖背景捲動，取消時恢復原位置。
-    var pickerScrollY = window.scrollY || 0;
-    window.scrollTo(0, 0);
-    document.body.style.overflow = "hidden";
-    function restorePickerScroll(){
-      document.body.style.overflow = "";
-      window.scrollTo(0, pickerScrollY);
-    }
     loadPicker(function(){
       var view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS)
         .setMimeTypes("application/vnd.google-apps.spreadsheet")
@@ -1099,7 +1090,6 @@
         .setAppId(CFG.GOOGLE_PROJECT_NUMBER)
         .setDeveloperKey(CFG.GOOGLE_API_KEY)
         .setOAuthToken(t)
-        .setSize(window.innerWidth, window.innerHeight)
         .setTitle("選擇你的食譜 Sheet");
       var knownId = sheetId();
       if (knownId) {
@@ -1111,15 +1101,12 @@
         .addView(sharedView)
         .setCallback(function(data){
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
-            document.body.style.overflow = "";
             validateAndSwitchSheet(data.docs[0].id);
-          } else if (data.action === google.picker.Action.CANCEL) {
-            restorePickerScroll();
           }
         })
         .build();
       picker.setVisible(true);
-    }, restorePickerScroll);
+    });
   }
 
   var SKILL_PREAMBLE = "請先讀 cookbook-keeper skill：https://github.com/elson-agts/cookbook/blob/main/skills/cookbook-keeper/SKILL.md ；讀不到或不支援 skill，就照下面完整規則做。\n\n";
@@ -2049,7 +2036,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v182</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v183</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
