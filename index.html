@@ -81,11 +81,6 @@
   .ing-head h3{margin:0}
   .buy-btn{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
   .overlay{position:fixed;inset:0;overscroll-behavior:contain;touch-action:none;background:rgba(20,12,6,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-  .picker-overlay{position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;flex-direction:column}
-  .picker-bar{flex:none;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;border-bottom:1px solid var(--line);background:var(--bg)}
-  .picker-bar strong{flex:1;font-size:16px}
-  .picker-close{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;width:36px;height:36px;font-size:18px;line-height:1;cursor:pointer}
-  .picker-frame{flex:1;width:100%;border:none;background:#fff}
   .pick-block{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 14px;margin-top:16px;box-shadow:var(--shadow)}
   .pick-cols{display:grid;grid-template-columns:auto auto auto;justify-content:space-between;align-items:center;column-gap:12px}
   .pick-block h3{flex:none;margin:0;line-height:1.35}
@@ -1101,48 +1096,16 @@
         // 預先導航到指定的 Sheet（例如分享連結帶的 ID），使用者仍需親自點選授權
         builder.addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setFileIds(knownId));
       }
-      // 嵌入自有全螢幕容器（官方 toUri iframe 方式）：位置由 fixed overlay 控制，
-      // 不受頁面捲動位置影響，也不用鎖背景捲動。setOrigin 告知 Picker 回呼的來源 origin。
-      var handled = false;
-      var overlay = document.createElement("div");
-      overlay.className = "picker-overlay";
-      overlay.setAttribute("role", "dialog");
-      overlay.setAttribute("aria-label", "選擇你的食譜 Sheet");
-      var bar = document.createElement("div");
-      bar.className = "picker-bar";
-      var title = document.createElement("strong");
-      title.textContent = "選擇你的食譜 Sheet";
-      var closeBtn = document.createElement("button");
-      closeBtn.type = "button";
-      closeBtn.className = "picker-close";
-      closeBtn.textContent = "\u00d7";
-      closeBtn.setAttribute("aria-label", "關閉檔案選擇器");
-      function closePicker(){
-        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      }
-      closeBtn.addEventListener("click", function(){ handled = true; closePicker(); });
-      bar.appendChild(title); bar.appendChild(closeBtn);
-      var frame = document.createElement("iframe");
-      frame.className = "picker-frame";
-      frame.title = "Google 檔案選擇器";
-      overlay.appendChild(bar); overlay.appendChild(frame);
-      builder
+      var picker = builder
         .addView(view)
         .addView(sharedView)
-        .setOrigin(window.location.origin)
         .setCallback(function(data){
-          if (handled) return;
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
-            handled = true; closePicker();
             validateAndSwitchSheet(data.docs[0].id);
-          } else if (data.action === google.picker.Action.CANCEL) {
-            handled = true; closePicker();
           }
-        });
-      var existing = document.querySelector(".picker-overlay");
-      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-      document.body.appendChild(overlay);
-      frame.src = builder.toUri().toString();
+        })
+        .build();
+      picker.setVisible(true);
     });
   }
 
@@ -2073,7 +2036,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v184</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v185</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
