@@ -124,6 +124,13 @@
   @keyframes status-spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.status-spinner{animation:none}}
   .hidden{display:none!important}
+  /* Google Picker 對話框（.picker-dialog／.picker.modal-dialog，內容 .picker-dialog-content，遮罩 .picker-dialog-bg）：
+     預設以頁面位置定位，捲到頁面下方開啟時會出現在畫面外。強制 fixed 置中於螢幕內，
+     不鎖背景捲動、不捲頁面；尺寸上限貼合小螢幕，iframe 跟著縮。 */
+  .picker-dialog-bg{position:fixed!important;inset:0!important}
+  .picker-dialog,.picker.modal-dialog{position:fixed!important;top:50%!important;left:50%!important;transform:translate(-50%,-50%)!important;margin:0!important;max-width:calc(100vw - 16px)!important;max-height:calc(100dvh - 16px)!important}
+  .picker-dialog-content,.picker.modal-dialog-content{max-width:100%!important;max-height:100%!important}
+  .picker-dialog iframe{max-width:100%!important;max-height:calc(100dvh - 16px)!important}
   .drawer-item{appearance:none;width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:16px;text-align:left;padding:14px 4px;cursor:pointer}
   .drawer-item:active{opacity:.65}
   .drawer-item svg{width:20px;height:20px;flex:none}
@@ -2036,7 +2043,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v185</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v186</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
