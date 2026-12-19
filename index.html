@@ -111,7 +111,7 @@
   #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
   .notify{pointer-events:auto;display:flex;align-items:center;gap:4px;min-height:35px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
   .notify.no-btn{padding-right:14px}
-  .notify-text{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .notify-text{text-align:left;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .notify-code{font-size:7.5px;opacity:.65;margin-left:2px;letter-spacing:.02em;white-space:nowrap}
   .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block;-webkit-line-clamp:1}
   .notify button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
@@ -196,7 +196,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -221,11 +221,11 @@
   function issueError(code, short, detail){
     var e = new Error(short); e.code = code; e.short = short; e.detail = detail || short; return e;
   }
-  function setIssue(code, detail){
-    state.issueCode = code || ""; state.issueDetail = detail || "";
+  function setIssue(code, detail, short){
+    state.issueCode = code || ""; state.issueDetail = detail || ""; state.issueShort = short || "";
     if (code) delete state.dismissedNotify["issue:" + code];
   }
-  function clearIssue(){ state.issueCode = ""; state.issueDetail = ""; }
+  function clearIssue(){ state.issueCode = ""; state.issueDetail = ""; state.issueShort = ""; }
   function openHelp(code){
     if (state.view !== "help") state.helpFrom = state.view;
     state.helpCode = code || state.issueCode || state.noticeCode || "";
@@ -316,7 +316,7 @@
     document.head.appendChild(script);
   }
   function login(mode){
-    if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "登入設定未完成"); render(); return; }
+    if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡維護者"); render(); return; }
     pendingLogin = true; loginFromPull = (mode === true || mode === "pull"); loginFromPill = (mode === "pill");
     // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
@@ -1008,7 +1008,7 @@
   }
   function openPicker(){
     if (!CFG.GOOGLE_API_KEY || !CFG.GOOGLE_PROJECT_NUMBER) {
-      setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_API_KEY 或 GOOGLE_PROJECT_NUMBER。", "檔案選擇器設定未完成"); render(); return;
+      setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_API_KEY 或 GOOGLE_PROJECT_NUMBER。", "網站設定未完成，請聯絡維護者"); render(); return;
     }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
@@ -1549,7 +1549,7 @@
     if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
       dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗，請稍後同步", { helpCode: "CB-WRITE-001", dismissible: true }));
     if (state.issueCode && !state.syncFailed && !state.writeFailed && !state.needsPick && !state.dismissedNotify["issue:" + state.issueCode])
-      dismissible.push(notifyRow("issue:" + state.issueCode, "發生問題", { helpCode: state.issueCode, dismissible: true }));
+      dismissible.push(notifyRow("issue:" + state.issueCode, state.issueShort || "發生問題", { helpCode: state.issueCode, dismissible: true }));
     (state.notices || []).forEach(function(n){
       if (state.dismissedNotify["notice:" + n.code]) return;
       dismissible.push(notifyRow("notice:" + n.code, n.short, { helpCode: n.code, dismissible: true }));
@@ -1890,7 +1890,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v157</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v158</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1916,6 +1916,9 @@
         }
         devBtn("模擬 401（登入到期二選一跳窗）", function(){ devReset(); state.view = "list"; render(); window.scrollTo(0,0); showLoginExpiredDialog(true); });
         devBtn("模擬同步失敗 404（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); render(); window.scrollTo(0,0); });
+        devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
+        devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
+        devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡維護者"); render(); window.scrollTo(0,0); });
         devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
         devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
         devBtn("模擬設定頁情境：未授權（無快取）", function(){
