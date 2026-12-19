@@ -1596,10 +1596,13 @@
     var syncLabel = syncTimeLabel();
     var rows = []; // {key, el} 由上而下：同步中（暫態）→ 可關閉 → 常駐
     if (state.loading) rows.push(notifyRow("loading", "同步中…", { spinner: true }));
-    // 常駐：限一條，只有離線快取狀態，不能關閉
+    // 常駐：限一條，只有離線快取狀態，不能關閉。
+    // 權限被收回（needsPick 且有快取）時改講無法存取＋選擇 Sheet，點按鈕去設定頁區塊；不另外跳錯誤通知。
     var persistent = null;
-    if ((!token() || state.fromCache) && state.recipes.length) {
-      persistent = notifyRow("persistent", "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : ""), { action: "同步" });
+    if (state.recipes.length && (state.needsPick || !token() || state.fromCache)) {
+      persistent = state.needsPick
+        ? notifyRow("persistent", "離線快取・Sheet 已無法存取", { action: "選擇 Sheet" })
+        : notifyRow("persistent", "離線快取" + (syncLabel ? "・上次同步 " + syncLabel : ""), { action: "同步" });
     }
     // 可關閉：同步失敗等錯誤、寫入失敗、一般問題、資料提醒（同代碼已合併），與離線快取並存
     var dismissible = [];
@@ -1957,7 +1960,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v169</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v170</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2010,11 +2013,12 @@
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐通知不會顯示");
         });
-        devBtn("模擬設定頁情境：權限被收回（有快取，框起來、不跳錯誤通知）", function(){
-          devReset(); state.devScenario = "revoked"; state.view = "settings";
+        devBtn("模擬權限被收回（有快取，列表常駐列提示、點選擇 Sheet 去設定頁）", function(){
+          devReset(); state.devScenario = "revoked"; state.view = "list";
           state.fromCache = true; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）分享權限已被收回，離線快取仍可看。");
           render(); window.scrollTo(0,0);
+          if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐通知不會顯示");
         });
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
@@ -2219,7 +2223,7 @@
 
     // list view
     // 尚未授權且無快取：同步失敗當下跳設定頁以「還差一步」區塊引導；若使用者自行回列表，底下列表照常呈現、導覽不卡。
-    // 權限被收回但有快取：列表照常離線使用，可關閉通知顯示無法同步＋重新選擇＋協助（離線快取常駐並存），不再疊引導卡。
+    // 權限被收回但有快取：列表照常離線使用，常駐列改「Sheet 已無法存取［選擇 Sheet］」，不跳錯誤通知、不疊引導卡。
     var tools = toolsEl();
     if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; }
     else { tools.style.marginTop = ""; _toolsInner.style.paddingTop = ""; }
