@@ -203,7 +203,7 @@
   // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
   // 常駐＋可關閉最多三條，同代碼合併不重複；訊息縮短到一行，後接協助按鈕。
   var HELP_ITEMS = [
-    { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"點下方通知列的「同步」延展登入後再同步。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
+    { code:"CB-SYNC-401", title:"登入已到期", body:"登入憑證到期，或被 Google 撤銷、提早失效。食譜還在這台裝置上，可以先離線看。", action:"點下方 401 通知的「延展並同步」，或常駐列的「同步」，延展登入後再同步。不用重新輸入帳號密碼。", task:"確認使用者登入的是 Sheet 所在（或已被分享）的 Google 帳號，並引導他回到食譜網站延展登入後同步；不要要求他提供密碼或 token。" },
     { code:"CB-SYNC-403", title:"Sheet 沒有權限／權限被收回", body:"這個網站還沒有被授權讀取這張 Sheet，或原本的分享權限被收回了。有離線快取時可以繼續看，只是不能同步。", action:"到設定按「選擇我的食譜 Sheet」，在 Google 檔案選擇器裡親自選一次那張表；若是別人分享的，先確認對方已把 Sheet 分享到你登入的帳號。", task:"檢查這張 Sheet 是否已分享給使用者登入的 Google 帳號（共編需要編輯權限），並引導他在網站設定裡用檔案選擇器重新選一次這張表；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-404", title:"找不到這份 Sheet", body:"可能 Sheet 已被刪除、分享連結帶錯了，或登入的不是有權限的帳號。", action:"確認登入帳號正確，再到設定重新選擇 Sheet；若是別人分享的，請對方重新傳連結並確認分享對象。", task:"確認 Sheet 是否還存在、連結是否正確、是否已分享給使用者登入的帳號；找到正確的表後，引導他在網站設定裡重新選擇。不要新建一張表冒充原表。" },
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方通知列重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
@@ -1447,7 +1447,7 @@
   function notifyRow(key, text, opts){
     opts = opts || {};
     // 可編輯模擬的 sig 不含文字：編輯中重渲染不重建節點，不丟焦點／游標。
-    var sig = (opts.editable ? "editable" : text) + "|" + (opts.helpCode||"") + "|" + (opts.action||"") + "|" + (opts.dismissible?"x":"") + "|" + (opts.spinner?"s":"") + "|" + (opts.editable?"e":"");
+    var sig = (opts.editable ? "editable" : text) + "|" + (opts.helpCode||"") + "|" + (opts.code||"") + "|" + (opts.action||"") + "|" + (opts.actionId||"") + "|" + (opts.dismissible?"x":"") + "|" + (opts.spinner?"s":"") + "|" + (opts.editable?"e":"");
     var el = notifyEls[key];
     if (el && el._sig === sig) return el;
     if (!el) {
@@ -1515,25 +1515,28 @@
         tail.appendChild(ehb);
       }
       span.appendChild(tail);
-    } else if (opts.helpCode) {
+    } else if (opts.helpCode || opts.code) {
       var comma = text.indexOf("，");
       var head = comma === -1 ? text : text.slice(0, comma);
       var rest = comma === -1 ? "" : text.slice(comma);
       span.appendChild(document.createTextNode(head));
       var code = document.createElement("span");
-      code.className = "notify-code"; code.textContent = "(" + opts.helpCode + ")";
+      code.className = "notify-code"; code.textContent = "(" + (opts.helpCode || opts.code) + ")";
       span.appendChild(code);
       span.appendChild(document.createTextNode(rest));
-      var hb = document.createElement("button");
-      hb.type = "button"; hb.className = "help"; hb.textContent = "協助"; hb.setAttribute("aria-label", "協助");
-      hb.addEventListener("click", function(){ openHelp(opts.helpCode); });
-      span.appendChild(hb);
+      if (opts.helpCode) {
+        var hb = document.createElement("button");
+        hb.type = "button"; hb.className = "help"; hb.textContent = "協助"; hb.setAttribute("aria-label", "協助");
+        hb.addEventListener("click", function(){ openHelp(opts.helpCode); });
+        span.appendChild(hb);
+      }
     } else span.textContent = text;
     el.appendChild(span);
     if (opts.action) {
       var ab = document.createElement("button");
       ab.type = "button"; ab.textContent = opts.action;
       ab.addEventListener("click", function(){
+        if (opts.onAction) { opts.onAction(); return; }
         if (state.needsPick || !sheetId()) { state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return; }
         if (!token()) { login("pill"); return; }
         fetchRecipes();
@@ -1547,7 +1550,7 @@
       el.appendChild(xb);
       if (!opts.editable) attachNotifySwipe(el, key); // 可編輯模擬不掛滑動關閉，選字／刪字不會誤觸
     }
-    el.classList.toggle("no-btn", !opts.helpCode && !opts.action && !opts.dismissible);
+    el.classList.toggle("no-btn", !opts.helpCode && !opts.code && !opts.action && !opts.dismissible);
     return el;
   }
   function dismissNotify(key){
@@ -1602,12 +1605,23 @@
     // 尚未授權（無快取跳設定頁「還差一步」區塊／有快取權限被收回在設定頁框起來說明）不跳錯誤通知重複；離線快取常駐列仍保留。
     if (state.syncFailed && !state.needsPick && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
       var helpCode = state.issueCode || "CB-SYNC-NET";
-      var syncText = helpCode === "CB-SYNC-401" ? "登入已到期，請延展後再同步"
-        : helpCode === "CB-SYNC-429" ? "同步失敗，請等幾分鐘再重試"
-        : helpCode === "CB-SYNC-404" ? "同步失敗，請到設定重新選擇"
-        : helpCode === "CB-DATA-001" ? "同步失敗，食譜表格式有問題"
-        : "同步失敗，請稍後重試";
-      dismissible.push(notifyRow("issue:" + helpCode, syncText, { helpCode: helpCode, dismissible: true }));
+      if (helpCode === "CB-SYNC-401") {
+        var simulated401 = (state.issueDetail || "").indexOf("（模擬）") === 0;
+        dismissible.push(notifyRow("issue:" + helpCode, "登入已到期", {
+          code: helpCode, action: "延展並同步", actionId: simulated401 ? "extend-sim" : "extend", dismissible: true,
+          onAction: function(){
+            if (simulated401) { toast("（模擬）延展並同步，不會真的登入"); return; }
+            if (!sheetId()) { state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); return; }
+            login("pill");
+          }
+        }));
+      } else {
+        var syncText = helpCode === "CB-SYNC-429" ? "同步失敗，請等幾分鐘再重試"
+          : helpCode === "CB-SYNC-404" ? "同步失敗，請到設定重新選擇"
+          : helpCode === "CB-DATA-001" ? "同步失敗，食譜表格式有問題"
+          : "同步失敗，請稍後重試";
+        dismissible.push(notifyRow("issue:" + helpCode, syncText, { helpCode: helpCode, dismissible: true }));
+      }
     }
     if (state.writeFailed && !state.dismissedNotify["write:CB-WRITE-001"])
       dismissible.push(notifyRow("write:CB-WRITE-001", "寫入失敗，請稍後重試", { helpCode: "CB-WRITE-001", dismissible: true }));
@@ -1955,7 +1969,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v178</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v179</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1989,7 +2003,7 @@
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示");
         }
-        devBtn("模擬同步失敗 401（通知條・延展）", function(){ devSyncNotice("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
+        devBtn("模擬同步失敗 401（通知條・延展並同步按鈕）", function(){ devSyncNotice("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
         devBtn("模擬同步失敗 403（常駐列提示・選擇 Sheet）", function(){ devSyncNotice("CB-SYNC-403", "（模擬）Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。"); });
         devBtn("模擬同步失敗 404（通知條・去設定重新選擇）", function(){ devSyncNotice("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); });
         devBtn("模擬同步失敗 429（通知條・等幾分鐘）", function(){ devSyncNotice("CB-SYNC-429", "（模擬）Sheets API 回 429：短時間請求太多。"); });
