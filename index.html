@@ -198,7 +198,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -1018,6 +1018,61 @@
     script.onerror = function(){ setIssue("CB-SYNC-NET", "Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); };
     document.head.appendChild(script);
   }
+  // 換表／首次選表先驗證：讀新表 recipes 表頭，正確才切換；失敗不切換、留在原表（首次選表留在設定頁）。
+  function validateAndSwitchSheet(newId){
+    var oldId = sheetId();
+    var t = token();
+    if (!t) { state.view = "login"; render(); return; }
+    if (newId === oldId) {
+      localStorage.setItem(LS.pickedSheetId, newId);
+      state.needsPick = false; state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = "";
+      state.view = "list"; state.error = "";
+      fetchRecipes();
+      return;
+    }
+    var seq = ++state.reqSeq;
+    state.loading = true; state.validating = true; render();
+    var tab = CFG.SHEET_TAB || "recipes";
+    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(newId) + "/values/" + encodeURIComponent(tab + "!A1:L1"), {
+      headers: { "Authorization": "Bearer " + t }
+    }).then(function(res){
+      if (seq !== state.reqSeq) return null;
+      if (!res.ok) throw httpIssue(res.status, res.status === 400);
+      return res.json();
+    }).then(function(data){
+      if (!data || seq !== state.reqSeq) return;
+      var header = (((data.values || [])[0]) || []).join(",");
+      if (header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor" && header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived")
+        throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
+      // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
+      state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
+      state.filters = { editor:"", platform:"", channel:"", time:"" };
+      state.openMenu = ""; state.fromCache = false; state.loading = false; state.validating = false;
+      state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = "";
+      localStorage.setItem(LS.sheetId, newId);
+      localStorage.setItem(LS.pickedSheetId, newId);
+      state.needsPick = false;
+      state.view = "list"; state.error = "";
+      fetchRecipes();
+    }).catch(function(err){
+      if (seq !== state.reqSeq) return;
+      state.loading = false; state.validating = false;
+      var code = err.code || "CB-SYNC-NET";
+      var detail = err.detail || ("網路請求失敗：" + (err.message || String(err)));
+      // 不切換：Sheet ID、列表、快取維持原表；首次選表（無舊表）留在設定頁
+      state.pickFailCode = code;
+      state.pickFailDetail = detail;
+      state.pickFail = code === "CB-DATA-001" ? "這張表格式不對，沒有切換"
+        : code === "CB-SYNC-403" ? "這張表沒有權限，沒有切換"
+        : code === "CB-SYNC-404" ? "找不到這張表，沒有切換"
+        : code === "CB-SYNC-401" ? "登入已到期，沒有切換"
+        : "讀不到這張表，沒有切換";
+      delete state.dismissedNotify["pickfail:" + code];
+      if (!oldId) { state.view = "settings"; state.needsPick = true; }
+      render();
+      if (!oldId) window.scrollTo(0,0);
+    });
+  }
   function openPicker(){
     if (!CFG.GOOGLE_API_KEY || !CFG.GOOGLE_PROJECT_NUMBER) {
       setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_API_KEY 或 GOOGLE_PROJECT_NUMBER。", "網站設定未完成，請聯絡維護者"); render(); return;
@@ -1046,12 +1101,7 @@
         .addView(sharedView)
         .setCallback(function(data){
           if (data.action === google.picker.Action.PICKED && data.docs && data.docs[0]) {
-            if (data.docs[0].id !== sheetId()) { state.recipes = []; state.editors = {}; state.tags = []; state.query = ""; state.filters = { editor:"", platform:"", channel:"", time:"" }; state.openMenu = ""; state.fromCache = false; state.reqSeq++; state.loading = false; }
-            localStorage.setItem(LS.sheetId, data.docs[0].id);
-            localStorage.setItem(LS.pickedSheetId, data.docs[0].id);
-            state.needsPick = false;
-            state.view = "list"; state.error = "";
-            fetchRecipes();
+            validateAndSwitchSheet(data.docs[0].id);
           }
         })
         .build();
@@ -1568,6 +1618,7 @@
   }
   function dismissNotify(key){
     if (key === "dev-long") { state.devEditableNotify = false; state.devLongText = ""; clearIssue(); }
+    if (key.indexOf("pickfail:") === 0) { state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = ""; }
     if (key.indexOf("notice:") === 0) {
       var n = (state.notices || []).filter(function(x){ return "notice:" + x.code === key; })[0];
       state.dismissedNotify[key] = n ? n.detail : true;
@@ -1604,7 +1655,7 @@
     if (!stack) return;
     var syncLabel = syncTimeLabel();
     var rows = []; // {key, el} 由上而下：同步中（暫態）→ 可關閉 → 常駐
-    if (state.loading) rows.push(notifyRow("loading", "同步中…", { spinner: true }));
+    if (state.loading) rows.push(notifyRow("loading", state.validating ? "驗證中…" : "同步中…", { spinner: true }));
     // 常駐：限一條，只有離線快取狀態，不能關閉。
     // 權限被收回（needsPick 且有快取）時改講無法存取＋選擇 Sheet，點按鈕去設定頁區塊；不另外跳錯誤通知。
     var persistent = null;
@@ -1615,6 +1666,8 @@
     }
     // 可關閉：同步失敗等錯誤、寫入失敗、一般問題、資料提醒（同代碼已合併），與離線快取並存
     var dismissible = [];
+    if (state.pickFail && !state.dismissedNotify["pickfail:" + state.pickFailCode])
+      dismissible.push(notifyRow("pickfail:" + state.pickFailCode, state.pickFail, { helpCode: state.pickFailCode, dismissible: true }));
     // 尚未授權（無快取跳設定頁「還差一步」區塊／有快取權限被收回在設定頁框起來說明）不跳錯誤通知重複；離線快取常駐列仍保留。
     if (state.syncFailed && !state.needsPick && !state.dismissedNotify["issue:" + (state.issueCode || "CB-SYNC-NET")]) {
       var helpCode = state.issueCode || "CB-SYNC-NET";
@@ -1747,7 +1800,8 @@
       HELP_ITEMS.forEach(function(item){
         var sec = $('<section class="help-item" id="help-' + item.code + '"></section>');
         var detail = "";
-        if (state.issueCode === item.code && state.issueDetail) detail = state.issueDetail;
+        if (state.pickFailCode === item.code && state.pickFailDetail) detail = state.pickFailDetail;
+        else if (state.issueCode === item.code && state.issueDetail) detail = state.issueDetail;
         else if (state.noticeCode === item.code && state.noticeDetail) detail = state.noticeDetail;
         sec.innerHTML = "<span class='help-code'>" + item.code + "</span>"
           + "<h3>" + esc(item.title) + "</h3>"
@@ -1982,7 +2036,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v180</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v181</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2005,7 +2059,7 @@
           devRestore();
           state.error = ""; state.syncFailed = false; state.needsPick = false; state.loading = false;
           state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; state.devScenario = "";
-          state.devEditableNotify = false; state.devLongText = "";
+          state.devEditableNotify = false; state.devLongText = ""; state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = ""; state.validating = false;
           if (notifyEls["dev-long"]) { notifyEls["dev-long"].remove(); delete notifyEls["dev-long"]; }
           clearIssue();
         }
@@ -2023,6 +2077,7 @@
         devBtn("模擬同步失敗 NET（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-NET", "（模擬）網路請求失敗。"); });
         devBtn("模擬同步失敗 500（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-500", "（模擬）Sheets API 回 HTTP 500。"); });
         devBtn("模擬同步失敗 DATA-001（通知條・格式有問題）", function(){ devSyncNotice("CB-DATA-001", "（模擬）Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu），或分頁名稱、表頭與約定格式不同。"); });
+        devBtn("模擬換表驗證失敗（格式不對・沒有切換）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.pickFail = "這張表格式不對，沒有切換"; state.pickFailCode = "CB-DATA-001"; state.pickFailDetail = "（模擬）新選的 Sheet recipes 第一列表頭與約定格式不同。"; render(); window.scrollTo(0,0); });
         devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡維護者"); render(); window.scrollTo(0,0); });
