@@ -116,6 +116,10 @@
   .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;line-height:1.3;font-weight:400;margin-left:6px;vertical-align:middle}
   .notify button.close{background:transparent;color:inherit;padding:3px 7px;font-size:14px;font-weight:400;line-height:1}
   .notify button:active{opacity:.8}
+  /* 新出現的通知滑入＋淡入（由下往上小幅位移）；只在節點新建時掛 enter，既有通知重繪不重播 */
+  @keyframes notify-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  .notify.enter{animation:notify-in .32s ease both}
+  @media (prefers-reduced-motion: reduce){.notify.enter{animation:none}}
   .status-spinner{width:14px;height:14px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;opacity:.85;animation:status-spin .8s linear infinite}
   @keyframes status-spin{to{transform:rotate(360deg)}}
   @media (prefers-reduced-motion: reduce){.status-spinner{animation:none}}
@@ -621,6 +625,13 @@
   function recipeImage(r){
     return validDishImage(r.imageUrl) || (window.RECIPE_IMAGES||{})[r.id] || "";
   }
+  // 新通知進場動畫：只在節點新建時呼叫，播完移除 enter，避免左右滑 transform 被動畫覆蓋、重繪重播。
+  function notifyEnter(el){
+    el.classList.add("enter");
+    var done = function(){ el.classList.remove("enter"); el.removeEventListener("animationend", done); };
+    el.addEventListener("animationend", done);
+    setTimeout(done, 400);
+  }
   // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
   var autoNotify = {};
   function toast(msg){
@@ -629,6 +640,7 @@
     if (ex) { clearTimeout(ex.timer); }
     else {
       var el = $('<div class="notify auto no-btn"><span class="notify-text">' + esc(msg) + "</span></div>");
+      notifyEnter(el);
       ex = autoNotify[msg] = { el: el, timer: null };
       var stack = document.getElementById("notify-stack");
       if (stack) stack.insertBefore(el, stack.firstChild);
@@ -1454,6 +1466,7 @@
       el = document.createElement("div");
       el.className = "notify";
       notifyEls[key] = el;
+      notifyEnter(el);
     }
     el._sig = sig;
     el.classList.toggle("dismissible", !!opts.dismissible);
@@ -1969,7 +1982,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v179</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v180</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
