@@ -111,7 +111,9 @@
   #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
   .notify{pointer-events:auto;display:flex;align-items:center;gap:4px;min-height:35px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:999px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
   .notify.no-btn{padding-right:14px}
-  /* 可關閉通知：簡單藥丸，文案縮短到一行放得下；不做 JS 量測縮寬、不截斷。 */
+  /* 可關閉通知：16px 圓角矩形，一行接近藥丸、兩行像小卡；寬度貼合內容、最多滿寬，靠左，不做 JS 量測縮寬、不截斷。常駐／自動消失維持藥丸。 */
+  .notify.dismissible{border-radius:16px;padding:8px 8px 8px 14px}
+  .notify.dismissible .notify-text{line-height:1.45}
   .notify-text{text-align:left;min-width:0;overflow-wrap:anywhere}
   .notify-code{font-size:7.5px;opacity:.65;margin-left:2px;letter-spacing:.02em;white-space:nowrap}
   .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block}
@@ -1890,7 +1892,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v162</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v163</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -1948,6 +1950,7 @@
         devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
         devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
+        devBtn("模擬長文案通知（非真實訊息）", function(){ devReset(); state.view = "list"; setIssue("CB-DATA-002", "（模擬）故意長文案，驗證小螢幕換行，不是真實訊息。", "這是一則故意寫得很長的模擬通知，用來確認小螢幕上換成兩到三行時版面仍然成立，請忽略內容"); render(); window.scrollTo(0,0); });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
