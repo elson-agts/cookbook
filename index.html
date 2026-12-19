@@ -1970,7 +1970,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v175</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v176</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2357,7 +2357,7 @@
 
   // 主動同步（下拉／點常駐列「同步」）失敗跳窗：判準是觸發動作，不是錯誤種類。
   // 標題講具體錯誤，內文兩句（現在狀態＋接下來怎麼做），錯誤碼小字＋協助 inline 融入內文；
-  // 下方只剩主要動作一顆（429 無），右上×／點背景可關閉。背景自動同步失敗維持通知條，不走這裡。
+  // 下方只剩主要動作一顆（429、DATA-001 無，格式沒修好前重試無用），右上×／點背景可關閉。背景自動同步失敗維持通知條，不走這裡。
   function showSyncFailureDialog(code, detail, simulated){
     if (document.querySelector(".auth-overlay")) return;
     var item = helpItem(code) || helpItem("CB-SYNC-500");
@@ -2376,7 +2376,7 @@
     var primary = code === "CB-SYNC-401" ? "延展並同步"
       : code === "CB-SYNC-403" ? "去設定"
       : code === "CB-SYNC-404" ? "去設定重新選擇"
-      : code === "CB-SYNC-429" ? ""
+      : code === "CB-SYNC-429" || code === "CB-DATA-001" ? ""
       : "重試";
     var ov = document.createElement("div");
     ov.className = "auth-overlay";
