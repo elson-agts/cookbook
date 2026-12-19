@@ -454,7 +454,7 @@
       var header = (allRows[0] || []).join(",");
       var notices = [];
       if (header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor" && header !== "id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived")
-        notices.push({ code:"CB-DATA-001", short:"資料格式提醒，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
+        notices.push({ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
       if (allRows.length > 1001)
         notices.push({ code:"CB-DATA-002", short:"食譜超過 1000 道，目前只顯示前 1000 道", detail:"食譜超過 1000 道，目前只顯示前 1000 道（共 " + (allRows.length - 1) + " 列）。" });
       state.recipes = rowsToRecipes(allRows.slice(1, 1001));
@@ -1957,7 +1957,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v168</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v169</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2016,9 +2016,9 @@
           setIssue("CB-SYNC-403", "（模擬）分享權限已被收回，離線快取仍可看。");
           render(); window.scrollTo(0,0);
         });
-        devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒，顯示可能不正確", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
+        devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
-        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"資料格式提醒，顯示可能不正確", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
+        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
         devBtn("模擬長文案通知（可點文字編輯，非真實訊息）", function(){ devReset(); state.view = "list"; state.devEditableNotify = true; state.devLongText = "這是一則故意寫得很長的模擬通知，用來確認小螢幕上換成兩到三行時版面仍然成立，請忽略內容"; setIssue("CB-DATA-002", "（模擬）故意長文案，點通知文字可直接編輯刪減，驗證版面變化，不是真實訊息。"); render(); window.scrollTo(0,0); });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
