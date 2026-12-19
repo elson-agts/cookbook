@@ -90,8 +90,8 @@
   .auth-dialog .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
   .auth-dialog .row button:active{opacity:.82}
   .auth-dialog .auth-close{position:absolute;top:10px;right:10px;appearance:none;border:none;background:none;color:var(--muted);font-size:22px;line-height:1;padding:8px;cursor:pointer}
-  .auth-dialog .auth-code{font-size:11px;color:var(--muted);letter-spacing:.04em;margin:-4px 0 12px}
-  .auth-dialog p + p{margin-top:12px}
+  .auth-dialog .auth-inline-code{font-size:10px;opacity:.65;letter-spacing:.02em;white-space:nowrap}
+  .auth-dialog .auth-inline-help{appearance:none;background:transparent;color:inherit;border:1px solid currentColor;border-radius:999px;padding:2px 10px;font-size:12.5px;line-height:1.3;cursor:pointer;margin-left:6px;vertical-align:middle;white-space:nowrap}
   .auth-dialog .row{flex-wrap:wrap}
   .auth-dialog .row button.main{flex:1.3}
   .pick-block{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 14px;margin-top:16px;box-shadow:var(--shadow)}
@@ -1970,7 +1970,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v174</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v175</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2356,15 +2356,23 @@
   });
 
   // 主動同步（下拉／點常駐列「同步」）失敗跳窗：判準是觸發動作，不是錯誤種類。
-  // 所有跳窗可關閉（右上×／點背景，下方不放「關閉」按鈕，最多主要動作＋協助兩顆）；背景自動同步失敗維持通知條，不走這裡。
+  // 標題講具體錯誤，內文兩句（現在狀態＋接下來怎麼做），錯誤碼小字＋協助 inline 融入內文；
+  // 下方只剩主要動作一顆（429 無），右上×／點背景可關閉。背景自動同步失敗維持通知條，不走這裡。
   function showSyncFailureDialog(code, detail, simulated){
     if (document.querySelector(".auth-overlay")) return;
     var item = helpItem(code) || helpItem("CB-SYNC-500");
     code = item.code;
-    var syncLabel = syncTimeLabel();
-    var body = item.body;
-    if (code === "CB-SYNC-401" && state.recipes.length)
-      body = "目前顯示的是離線快取" + (syncLabel ? "，上次同步 " + syncLabel : "") + "。延展登入後會同步最新食譜；關閉則繼續看目前的資料。";
+    var hasCache = !!state.recipes.length;
+    var cacheState = hasCache ? "目前顯示離線快取" : "目前還沒有可顯示的食譜";
+    var copy = {
+      "CB-SYNC-401": { title:"登入已到期", body: cacheState + "。延展登入後會重新同步" + (hasCache ? "，列表仍可離線看。" : "。") },
+      "CB-SYNC-403": { title:"Sheet 沒有權限", body: cacheState + "，暫時不能同步。請到設定重新選擇這張 Sheet，或確認分享權限。" },
+      "CB-SYNC-404": { title:"找不到食譜 Sheet", body: cacheState + "。原本的 Sheet 可能被刪除或移動，請到設定重新選擇。" },
+      "CB-SYNC-429": { title:"請求太頻繁", body: cacheState + "，資料沒有壞。請等幾分鐘再同步。" },
+      "CB-SYNC-NET": { title:"網路連不上", body: cacheState + "。請確認網路後再重試同步。" },
+      "CB-SYNC-500": { title:"Google 服務暫時異常", body: cacheState + "。請稍後再重試同步。" },
+      "CB-DATA-001": { title:"Sheet 格式不符", body: cacheState + "，顯示可能不正確。請看協助頁說明，再請 agent 檢查表頭。" }
+    }[code] || { title:item.title, body: cacheState + "。請稍後再重試同步。" };
     var primary = code === "CB-SYNC-401" ? "延展並同步"
       : code === "CB-SYNC-403" ? "去設定"
       : code === "CB-SYNC-404" ? "去設定重新選擇"
@@ -2374,13 +2382,11 @@
     ov.className = "auth-overlay";
     ov.innerHTML = '<div class="auth-dialog" role="alertdialog" aria-modal="true" aria-labelledby="auth-dialog-title">'
       + '<button type="button" class="auth-close" data-act="close" aria-label="關閉">×</button>'
-      + '<h2 id="auth-dialog-title">' + esc(item.title) + '</h2>'
-      + '<div class="auth-code">' + esc(code) + '</div>'
-      + '<p>' + esc(body) + '</p>'
-      + '<p>下一步：' + esc(item.action) + '</p>'
-      + '<div class="row"><button type="button" data-act="help">協助</button>'
-      + (primary ? '<button type="button" class="main" data-act="primary">' + esc(primary) + '</button>' : '')
-      + '</div></div>';
+      + '<h2 id="auth-dialog-title">' + esc(copy.title) + '</h2>'
+      + '<p>' + esc(copy.body) + ' <span class="auth-inline-code">' + esc(code) + '</span>'
+      + '<button type="button" class="auth-inline-help" data-act="help">協助</button></p>'
+      + (primary ? '<div class="row"><button type="button" class="main" data-act="primary">' + esc(primary) + '</button></div>' : '')
+      + '</div>';
     function close(){ ov.remove(); }
     ov.addEventListener("click", function(e){ if (e.target === ov) close(); });
     ov.querySelectorAll('[data-act="close"]').forEach(function(b){
