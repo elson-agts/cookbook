@@ -1191,6 +1191,7 @@
   function normalizeCartName(name){
     var n = String(name || "").trim().replace(/[：:、\s]+$/, "").trim();
     if (n === "鹽巴" || n === "食鹽") return "鹽";
+    if (n === "砂糖") return "糖";
     return n;
   }
   function parseCartIngredient(text){
@@ -1199,10 +1200,25 @@
     var pm = raw.match(/[（(]([^）)]*)[）)]/);
     if (pm) paren = pm[1].trim();
     var core = raw.split("（")[0].split("(")[0].trim();
-    var unitPattern = "(大匙|茶匙|湯匙|公克|公斤|毫升|公升|顆|個|片|克|杯|條|隻|尾|把|束|包|罐|瓶|根|朵|塊|盒|袋|份|碗|瓣|株|匙|勺|kg|g|ml|L|l)?";
-    var qtyPattern = "(\\d+(?:\\.\\d+)?|\\d+\\/\\d+|半)";
-    function qtyValue(v){ return v === "半" ? 0.5 : (v.indexOf("/") !== -1 ? parseInt(v, 10) / parseInt(v.split("/")[1], 10) : parseFloat(v)); }
-    var m = core.match(new RegExp("^(.+?)[\\s：:]*" + qtyPattern + "\\s*" + unitPattern + "\\s*$"));
+    var unitPattern = "(大匙|小匙|茶匙|湯匙|公克|公斤|毫升|公升|顆|個|片|克|杯|條|隻|尾|把|束|包|罐|瓶|根|朵|塊|盒|袋|份|碗|瓣|株|匙|勺|kg|g|ml|L|l)?";
+    var qtyPattern = "(\\d+(?:\\.\\d+)?|\\d+\\/\\d+|半|[一兩二三四五六七八九]十[一二三四五六七八九]?|十[一二三四五六七八九]?|[一兩二三四五六七八九])";
+    function qtyValue(v){
+      if (v === "半") return 0.5;
+      if (v.indexOf("/") !== -1) return parseInt(v, 10) / parseInt(v.split("/")[1], 10);
+      if (/^\d/.test(v)) return parseFloat(v);
+      var digits = { "一":1, "兩":2, "二":2, "三":3, "四":4, "五":5, "六":6, "七":7, "八":8, "九":9 };
+      if (v.indexOf("十") !== -1) {
+        var parts = v.split("十");
+        return (parts[0] ? digits[parts[0]] : 1) * 10 + (parts[1] ? digits[parts[1]] : 0);
+      }
+      return digits[v];
+    }
+    // 範圍數量（如鹽：1-2茶匙）保留文字、不加總，名稱仍正確歸鹽
+    var m = core.match(new RegExp("^(.+?)[\\s：:]*(\\d+(?:\\.\\d+)?\\s*[-~～－]\\s*\\d+(?:\\.\\d+)?\\s*" + unitPattern + ")\\s*$"));
+    if (m && normalizeCartName(m[1])) {
+      return { name: normalizeCartName(m[1]), n: null, unit: "", amountText: m[2].replace(/\s+/g, ""), note: paren };
+    }
+    m = core.match(new RegExp("^(.+?)[\\s：:]*" + qtyPattern + "\\s*" + unitPattern + "\\s*$"));
     if (m && normalizeCartName(m[1])) {
       return { name: normalizeCartName(m[1]), n: qtyValue(m[2]), unit: m[3] || "", amountText: "", note: paren };
     }
@@ -1221,7 +1237,7 @@
   function cartCategoryOf(name){
     var n = normalizeCartName(name);
     if (/^(水|鹽|糖|食用油|油|米|麵粉|澱粉)$/.test(n)) return "家庭常備";
-    if (/洋蔥/.test(n)) return "菜類";
+    if (/洋蔥|香菇|香菜/.test(n)) return "菜類";
     if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒/.test(n)) return "調味料";
     if (/肉|雞|豬|牛|羊|蝦|魚|蛤|蛋|海鮮|貝/.test(n)) return "肉類";
     if (/菜|菇|瓜|豆|茄|椒|蘿蔔|芹|葉/.test(n)) return "菜類";
@@ -1236,14 +1252,13 @@
         totals[p.unit] += p.n;
       }
     });
-    if (units.length) {
-      return item.name + "：" + units.map(function(u){ return formatCartQty(totals[u]) + u; }).join("＋");
-    }
     var amounts = [];
     item.parsed.forEach(function(p){
       if (p.amountText && amounts.indexOf(p.amountText) === -1) amounts.push(p.amountText);
     });
-    return amounts.length ? item.name + "：" + amounts.join("、") : item.name;
+    // 數字數量與適量／範圍等文字並存時一併顯示，不吞掉任何一邊
+    var parts = units.map(function(u){ return formatCartQty(totals[u]) + u; }).concat(amounts);
+    return parts.length ? item.name + "：" + parts.join("＋") : item.name;
   }
   function cartRefNote(p){
     var parts = [];
@@ -2475,7 +2490,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v198</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v199</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
