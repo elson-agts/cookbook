@@ -1129,6 +1129,13 @@
     toast("已匯入菜單" + (skipped ? "，跳過已刪除 " + skipped + " 道" : "") + menuPendingNote());
   }
   function openImportDialog(entry){
+    var current = loadMenu();
+    var keep = entry.ids.filter(function(id){ return historyRecipeStatus(id) !== "deleted"; });
+    // 目前菜單是空的：直接放入進菜單頁，不跳合併/取代確認（已刪除跳過邏輯在 importHistory 內保留）。
+    if (!current.length) { importHistory(entry, "replace"); return; }
+    // 內容相同：直接進菜單頁，不改任何東西。
+    var same = current.length === keep.length && current.every(function(id){ return keep.indexOf(id) !== -1; });
+    if (same) { state.view = "menu"; render(); window.scrollTo(0,0); return; }
     var overlay = $('<div class="overlay"></div>');
     var prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -2533,7 +2540,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v213</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v214</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
