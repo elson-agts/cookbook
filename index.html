@@ -486,6 +486,8 @@
         notices.push({ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
       if (allRows.length > 1001)
         notices.push({ code:"CB-DATA-002", short:"食譜超過 1000 道，目前只顯示前 1000 道", detail:"食譜超過 1000 道，目前只顯示前 1000 道（共 " + (allRows.length - 1) + " 列）。" });
+      var beforeArchived = {};
+      state.recipes.forEach(function(r){ beforeArchived[r.id || ("__row" + r.row)] = !!r.archived; });
       state.recipes = rowsToRecipes(allRows.slice(1, 1001));
       var seenIds = {}, dup = false;
       state.recipes.forEach(function(r){ if (r.id && seenIds[r.id]) dup = true; seenIds[r.id] = true; });
@@ -514,6 +516,16 @@
       if (dirty) writeMenu();
       mergeRemoteHistory(vr.length > 3 ? ((vr[3] && vr[3].values) || []) : null);
       applyPendingArchive();
+      // 同步帶回不同的封存狀態（不是自己待同步的那幾道）：封存復原失效。
+      var pendingArch = loadPendingArchive();
+      state.recipes.forEach(function(r){
+        var k = r.id || ("__row" + r.row);
+        if (k in beforeArchived && beforeArchived[k] !== !!r.archived && !pendingArch[k]) clearArchiveUndo();
+      });
+      if (hasArchiveUndo() && archiveUndoStack.some(function(k){
+        var r = state.recipes.filter(function(x){ return (x.id || ("__row" + x.row)) === k; })[0];
+        return !r || !r.archived;
+      })) clearArchiveUndo();
       state.fromCache = false;
       state.needsPick = false;
       try {
@@ -722,8 +734,43 @@
     saveMenuMeta(meta); saveMenu(target.slice()); syncMenu();
     return true;
   }
+  // 已存菜單刪除復原、食譜列表封存復原：邊界比照菜單復原（只存記憶體、不設時限、
+  // 連續一層層、進詳情返回保留、離開該頁或其他變更失效，render 時判斷離開）。
+  var historyUndoStack = [], historyUndoSheet = "";
+  function clearHistoryUndo(){ historyUndoStack = []; historyUndoSheet = ""; }
+  function hasHistoryUndo(){ return historyUndoStack.length > 0 && historyUndoSheet === sheetId(); }
+  function pushHistoryUndo(entry){
+    if (historyUndoSheet !== sheetId()) { historyUndoStack = []; historyUndoSheet = sheetId(); }
+    historyUndoStack.push(JSON.parse(JSON.stringify(entry)));
+  }
+  function undoHistoryDelete(){
+    if (!hasHistoryUndo()) return false;
+    var entry = historyUndoStack.pop();
+    var cur = loadHistory().filter(function(e){ return e.id === entry.id; })[0];
+    if (cur && cur.status !== "deleted") return true; // 已被同步帶回，不必再寫
+    upsertHistory({ id: entry.id, ids: entry.ids, titles: entry.titles, uses: entry.uses,
+      createdAt: entry.createdAt, updatedAt: new Date().toISOString(), status: "active",
+      synced: cur ? cur.synced : entry.synced }, "update", true);
+    return true;
+  }
+  var archiveUndoStack = [], archiveUndoSheet = "";
+  function clearArchiveUndo(){ archiveUndoStack = []; archiveUndoSheet = ""; }
+  function hasArchiveUndo(){ return archiveUndoStack.length > 0 && archiveUndoSheet === sheetId(); }
+  function pushArchiveUndo(r){
+    if (archiveUndoSheet !== sheetId()) { archiveUndoStack = []; archiveUndoSheet = sheetId(); }
+    archiveUndoStack.push(r.id || ("__row" + r.row));
+  }
+  function undoArchive(){
+    if (!hasArchiveUndo()) return false;
+    var key = archiveUndoStack.pop();
+    var r = state.recipes.filter(function(x){ return (x.id || ("__row" + x.row)) === key; })[0];
+    if (!r || !r.archived) return true; // 已不在表上或已被同步取消封存
+    setArchived(r, false, "已復原");
+    return true;
+  }
+  var UNDO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg>';
   function setMenuItem(id, active, keepUndo){
-    if (!keepUndo) clearMenuUndo();
+    if (!keepUndo) { clearMenuUndo(); clearHistoryUndo(); clearArchiveUndo(); }
     var meta = loadMenuMeta();
     meta[id] = { t: new Date().toISOString(), status: active ? "active" : "removed" };
     saveMenuMeta(meta);
@@ -734,7 +781,7 @@
     return m;
   }
   function clearMenuItems(keepUndo){
-    if (!keepUndo) clearMenuUndo();
+    if (!keepUndo) { clearMenuUndo(); clearHistoryUndo(); clearArchiveUndo(); }
     var meta = loadMenuMeta(), now = new Date().toISOString();
     loadMenu().forEach(function(id){ meta[id] = { t: now, status: "removed" }; });
     saveMenuMeta(meta); saveMenu([]); syncMenu();
@@ -793,8 +840,10 @@
   function archiveQueueId(r){ return r.id || ("__row" + r.row); }
   function queueArchive(r, val){
     var q = loadPendingArchive();
-    q[archiveQueueId(r)] = { archived: !!val, t: new Date().toISOString(), row: r.row };
+    var t = new Date().toISOString();
+    q[archiveQueueId(r)] = { archived: !!val, t: t, row: r.row };
     savePendingArchive(q);
+    return t;
   }
   function applyPendingArchive(){
     var q = loadPendingArchive();
@@ -821,28 +870,29 @@
       var cur = loadPendingArchive(sid);
       done.forEach(function(k){ if (cur[k] && cur[k].t === q[k].t) delete cur[k]; });
       savePendingArchive(cur, sid);
+      if (Object.keys(cur).length) { flushPendingArchive(sid); return; } // 寫入期間又有新變更（例如復原），接著寫
       toast("待同步的封存已更新到 Sheet");
     }).catch(function(err){
       markWriteFailure("待同步封存寫回 Sheet 失敗（" + (err.message || err) + "），佇列保留，下次同步再試。", "封存寫入失敗，待同步");
     });
   }
-  function setArchived(r, val){
+  function setArchived(r, val, labelOverride){
     r.archived = val; render();
     try { if (sheetId()) localStorage.setItem(cacheKey(), JSON.stringify(state.recipes)); } catch(e){}
-    var label = val ? "已封存" : "已取消封存";
+    var label = labelOverride || (val ? "已封存" : "已取消封存");
+    var queuedAt = queueArchive(r, val); // 先進佇列：寫入未完成就復原時，新狀態不會被舊寫入蓋掉
     if (!token() || navigator.onLine === false) {
-      queueArchive(r, val);
       toast(label + "但離線中，請同步資料");
       return;
     }
     sheetWrite((CFG.SHEET_TAB||"recipes") + "!L" + r.row, [[val ? "TRUE" : ""]])
       .then(function(){
-        var q = loadPendingArchive();
-        if (q[archiveQueueId(r)]) { delete q[archiveQueueId(r)]; savePendingArchive(q); }
+        var q = loadPendingArchive(), e = q[archiveQueueId(r)];
+        if (e && e.t === queuedAt) { delete q[archiveQueueId(r)]; savePendingArchive(q); }
+        else if (e) { flushPendingArchive(sheetId()); return; } // 已有更新的狀態待寫
         clearWriteFailure(); toast(label);
       })
       .catch(function(err){
-        queueArchive(r, val);
         if (/HTTP (401|403)/.test(String(err && err.message || "")))
           markWriteFailure("封存寫入被拒（" + err.message + "），已先本機標記待同步。", "寫入失敗，已本機待同步");
         else
@@ -949,6 +999,10 @@
     });
     Object.keys(remote).forEach(function(id){ if (!seen[id]) out.push(remote[id]); });
     saveHistory(out);
+    // 同步帶回不同的已存菜單集合（新增／被刪／復原的被帶回）：刪除復原失效。
+    var beforeActive = local.filter(function(e){ return e.status !== "deleted"; }).map(function(e){ return e.id; }).sort().join(",");
+    var afterActive = out.filter(function(e){ return e.status !== "deleted"; }).map(function(e){ return e.id; }).sort().join(",");
+    if (beforeActive !== afterActive) clearHistoryUndo();
   }
   function sheetAppend(range, values){
     var t = token(); if (!t) return Promise.reject(new Error("no token"));
@@ -1035,13 +1089,15 @@
       saveHistory(list);
       clearWriteFailure();
       if (state.view === "history" || state.view === "menu") render();
+      if (list.some(function(e){ return e.pending; })) flushPendingHistory(); // 寫入期間又有新變更（例如復原刪除），接著寫
     }).catch(function(err){
       _historyFlushing = false;
       if (String(err && err.message) === "sheet changed") return;
       markWriteFailure("已存菜單寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。", "已存菜單寫入失敗，待同步");
     });
   }
-  function upsertHistory(entry, pendingKind){
+  function upsertHistory(entry, pendingKind, keepUndo){
+    if (!keepUndo) clearHistoryUndo();
     var list = loadHistory(), found = false;
     list = list.map(function(e){ if (e.id === entry.id) { found = true; return entry; } return e; });
     if (!found) list.push(entry);
@@ -1137,8 +1193,9 @@
   function deleteHistory(entry){
     if (!confirm("確定刪除這份已存菜單？同一份 Sheet 的人都會看不到。")) return;
     var now = new Date().toISOString();
+    pushHistoryUndo(entry);
     upsertHistory({ id: entry.id, ids: entry.ids, titles: entry.titles,
-      uses: entry.uses, createdAt: entry.createdAt, updatedAt: now, status: "deleted", synced: entry.synced }, "update");
+      uses: entry.uses, createdAt: entry.createdAt, updatedAt: now, status: "deleted", synced: entry.synced }, "update", true);
     toast("已刪除已存菜單" + menuPendingNote());
     render();
   }
@@ -1154,7 +1211,7 @@
       else keep.push(id);
     });
     if (!keep.length) { toast("這份菜單的食譜都已刪除，跳過 " + skipped + " 道，無法匯入"); return; }
-    clearMenuUndo();
+    clearMenuUndo(); clearHistoryUndo(); clearArchiveUndo();
     var meta = loadMenuMeta(), now = new Date().toISOString();
     if (mode === "replace") {
       loadMenu().forEach(function(id){ if (keep.indexOf(id) === -1) meta[id] = { t: now, status: "removed" }; });
@@ -2269,6 +2326,8 @@
   }
   function render(){
     if (state.view !== "menu" && !(state.view === "detail" && state.detailFrom === "menu")) clearMenuUndo();
+    if (state.view !== "history" && !(state.view === "detail" && state.detailFrom === "history")) clearHistoryUndo();
+    if (state.view !== "list" && !(state.view === "detail" && state.detailFrom === "list")) clearArchiveUndo();
     syncHeaderHeight();
     if (state.view !== "list") { _toolsHidden = false; _lastY = null; _scrollAccum = 0; }
     var loggedIn = !!token();
@@ -2431,7 +2490,7 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單、左滑「編輯」可匯入菜單重新編輯，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單、左滑「編輯」可匯入菜單重新編輯，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2587,7 +2646,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v217</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v218</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2817,7 +2876,14 @@
       var backH = $('<button class="icon-btn" style="margin-bottom:12px">← 回菜單</button>');
       backH.addEventListener("click", function(){ state.view="menu"; render(); window.scrollTo(0,0); });
       app.appendChild(backH);
-      app.appendChild($('<h2 style="margin:0 0 12px">已存菜單</h2>'));
+      var histHead = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
+      histHead.innerHTML = "<h2 style='margin:0'>已存菜單</h2>";
+      if (hasHistoryUndo()) {
+        var histUndoBtn = $('<button class="text-btn">' + UNDO_ICON + '復原</button>');
+        histUndoBtn.addEventListener("click", function(){ if (undoHistoryDelete()) { render(); toast("已復原" + menuPendingNote()); } });
+        histHead.appendChild(histUndoBtn);
+      }
+      app.appendChild(histHead);
       var filterBar = $('<div class="hist-filter"></div>');
       [["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].forEach(function(pr){
         var fb = $('<button class="tag' + (state.historyFilter === pr[1] ? " on" : "") + '">' + pr[0] + "</button>");
@@ -2990,8 +3056,13 @@
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
     var metaText = "共 " + state.recipes.length + " 道";
     if (list.length !== state.recipes.length) metaText += "・符合 " + list.length + " 道";
-    var metaRow = $('<div class="meta"></div>');
-    metaRow.textContent = metaText;
+    var metaRow = $('<div class="meta" style="display:flex;justify-content:space-between;align-items:center"></div>');
+    metaRow.innerHTML = "<span>" + esc(metaText) + "</span>";
+    if (hasArchiveUndo()) {
+      var archUndoBtn = $('<button class="text-btn" style="min-height:36px;padding:6px 8px;margin:-6px -8px -6px 0">' + UNDO_ICON + '復原</button>');
+      archUndoBtn.addEventListener("click", function(){ undoArchive(); });
+      metaRow.appendChild(archUndoBtn);
+    }
     app.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && state.needsPick)
@@ -3018,14 +3089,14 @@
         + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
       var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin:12px 0"></div>');
       var archBtn = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg><span>封存</span></button>');
-      archBtn.addEventListener("click", function(){ setArchived(r, true); });
+      archBtn.addEventListener("click", function(){ pushArchiveUndo(r); setArchived(r, true); });
       var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span>加入菜單</span></button>');
       addBtn.addEventListener("click", function(){
         var m = loadMenu(); if (m.indexOf(r.id) === -1) { m = setMenuItem(r.id, true); toast("已加入菜單（共 " + m.length + " 道）" + menuPendingNote()); } else toast("已在菜單");
         if (card._swipeClose) card._swipeClose();
       });
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
-      attachSwipe(card, true, true, function(){ state.currentId = r.id; state.view = "detail"; render(); window.scrollTo(0,0); });
+      attachSwipe(card, true, true, function(){ state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0); });
       wrap.appendChild(addBtn); wrap.appendChild(archBtn); wrap.appendChild(card);
       app.appendChild(wrap);
     });
