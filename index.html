@@ -49,8 +49,10 @@
   .chip{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--muted)}
   .empty,.notice{text-align:center;color:var(--muted);padding:48px 20px}
   .notice p{margin:8px 0}
-  .primary{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:13px 22px;font-size:16px;cursor:pointer;margin-top:14px}
+  .primary{appearance:none;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);border-radius:14px;padding:13px 22px;font-size:16px;cursor:pointer;margin-top:14px}
   .primary:active{opacity:.85}
+  .secondary{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:13px 22px;font-size:16px;cursor:pointer}
+  .secondary:active{opacity:.7}
   .detail h2{font-size:26px;margin:6px 0 4px}
   .detail h3{font-size:17px;margin:24px 0 8px;color:var(--accent)}
   .detail ul{margin:0;padding-left:20px}
@@ -101,7 +103,7 @@
   .todo input{width:22px;height:22px;accent-color:var(--accent);flex:none}
   .todo.done span{text-decoration:line-through;color:var(--muted)}
   .sheet .row{display:flex;gap:10px;margin-top:16px}
-  .sheet .row button{flex:1;appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;font-size:15px;cursor:pointer}
+  .sheet .row button{flex:1;appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:12px;font-size:15px;cursor:pointer}
   .sheet .row button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   /* 系統訊息通知列：常駐（限一條）／可關閉（x＋左右滑）／自動消失（不列入三條上限） */
   #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
@@ -1122,12 +1124,17 @@
     function closeOverlay(){ overlay.remove(); document.body.style.overflow = prevOverflow; }
     var sheet = $('<div class="sheet"></div>');
     sheet.style.position = "relative";
+    var dishNames = entry.ids.map(function(id, i){
+      var st = historyRecipeStatus(id);
+      var title = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
+      return title + (st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "");
+    }).join("、");
     sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3>匯入菜單</h3>"
-      + "<div class='hint'>" + esc(historyUsesTitle(entry)) + "（共 " + entry.ids.length + " 道）</div>";
+      + "<div class='hint'>共 " + entry.ids.length + " 道：" + esc(dishNames) + "</div>";
     sheet.querySelector("button").addEventListener("click", closeOverlay);
     var replaceBtn = $('<button class="primary" style="display:block;width:100%">取代目前菜單</button>');
     replaceBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "replace"); });
-    var mergeBtn = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin-top:10px">合併到目前菜單</button>');
+    var mergeBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">合併到目前菜單</button>');
     mergeBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "merge"); });
     sheet.appendChild(replaceBtn); sheet.appendChild(mergeBtn);
     overlay.appendChild(sheet);
@@ -2263,7 +2270,7 @@
       });
       coSec.appendChild(promptBtn);
       if (sheetId()) {
-        var linkBtn = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:13px 22px;border-radius:14px;font-size:16px">複製帶 Sheet ID 的連結</button>');
+        var linkBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">複製帶 Sheet ID 的連結</button>');
         linkBtn.addEventListener("click", function(){
           aboutCopy(location.origin + location.pathname + "?sheet=" + encodeURIComponent(sheetId()), "已複製帶 Sheet ID 的連結");
         });
@@ -2318,7 +2325,7 @@
         if (pickedBlock) {
           scenarioHtml = "<p class='hint'>目前使用的 Sheet ID：" + esc(displaySheetId) + "</p>"
             + "<p class='hint'>想換一張表，再選一次即可。</p>";
-          pickLabel = "換一張表"; pickClass = "icon-btn";
+          pickLabel = "換一張表"; pickClass = "secondary";
         } else if (offlineCacheBlock) {
           scenarioHtml = "<p class='hint'>目前顯示離線快取。登入後可同步或換表。</p>"
             + (displaySheetId ? "<p class='hint'>離線快取來源 Sheet ID：" + esc(displaySheetId) + "</p>" : "");
@@ -2335,7 +2342,7 @@
           scenarioBox.innerHTML = scenarioHtml;
           wrap.appendChild(scenarioBox);
         }
-        var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "icon-btn" ? ' style="padding:11px 22px;font-size:16px"' : "") + '>' + pickLabel + '</button>');
+        var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "secondary" ? ' style="padding:11px 22px"' : "") + '>' + pickLabel + '</button>');
         pickBtn.addEventListener("click", function(){
           if (state.devScenario) { toast("（模擬）" + pickLabel); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
@@ -2364,7 +2371,7 @@
         copyText(location.origin + location.pathname, "已複製應用連結");
       });
       shareBox.appendChild(shareBtn);
-      var shareSheetBtn = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:13px 22px;border-radius:14px;font-size:16px">複製帶 Sheet ID 的連結</button>');
+      var shareSheetBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">複製帶 Sheet ID 的連結</button>');
       shareSheetBtn.addEventListener("click", function(){
         var id = sheetId();
         if (!id) { toast("還沒有選擇 Sheet"); return; }
@@ -2415,7 +2422,7 @@
       });
       wrap.appendChild(clearBox);
       var actions = $('<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:14px"></div>');
-      var btnStyle = "padding:11px 22px;font-size:16px";
+      var btnStyle = "padding:11px 22px;font-size:16px;border-radius:14px";
       clearBtn.setAttribute("style", btnStyle);
       actions.appendChild(clearBtn);
       var out = $('<button class="icon-btn" style="' + btnStyle + '">' + (token() ? "登出此食譜 App" : "登出並清除本機資料") + '</button>');
@@ -2426,7 +2433,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v189</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v191</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2438,7 +2445,7 @@
         devBox.innerHTML = "<h3 style='margin:0 0 6px'>開發者介面（模擬）</h3>"
           + "<p class='hint'>只影響本機畫面，不會改 token、Sheet 或快取資料。同步失敗模擬只顯示通知條，不會真的登入或同步。</p>";
         function devBtn(label, fn){
-          var b = $('<button class="icon-btn" style="display:block;width:100%;margin-top:10px;padding:11px 16px;font-size:15px;text-align:left">' + label + '</button>');
+          var b = $('<button class="secondary" style="display:block;width:100%;margin-top:10px;padding:11px 16px;font-size:15px;text-align:left">' + label + '</button>');
           b.addEventListener("click", fn);
           devBox.appendChild(b);
         }
@@ -2601,7 +2608,7 @@
       again.addEventListener("click", function(){ pickRandom(state.randomTag); render(); });
       againRow.appendChild(again);
       if (state.randomTag) {
-        var allBtn = $('<button class="icon-btn" style="border-radius:14px;padding:13px 18px;font-size:16px">全部隨機</button>');
+        var allBtn = $('<button class="secondary" style="padding:13px 18px">全部隨機</button>');
         allBtn.addEventListener("click", function(){ pickRandom(""); render(); });
         againRow.appendChild(allBtn);
       }
@@ -2685,7 +2692,7 @@
           + "<div class='sub' style='margin-top:6px;line-height:1.7'>" + dishLine + "</div>"
           + (entry.pending ? "<div class='sub' style='margin-top:4px'>待同步</div>" : "");
         var btnRow = $('<div style="display:flex;gap:8px;margin-top:12px"></div>');
-        var cartBtn = $('<button class="icon-btn" style="flex:1;padding:11px">採買清單</button>');
+        var cartBtn = $('<button class="secondary" style="flex:1;padding:11px">採買清單</button>');
         cartBtn.addEventListener("click", function(){
           var keep = [], skipped = 0;
           entry.ids.forEach(function(id){
@@ -2747,14 +2754,14 @@
           openCart(cid);
         });
         app.appendChild(genBtn);
-        var saveHistBtn = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin-top:10px">儲存菜單</button>');
+        var saveHistBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">儲存菜單</button>');
         saveHistBtn.addEventListener("click", openSaveMenuDialog);
         app.appendChild(saveHistBtn);
-        var clearMenu = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin-top:10px">清空菜單</button>');
+        var clearMenu = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">清空菜單</button>');
         clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
         app.appendChild(clearMenu);
       }
-      var histLink = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin-top:10px">歷史菜單</button>');
+      var histLink = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">歷史菜單</button>');
       histLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
       app.appendChild(histLink);
       return;
@@ -2834,7 +2841,7 @@
       app.appendChild(wrap);
     });
     if (list.length > state.showCount) {
-      var moreBtn = $('<button class="icon-btn" style="display:block;width:100%;padding:13px;margin:6px 0 20px">載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
+      var moreBtn = $('<button class="secondary" style="display:block;width:100%;margin:6px 0 20px">載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
       moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
       app.appendChild(moreBtn);
     }
