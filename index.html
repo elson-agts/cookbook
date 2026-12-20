@@ -1452,6 +1452,17 @@
       location.href = "https://line.me/R/share?text=" + encodeURIComponent(text);
     });
     rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn); sheet.appendChild(rowBtns);
+    var row2 = $('<div class="row"></div>');
+    var resetBtn = $('<button>重置清單</button>');
+    resetBtn.addEventListener("click", function(){
+      // 只取消這道料理的勾選並寫回它自己的本機紀錄，不離開清單、不影響其他料理。
+      Object.keys(done).forEach(function(k){ done[k] = false; });
+      try { localStorage.setItem(key, JSON.stringify(done)); } catch(e){}
+      listBox.querySelectorAll("input[type='checkbox']").forEach(function(cb){ cb.checked = false; });
+      listBox.querySelectorAll(".todo").forEach(function(row){ row.classList.remove("done"); });
+      toast("已重置購買清單");
+    });
+    row2.appendChild(resetBtn); sheet.appendChild(row2);
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
@@ -2518,7 +2529,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v203</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v204</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
