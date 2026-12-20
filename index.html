@@ -228,10 +228,10 @@
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方通知列重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
     { code:"CB-SYNC-500", title:"Google 服務暫時異常", body:"Google 那邊暫時出問題，或回了無法分類的錯誤。已同步過的食譜可以離線看。", action:"稍後再下拉同步；一直失敗就把代碼與技術細節給你的 agent 看。", task:"依技術細節判斷是暫時性服務問題還是 Sheet 本身的問題；暫時性問題引導使用者稍後重試，不要改動 Sheet 內容。" },
-    { code:"CB-DATA-001", title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。menu_history 是網站存歷史菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取並在需要寫入時遷移／建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
+    { code:"CB-DATA-001", title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。menu_history 是網站存已存菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取並在需要寫入時遷移／建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
     { code:"CB-DATA-002", title:"資料提醒（重複或超過上限）", body:"表裡有重複的食譜 id（詳情可能開到另一道），或食譜超過 1000 道、目前只顯示前 1000 道。", action:"把下面提示詞複製給你的 agent，請它盤點重複 id 並回報；超過上限時先不要刪資料，討論後再處理。", task:"盤點 recipes 分頁裡重複的 id 與總列數，列出重複的料理名稱與列號給使用者確認；未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
     { code:"CB-DATA-003", title:"離線快取存不了", body:"這台裝置的瀏覽器空間不足，這次同步的食譜沒能存成離線快取；資料照常顯示，但離線時可能看不到最新版。", action:"清理瀏覽器空間，或在設定清除離線快取後再同步一次。", task:"協助使用者釋放瀏覽器儲存空間（例如清除其他網站資料），或引導他在網站設定清除離線快取後重新同步；不要刪除 Sheet 裡的食譜。" },
-    { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單或歷史菜單的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與歷史不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history 分頁或封存欄位來繞過；歷史刪除是 tombstone 標記，不要刪列。" },
+    { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單或已存菜單的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
     { code:"CB-CONFIG-001", title:"網站設定未完成", body:"這個網站的登入或檔案選擇器設定不完整（例如缺少 Client ID 或 API 金鑰），不是你的食譜資料有問題。", action:"把代碼給網站維護者或你的 agent，請它檢查部署設定。", task:"檢查 cookbook 網站 config.js 的 GOOGLE_CLIENT_ID、GOOGLE_API_KEY、GOOGLE_PROJECT_NUMBER 是否齊全且與 Google Cloud 專案一致；不要把任何密鑰寫進公開 repo。" }
   ];
   function helpItem(code){ return HELP_ITEMS.filter(function(x){ return x.code === code; })[0] || null; }
@@ -833,7 +833,7 @@
   }
   function syncMenu(){ writeMenu(); }
   function menuPendingNote(){ return (!token() || navigator.onLine === false) ? "（待同步）" : ""; }
-  // ===== 歷史菜單 =====
+  // ===== 已存菜單 =====
   // 內容 ID：食譜 ID 排序後 hash，順序不同、菜色相同 = 同一份菜單。
   function menuContentId(ids){
     var sorted = ids.slice().sort();
@@ -1000,7 +1000,7 @@
     }).catch(function(err){
       _historyFlushing = false;
       if (String(err && err.message) === "sheet changed") return;
-      markWriteFailure("歷史菜單寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。", "歷史菜單寫入失敗，待同步");
+      markWriteFailure("已存菜單寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。", "已存菜單寫入失敗，待同步");
     });
   }
   function upsertHistory(entry, pendingKind){
@@ -1026,7 +1026,7 @@
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return (rank[b.meal]||0) - (rank[a.meal]||0);
     });
-    return uses.length ? uses.map(useLabel).join("、") : "歷史菜單";
+    return uses.length ? uses.map(useLabel).join("、") : "已存菜單";
   }
   function openSaveMenuDialog(){
     var ids = loadMenu();
@@ -1068,7 +1068,7 @@
         var uses = unionUses(existing.uses, [{ date: date, meal: meal }]);
         upsertHistory({ id: contentId, ids: existing.ids, titles: existing.titles,
           uses: uses, createdAt: existing.createdAt || now, updatedAt: now, status: "active", synced: existing.synced }, "update");
-        toast("已更新歷史菜單" + menuPendingNote());
+        toast("已更新已存菜單" + menuPendingNote());
       } else {
         upsertHistory({ id: contentId,
           ids: recipes.map(function(r){ return r.id; }),
@@ -1084,11 +1084,11 @@
     document.body.appendChild(overlay);
   }
   function deleteHistory(entry){
-    if (!confirm("確定刪除這份歷史菜單？同一份 Sheet 的人都會看不到。")) return;
+    if (!confirm("確定刪除這份已存菜單？同一份 Sheet 的人都會看不到。")) return;
     var now = new Date().toISOString();
     upsertHistory({ id: entry.id, ids: entry.ids, titles: entry.titles,
       uses: entry.uses, createdAt: entry.createdAt, updatedAt: now, status: "deleted", synced: entry.synced }, "update");
-    toast("已刪除歷史菜單" + menuPendingNote());
+    toast("已刪除已存菜單" + menuPendingNote());
     render();
   }
   function historyRecipeStatus(id){
@@ -1514,7 +1514,7 @@
       "1. 新建一個 Google 試算表，名稱「cookbook」",
       "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor, archived（archived 是網站封存用的，寫食譜時留空）",
       "3. 建立 menu 分頁，表頭：recipe_id, added_at, added_by, updated_at, status（網站同步菜單用，不要手動改）",
-      "4. 建立 menu_history 分頁，表頭：content_id, recipe_ids, titles, uses, created_at, updated_at, status（網站同步歷史菜單用，沒有名稱欄，日期與餐別記在 uses；不要手動改、不要刪列；舊表沒有這個分頁時網站需要時會自己建立）",
+      "4. 建立 menu_history 分頁，表頭：content_id, recipe_ids, titles, uses, created_at, updated_at, status（網站同步已存菜單用，沒有名稱欄，日期與餐別記在 uses；不要手動改、不要刪列；舊表沒有這個分頁時網站需要時會自己建立）",
       "5. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
       "6. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
       "",
@@ -1547,7 +1547,7 @@
       "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
       "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
       "12. archived：網站封存標記，寫入新食譜時留空，不要填",
-      "另外 menu 與 menu_history 分頁是網站同步菜單與歷史菜單用的，不要手動改動、不要刪列（歷史刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取並在寫入時遷移。舊表沒有 menu_history 時網站需要時會自己建立。",
+      "另外 menu 與 menu_history 分頁是網站同步菜單與已存菜單用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取並在寫入時遷移。舊表沒有 menu_history 時網站需要時會自己建立。",
       "",
       "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
       "",
@@ -2277,7 +2277,7 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存菜單」存進歷史菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次可直接產生採買清單或匯入菜單重新編輯。同一份搭配只存一份，再次儲存會加上這次的使用日期，歷史列表標題直接列出使用日期與餐別。菜單與歷史菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。");
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次可直接產生採買清單或匯入菜單重新編輯。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2433,7 +2433,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v192</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v193</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2663,7 +2663,7 @@
       var backH = $('<button class="icon-btn" style="margin-bottom:12px">← 回菜單</button>');
       backH.addEventListener("click", function(){ state.view="menu"; render(); window.scrollTo(0,0); });
       app.appendChild(backH);
-      app.appendChild($('<h2 style="margin:0 0 12px">歷史菜單</h2>'));
+      app.appendChild($('<h2 style="margin:0 0 12px">已存菜單</h2>'));
       var filterBar = $('<div class="hist-filter"></div>');
       [["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].forEach(function(pr){
         var fb = $('<button class="tag' + (state.historyFilter === pr[1] ? " on" : "") + '">' + pr[0] + "</button>");
@@ -2680,7 +2680,7 @@
         if (la !== lb) return la < lb ? 1 : -1;
         return (a.updatedAt||"") < (b.updatedAt||"") ? 1 : -1;
       });
-      if (!entries.length) app.appendChild($('<div class="empty">' + (state.historyFilter ? "這個區間沒有歷史菜單。" : "還沒有歷史菜單。在菜單頁按「儲存菜單」。") + "</div>"));
+      if (!entries.length) app.appendChild($('<div class="empty">' + (state.historyFilter ? "這個區間沒有已存菜單。" : "還沒有已存菜單。在菜單頁按「儲存」。") + "</div>"));
       entries.forEach(function(entry){
         var card = $('<div class="card" style="display:block"></div>');
         var dishLine = entry.ids.map(function(id, i){
@@ -2721,19 +2721,26 @@
     if (state.view === "menu") {
       var menuIds = loadMenu();
       var menuRecipes = menuIds.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
-      var backList = $('<button class="icon-btn" style="margin-bottom:12px">← 回食譜列表</button>');
+      var topRow = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
+      var backList = $('<button class="icon-btn">← 回食譜列表</button>');
       backList.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
-      app.appendChild(backList);
+      topRow.appendChild(backList);
+      var savedLink = $('<button class="icon-btn">已存菜單</button>');
+      savedLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
+      topRow.appendChild(savedLink);
+      app.appendChild(topRow);
       var head = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
-      head.innerHTML = "<h2 style='margin:0'>菜單</h2>";
-      var headRight = $('<div style="display:flex;align-items:center;gap:14px"></div>');
-      headRight.innerHTML = "<span style='color:var(--muted)'>共 " + menuRecipes.length + " 道</span>";
+      head.innerHTML = "<div style='display:flex;align-items:baseline;gap:8px'><h2 style='margin:0'>菜單</h2><span style='color:var(--muted);font-size:14px'>共 " + menuRecipes.length + " 道</span></div>";
       if (menuRecipes.length) {
-        var clearMenu = $('<button style="appearance:none;border:none;background:none;color:#c0392b;font-size:14px;cursor:pointer;padding:6px 2px">清空</button>');
+        var headRight = $('<div style="display:flex;align-items:center;gap:8px"></div>');
+        var clearMenu = $('<button class="icon-btn" style="color:#c0392b">清空</button>');
         clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
         headRight.appendChild(clearMenu);
+        var saveHistBtn = $('<button class="icon-btn">儲存</button>');
+        saveHistBtn.addEventListener("click", openSaveMenuDialog);
+        headRight.appendChild(saveHistBtn);
+        head.appendChild(headRight);
       }
-      head.appendChild(headRight);
       app.appendChild(head);
       if (!menuRecipes.length) app.appendChild($('<div class="empty">菜單是空的。打開食譜，按「加入菜單」。</div>'));
       menuRecipes.forEach(function(r){
@@ -2762,17 +2769,6 @@
           openCart(cid);
         });
         app.appendChild(genBtn);
-        var menuBtnRow = $('<div style="display:flex;gap:10px;margin-top:10px"></div>');
-        var saveHistBtn = $('<button class="secondary" style="flex:1;padding:13px 8px">儲存菜單</button>');
-        saveHistBtn.addEventListener("click", openSaveMenuDialog);
-        var histLink = $('<button class="secondary" style="flex:1;padding:13px 8px">歷史菜單</button>');
-        histLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
-        menuBtnRow.appendChild(saveHistBtn); menuBtnRow.appendChild(histLink);
-        app.appendChild(menuBtnRow);
-      } else {
-        var histLink = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">歷史菜單</button>');
-        histLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
-        app.appendChild(histLink);
       }
       return;
     }
@@ -2875,7 +2871,7 @@
       privacy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>',
       settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
     };
-    [["食譜列表","list"],["隨機推薦","random"],["菜單","menu"],["歷史菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私與條款","privacy"]].forEach(function(it){
+    [["食譜列表","list"],["隨機推薦","random"],["菜單","menu"],["已存菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私與條款","privacy"]].forEach(function(it){
       var b = $('<button class="drawer-item"></button>');
       b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : "");
       b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { window.open("privacy.html", "_blank", "noopener"); return; } if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });

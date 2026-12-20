@@ -11,7 +11,7 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 - 本 skill 只管 cookbook 格式的 Sheet（`recipes` / `editors` / `menu` / `menu_history` 分頁）。不處理其他食譜服務、其他資料庫或一般料理問答。
 - 名稱刻意用 `cookbook-keeper` 而非通用的 `cookbook`，避免與其他食譜 skill 撞名或誤觸發。
-- 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）、菜單（`menu` 分頁）與歷史菜單（`menu_history` 分頁）由網站管理，agent 不要手動改、不要刪列。
+- 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）、菜單（`menu` 分頁）與已存菜單（`menu_history` 分頁）由網站管理，agent 不要手動改、不要刪列。
 - 多個 agent 同時寫同一張表靠 append-only + UUID 避開衝突：每道食譜一個新 UUID，永遠新增一列，不搶同一列。
 
 ## 前提
@@ -48,9 +48,9 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 - 表頭：`recipe_id, added_at, added_by, updated_at, status`。網站同步菜單用，agent 不要手動改動。
 
-## menu_history 分頁（歷史菜單）
+## menu_history 分頁（已存菜單）
 
-- 表頭：`content_id, recipe_ids, titles, uses, created_at, updated_at, status`。網站同步歷史菜單用，一份歷史一列，同一份 Sheet 的人共有。沒有名稱欄：儲存時選的日期與餐別是記錄哪一餐使用，記在 `uses`，不是命名。
+- 表頭：`content_id, recipe_ids, titles, uses, created_at, updated_at, status`。網站同步已存菜單用，一份已存菜單一列，同一份 Sheet 的人共有。沒有名稱欄：儲存時選的日期與餐別是記錄哪一餐使用，記在 `uses`，不是命名。
 - `content_id` 是網站依菜單食譜 ID 排序後算出的 hash，同一份搭配只存一份，重複儲存只加使用日期；`uses` 是使用紀錄（日期＋餐別）JSON。
 - 刪除是 `status` 改 `deleted` 的 tombstone 標記，不是刪列。agent 不要手動改動、不要刪列，也不要為了清殭屍資料刪歷史列；食譜列被刪後，歷史靠 `titles` 快照顯示並標示已刪除。
 - 舊 Sheet 沒有這個分頁是正常的，網站第一次需要寫入時會自己建立；建立新 Sheet 時可一併建好。舊版表頭若有 `name` 欄（8 欄），網站會相容讀取並在需要寫入時自動遷移成新 7 欄，agent 不要手動改。
