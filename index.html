@@ -71,9 +71,12 @@
   .field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
   .field input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;margin:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;text-align:center}
   .hist-title{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .hist-pending{position:absolute;top:8px;left:8px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:1px 8px;font-size:11px;line-height:1.6;z-index:2}
-  .hist-dish{appearance:none;border:0;background:none;color:inherit;font:inherit;padding:2px 0;cursor:pointer;border-bottom:1px dotted var(--accent)}
+  .hist-dishes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .hist-dish{appearance:none;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:inherit;font-size:14px;line-height:1.35;padding:7px 13px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;max-width:100%}
   .hist-dish:active{opacity:.65}
+  .hist-dish .hist-dish-state{font-size:11px;color:var(--muted);flex:none}
+  .hist-dish.archived{color:var(--muted)}
+  .hist-dish.deleted{border-style:dashed;background:transparent;color:var(--muted);cursor:default}
   body:has(.overlay,.drawer-overlay) #notify-stack{display:none!important}
   .hint{font-size:13px;color:var(--muted)}
   .prompt-box{width:100%;min-height:180px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;line-height:1.6;resize:vertical}
@@ -2532,7 +2535,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v205</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v206</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2782,21 +2785,21 @@
       if (!entries.length) app.appendChild($('<div class="empty">' + (state.historyFilter ? "這個區間沒有已存菜單。" : "還沒有已存菜單。在菜單頁按「儲存」。") + "</div>"));
       entries.forEach(function(entry){
         var card = $('<div class="card" style="display:block"></div>');
-        var titleRow = $('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px' + (entry.pending ? ';padding-top:16px' : '') + '"></div>');
+        var titleRow = $('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"></div>');
         titleRow.innerHTML = "<h2 class='hist-title'>" + esc(historyUsesTitle(entry)) + "</h2><span class='sub' style='flex:none'>" + entry.ids.length + " 道</span>";
         card.appendChild(titleRow);
-        if (entry.pending) card.appendChild($('<span class="hist-pending" title="待同步" aria-label="待同步">待同步</span>'));
-        var dishBox = $('<div class="sub" style="margin-top:6px;line-height:1.9"></div>');
+        var dishBox = $('<div class="hist-dishes"></div>');
         entry.ids.forEach(function(id, i){
           var st = historyRecipeStatus(id);
           var title = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
-          var label = title + (st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "");
-          if (i) dishBox.appendChild(document.createTextNode("、"));
+          var stateLabel = st === "archived" ? "已封存" : st === "deleted" ? "已刪除" : "";
           if (st === "deleted") {
-            dishBox.appendChild(document.createTextNode(label));
+            var dishChip = $('<span class="hist-dish deleted"></span>');
+            dishChip.innerHTML = "<span>" + esc(title) + "</span><span class='hist-dish-state'>" + stateLabel + "</span>";
+            dishBox.appendChild(dishChip);
           } else {
-            var dishBtn = $('<button type="button" class="hist-dish"></button>');
-            dishBtn.textContent = label;
+            var dishBtn = $('<button type="button" class="hist-dish' + (st === "archived" ? " archived" : "") + '"></button>');
+            dishBtn.innerHTML = "<span>" + esc(title) + "</span>" + (stateLabel ? "<span class='hist-dish-state'>" + stateLabel + "</span>" : "");
             dishBtn.addEventListener("click", function(e){
               e.stopPropagation();
               if (card._swipeSuppress) { card._swipeSuppress = false; return; }
