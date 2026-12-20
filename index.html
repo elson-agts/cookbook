@@ -1145,12 +1145,23 @@
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
   }
-  // 採買清單依菜單內容 ID 分開存本機（勾選各自保留），只保留最近 5 份。
+  // 採買清單只存本機、只保留最近 1 份；產生另一份會取代前一份的勾選。
   function cartsKey(){ return "recipeApp.carts." + sheetId(); }
   function loadCarts(){
     try {
       var raw = localStorage.getItem(cartsKey());
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        var store = { order: Array.isArray(parsed.order) ? parsed.order.slice(0, 1) : [], byId: {} };
+        if (store.order.length && parsed.byId && parsed.byId[store.order[0]]) {
+          store.byId[store.order[0]] = parsed.byId[store.order[0]];
+        } else {
+          store.order = [];
+        }
+        // 舊版曾保留最近 5 份，讀取時立即清理成最近 1 份。
+        if (JSON.stringify(store) !== raw) localStorage.setItem(cartsKey(), JSON.stringify(store));
+        return store;
+      }
     } catch(e){}
     // 舊版單份採買清單遷移：依它自己的食譜組合算內容 ID
     var store = { order: [], byId: {} };
@@ -1168,7 +1179,7 @@
   function saveCartFor(contentId, cart){
     var store = loadCarts();
     store.byId[contentId] = { cart: cart, updatedAt: new Date().toISOString() };
-    store.order = [contentId].concat(store.order.filter(function(x){ return x !== contentId; })).slice(0, 5);
+    store.order = [contentId];
     Object.keys(store.byId).forEach(function(k){ if (store.order.indexOf(k) === -1) delete store.byId[k]; });
     try { localStorage.setItem(cartsKey(), JSON.stringify(store)); } catch(e){}
   }
@@ -2341,7 +2352,7 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次可直接產生採買清單或匯入菜單重新編輯。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置，不會同步；按「重置清單」會取消全部勾選並留在清單裡。");
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次可直接產生採買清單或匯入菜單重新編輯。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步，而且只保留最近一份；產生另一份採買清單會取代前一份的勾選。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2497,7 +2508,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v201</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v202</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
