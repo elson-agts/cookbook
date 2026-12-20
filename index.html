@@ -508,6 +508,8 @@
       saveMenuMeta(meta);
       var mergedMenu = Object.keys(meta).filter(function(mid){ return meta[mid].status !== "removed"; })
         .sort(function(a,b){ return (meta[a].t||"") < (meta[b].t||"") ? -1 : 1; });
+      var beforeMenu = loadMenu();
+      if (beforeMenu.length !== mergedMenu.length || beforeMenu.some(function(mid){ return mergedMenu.indexOf(mid) === -1; })) clearMenuUndo();
       saveMenu(mergedMenu);
       if (dirty) writeMenu();
       mergeRemoteHistory(vr.length > 3 ? ((vr[3] && vr[3].values) || []) : null);
@@ -697,7 +699,31 @@
   function menuMetaKey(){ return menuKey() + ".meta"; }
   function loadMenuMeta(){ try { return JSON.parse(localStorage.getItem(menuMetaKey())||"{}"); } catch(e){ return {}; } }
   function saveMenuMeta(meta){ localStorage.setItem(menuMetaKey(), JSON.stringify(meta)); }
-  function setMenuItem(id, active){
+  // 菜單復原：只存記憶體、不設時限。菜單頁刪料理／清空前把當下菜單快照推入堆疊，
+  // 連續刪一層層復原回原位置；進料理詳情再返回保留，離開菜單頁去其他頁（render 時判斷）
+  // 或菜單被其他方式改動（加入、詳情移除、合併／取代匯入、同步帶回不同菜色）就失效。
+  var menuUndoStack = [], menuUndoSheet = "";
+  function clearMenuUndo(){ menuUndoStack = []; menuUndoSheet = ""; }
+  function hasMenuUndo(){ return menuUndoStack.length > 0 && menuUndoSheet === sheetId(); }
+  function pushMenuUndo(){
+    if (menuUndoSheet !== sheetId()) { menuUndoStack = []; menuUndoSheet = sheetId(); }
+    menuUndoStack.push(loadMenu().slice());
+  }
+  function undoMenu(){
+    if (!hasMenuUndo()) return false;
+    var target = menuUndoStack.pop();
+    var current = loadMenu(), meta = loadMenuMeta(), base = Date.now();
+    // 復原的菜依原順序給遞增時間戳：同步合併以時間排序，順序才不會被打亂，
+    // 且比刪除的時間新，遠端合併時復原結果勝出。
+    target.forEach(function(id, i){ meta[id] = { t: new Date(base + i).toISOString(), status: "active" }; });
+    current.forEach(function(id, i){
+      if (target.indexOf(id) === -1) meta[id] = { t: new Date(base + target.length + i).toISOString(), status: "removed" };
+    });
+    saveMenuMeta(meta); saveMenu(target.slice()); syncMenu();
+    return true;
+  }
+  function setMenuItem(id, active, keepUndo){
+    if (!keepUndo) clearMenuUndo();
     var meta = loadMenuMeta();
     meta[id] = { t: new Date().toISOString(), status: active ? "active" : "removed" };
     saveMenuMeta(meta);
@@ -707,7 +733,8 @@
     saveMenu(m); syncMenu();
     return m;
   }
-  function clearMenuItems(){
+  function clearMenuItems(keepUndo){
+    if (!keepUndo) clearMenuUndo();
     var meta = loadMenuMeta(), now = new Date().toISOString();
     loadMenu().forEach(function(id){ meta[id] = { t: now, status: "removed" }; });
     saveMenuMeta(meta); saveMenu([]); syncMenu();
@@ -1127,6 +1154,7 @@
       else keep.push(id);
     });
     if (!keep.length) { toast("這份菜單的食譜都已刪除，跳過 " + skipped + " 道，無法匯入"); return; }
+    clearMenuUndo();
     var meta = loadMenuMeta(), now = new Date().toISOString();
     if (mode === "replace") {
       loadMenu().forEach(function(id){ if (keep.indexOf(id) === -1) meta[id] = { t: now, status: "removed" }; });
@@ -2240,6 +2268,7 @@
     });
   }
   function render(){
+    if (state.view !== "menu" && !(state.view === "detail" && state.detailFrom === "menu")) clearMenuUndo();
     syncHeaderHeight();
     if (state.view !== "list") { _toolsHidden = false; _lastY = null; _scrollAccum = 0; }
     var loggedIn = !!token();
@@ -2402,7 +2431,7 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單、左滑「編輯」可匯入菜單重新編輯，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單、左滑「編輯」可匯入菜單重新編輯，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2558,7 +2587,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v216</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v217</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2872,15 +2901,25 @@
       app.appendChild(topRow);
       var head = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
       head.innerHTML = "<div style='display:flex;align-items:baseline;gap:8px'><h2 style='margin:0'>菜單</h2><span style='color:var(--muted);font-size:14px'>共 " + menuRecipes.length + " 道</span></div>";
-      if (menuRecipes.length) {
+      if (menuRecipes.length || hasMenuUndo()) {
         var headRight = $('<div style="display:flex;align-items:center;gap:2px"></div>');
-        var clearMenu = $('<button class="text-btn" style="color:#c0392b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>清空</button>');
-        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
-        headRight.appendChild(clearMenu);
-        headRight.appendChild($('<span class="text-btn-divider" aria-hidden="true"></span>'));
-        var saveHistBtn = $('<button class="text-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>儲存</button>');
-        saveHistBtn.addEventListener("click", openSaveMenuDialog);
-        headRight.appendChild(saveHistBtn);
+        if (menuRecipes.length) {
+          var clearMenu = $('<button class="text-btn" style="color:#c0392b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>清空</button>');
+          clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; pushMenuUndo(); clearMenuItems(true); render(); toast("已清空菜單" + menuPendingNote()); });
+          headRight.appendChild(clearMenu);
+        }
+        if (hasMenuUndo()) {
+          if (menuRecipes.length) headRight.appendChild($('<span class="text-btn-divider" aria-hidden="true"></span>'));
+          var undoBtn = $('<button class="text-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg>復原</button>');
+          undoBtn.addEventListener("click", function(){ if (undoMenu()) { render(); toast("已復原" + menuPendingNote()); } });
+          headRight.appendChild(undoBtn);
+        }
+        if (menuRecipes.length) {
+          headRight.appendChild($('<span class="text-btn-divider" aria-hidden="true"></span>'));
+          var saveHistBtn = $('<button class="text-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>儲存</button>');
+          saveHistBtn.addEventListener("click", openSaveMenuDialog);
+          headRight.appendChild(saveHistBtn);
+        }
         head.appendChild(headRight);
       }
       app.appendChild(head);
@@ -2895,7 +2934,8 @@
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
         del.addEventListener("click", function(){
-          setMenuItem(r.id, false);
+          pushMenuUndo();
+          setMenuItem(r.id, false, true);
           render();
         });
         card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0";
