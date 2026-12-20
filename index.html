@@ -1031,13 +1031,26 @@
     var md = p.length === 3 ? parseInt(p[1],10) + "/" + parseInt(p[2],10) : u.date;
     return md + (u.meal ? " " + u.meal : "");
   }
-  function historyUsesTitle(entry){
+  function historyUsesSorted(entry){
     var rank = { "早餐":1, "午餐":2, "晚餐":3, "點心":4, "宵夜":5 };
-    var uses = (entry.uses||[]).slice().sort(function(a,b){
+    return (entry.uses||[]).slice().sort(function(a,b){
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return (rank[b.meal]||0) - (rank[a.meal]||0);
     });
+  }
+  function historyUsesTitle(entry){
+    var uses = historyUsesSorted(entry);
     return uses.length ? uses.map(useLabel).join("、") : "已存菜單";
+  }
+  function menuUsedNote(recipes){
+    if (!recipes.length) return "";
+    var contentId = menuContentId(recipes.map(function(r){ return r.id; }));
+    var entry = activeHistory().filter(function(e){ return e.id === contentId; })[0];
+    if (!entry) return "";
+    var uses = historyUsesSorted(entry);
+    if (!uses.length) return "";
+    var labels = uses.slice(0, 3).map(useLabel).join("、");
+    return "此菜單組合曾經在 " + labels + (uses.length > 3 ? "…" : "") + " 使用";
   }
   function openSaveMenuDialog(){
     var ids = loadMenu();
@@ -2545,7 +2558,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v215</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v216</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2871,6 +2884,8 @@
         head.appendChild(headRight);
       }
       app.appendChild(head);
+      var usedNote = menuUsedNote(menuRecipes);
+      if (usedNote) app.appendChild($('<div class="hint" style="margin:-4px 0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(usedNote) + "</div>"));
       if (!menuRecipes.length) app.appendChild($('<div class="empty">菜單是空的。打開食譜，按「加入菜單」。</div>'));
       menuRecipes.forEach(function(r){
         var card = $('<div class="card"></div>');
