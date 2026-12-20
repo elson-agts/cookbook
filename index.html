@@ -71,12 +71,13 @@
   .field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
   .field input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;margin:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;text-align:center}
   .hist-title{flex:1;min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .hist-dishes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .hist-dish{appearance:none;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:inherit;font-size:13px;line-height:1.35;padding:6px 10px;min-height:32px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;max-width:100%}
+  .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
+  .hist-dish{appearance:none;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;max-width:100%;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
   .hist-dish:active{opacity:.65}
-  .hist-dish .hist-dish-state{font-size:11px;color:var(--muted);flex:none}
+  .hist-dish .hist-dish-state{font-size:11px;color:var(--muted);flex:none;text-decoration:none}
   .hist-dish.archived{color:var(--muted)}
-  .hist-dish.deleted{border-style:dashed;background:transparent;color:var(--muted);cursor:default}
+  .hist-dish.deleted{color:var(--muted);cursor:default;text-decoration:none}
+  .hist-dish-sep{color:var(--muted);font-size:14px}
   body:has(.overlay,.drawer-overlay) #notify-stack{display:none!important}
   .hint{font-size:13px;color:var(--muted)}
   .prompt-box{width:100%;min-height:180px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;line-height:1.6;resize:vertical}
@@ -2535,7 +2536,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v207</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v208</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2790,6 +2791,7 @@
         card.appendChild(titleRow);
         var dishBox = $('<div class="hist-dishes"></div>');
         entry.ids.forEach(function(id, i){
+          if (i > 0) dishBox.appendChild($('<span class="hist-dish-sep">、</span>'));
           var st = historyRecipeStatus(id);
           var title = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
           var stateLabel = st === "archived" ? "已封存" : st === "deleted" ? "已刪除" : "";
