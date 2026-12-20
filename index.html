@@ -1236,7 +1236,7 @@
   }
   function cartCategoryOf(name){
     var n = normalizeCartName(name);
-    if (/^(水|鹽|糖|食用油|油|米|麵粉|澱粉)$/.test(n)) return "家庭常備";
+    if (/^(水|鹽|糖|食用油|油|米|麵粉|低筋麵粉|澱粉)$/.test(n)) return "家庭常備";
     if (/洋蔥|香菇|香菜/.test(n)) return "菜類";
     if (/醬油|味醂|米酒|清酒|醋|胡椒|辣椒|薑|蒜|蔥|香|粉|醬|料酒/.test(n)) return "調味料";
     if (/肉|雞|豬|牛|羊|蝦|魚|蛤|蛋|海鮮|貝/.test(n)) return "肉類";
@@ -2490,7 +2490,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v199</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v200</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
