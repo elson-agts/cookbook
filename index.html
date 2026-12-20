@@ -2433,7 +2433,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v191</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v192</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2725,7 +2725,15 @@
       backList.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
       app.appendChild(backList);
       var head = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
-      head.innerHTML = "<h2 style='margin:0'>菜單</h2><span style='color:var(--muted)'>共 " + menuRecipes.length + " 道</span>";
+      head.innerHTML = "<h2 style='margin:0'>菜單</h2>";
+      var headRight = $('<div style="display:flex;align-items:center;gap:14px"></div>');
+      headRight.innerHTML = "<span style='color:var(--muted)'>共 " + menuRecipes.length + " 道</span>";
+      if (menuRecipes.length) {
+        var clearMenu = $('<button style="appearance:none;border:none;background:none;color:#c0392b;font-size:14px;cursor:pointer;padding:6px 2px">清空</button>');
+        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
+        headRight.appendChild(clearMenu);
+      }
+      head.appendChild(headRight);
       app.appendChild(head);
       if (!menuRecipes.length) app.appendChild($('<div class="empty">菜單是空的。打開食譜，按「加入菜單」。</div>'));
       menuRecipes.forEach(function(r){
@@ -2754,16 +2762,18 @@
           openCart(cid);
         });
         app.appendChild(genBtn);
-        var saveHistBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">儲存菜單</button>');
+        var menuBtnRow = $('<div style="display:flex;gap:10px;margin-top:10px"></div>');
+        var saveHistBtn = $('<button class="secondary" style="flex:1;padding:13px 8px">儲存菜單</button>');
         saveHistBtn.addEventListener("click", openSaveMenuDialog);
-        app.appendChild(saveHistBtn);
-        var clearMenu = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">清空菜單</button>');
-        clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
-        app.appendChild(clearMenu);
+        var histLink = $('<button class="secondary" style="flex:1;padding:13px 8px">歷史菜單</button>');
+        histLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
+        menuBtnRow.appendChild(saveHistBtn); menuBtnRow.appendChild(histLink);
+        app.appendChild(menuBtnRow);
+      } else {
+        var histLink = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">歷史菜單</button>');
+        histLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
+        app.appendChild(histLink);
       }
-      var histLink = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">歷史菜單</button>');
-      histLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
-      app.appendChild(histLink);
       return;
     }
 
