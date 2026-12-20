@@ -1135,19 +1135,16 @@
     function closeOverlay(){ overlay.remove(); document.body.style.overflow = prevOverflow; }
     var sheet = $('<div class="sheet"></div>');
     sheet.style.position = "relative";
-    var dishNames = entry.ids.map(function(id, i){
-      var st = historyRecipeStatus(id);
-      var title = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
-      return title + (st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "");
-    }).join("、");
     sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3>編輯菜單</h3>"
-      + "<div class='hint'>共 " + entry.ids.length + " 道：" + esc(dishNames) + "</div>";
+      + "<div class='hint'>請選擇要與未儲存菜單合併或取代</div>";
     sheet.querySelector("button").addEventListener("click", closeOverlay);
-    var replaceBtn = $('<button class="primary" style="display:block;width:100%">取代目前菜單</button>');
-    replaceBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "replace"); });
-    var mergeBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">合併到目前菜單</button>');
+    var btnRow = $('<div style="display:flex;gap:10px;margin-top:14px"></div>');
+    var mergeBtn = $('<button class="secondary" style="flex:1">合併菜單</button>');
     mergeBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "merge"); });
-    sheet.appendChild(replaceBtn); sheet.appendChild(mergeBtn);
+    var replaceBtn = $('<button class="primary" style="flex:1;margin-top:0">取代菜單</button>');
+    replaceBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "replace"); });
+    btnRow.appendChild(mergeBtn); btnRow.appendChild(replaceBtn);
+    sheet.appendChild(btnRow);
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
@@ -2536,7 +2533,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v210</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v211</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
