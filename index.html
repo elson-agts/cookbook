@@ -34,6 +34,7 @@
   .text-btn{appearance:none;border:0;background:transparent;color:var(--ink);padding:10px 8px;min-height:44px;font-size:14px;cursor:pointer;display:inline-flex;align-items:center}
   .text-btn:active{opacity:.7}
   .text-btn svg{width:15px;height:15px;flex:none;vertical-align:-2px;margin-right:5px}
+  .text-btn-divider{width:1px;height:18px;background:var(--line);flex:none;margin:0 2px}
   .icon-btn svg{width:18px;height:18px;flex:none;width:15px;height:15px;vertical-align:-2px;margin-right:5px}
   .bar .icon-btn svg{width:18px;height:18px;vertical-align:-3px}
   #btn-cart svg{margin-right:0}
@@ -2436,7 +2437,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v196</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v197</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2739,6 +2740,7 @@
         var clearMenu = $('<button class="text-btn" style="color:#c0392b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>清空</button>');
         clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
         headRight.appendChild(clearMenu);
+        headRight.appendChild($('<span class="text-btn-divider" aria-hidden="true"></span>'));
         var saveHistBtn = $('<button class="text-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>儲存</button>');
         saveHistBtn.addEventListener("click", openSaveMenuDialog);
         headRight.appendChild(saveHistBtn);
