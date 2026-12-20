@@ -72,11 +72,14 @@
   .field input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;margin:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;text-align:center}
   .hist-title{flex:1;min-width:0;margin:0;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
-  .hist-dish{appearance:none;border:0;background:none;color:color-mix(in srgb,var(--accent) 82%,var(--muted));font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;max-width:100%;text-decoration:underline dashed;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+  .hist-dish{appearance:none;border:0;background:none;color:color-mix(in srgb,var(--accent) 82%,var(--muted));font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:baseline;max-width:100%}
   .hist-dish:active{opacity:.65}
-  .hist-dish .hist-dish-state{font-size:11px;color:var(--muted);flex:none;text-decoration:none}
-  .hist-dish.archived{color:var(--muted);text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
-  .hist-dish.deleted{color:var(--muted);cursor:default;text-decoration:none}
+  .hist-dish-inner{border-bottom:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);padding-bottom:2px}
+  .hist-dish .hist-dish-state{font-size:11px;color:var(--muted);margin-left:1px}
+  .hist-dish.archived{color:var(--muted)}
+  .hist-dish.archived .hist-dish-inner{border-bottom-color:color-mix(in srgb,var(--muted) 55%,transparent)}
+  .hist-dish.deleted{color:var(--muted);cursor:default}
+  .hist-dish.deleted .hist-dish-inner{border-bottom:0}
   .hist-dish-sep{color:color-mix(in srgb,var(--muted) 55%,transparent);font-size:14px}
   .card.menu-archived h2{color:var(--muted)}
   .card.menu-archived .thumb{filter:saturate(.3);opacity:.72}
@@ -2669,7 +2672,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v220</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v221</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2944,11 +2947,11 @@
           var stateLabel = st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "";
           if (st === "deleted") {
             var dishChip = $('<span class="hist-dish deleted"></span>');
-            dishChip.innerHTML = "<span>" + esc(title) + "</span><span class='hist-dish-state'>" + stateLabel + "</span>";
+            dishChip.innerHTML = "<span class='hist-dish-inner'>" + esc(title) + "<span class='hist-dish-state'>" + stateLabel + "</span></span>";
             dishBox.appendChild(dishChip);
           } else {
             var dishBtn = $('<button type="button" class="hist-dish' + (st === "archived" ? " archived" : "") + '"></button>');
-            dishBtn.textContent = title + stateLabel; // 菜名與（已封存）同一段文字，虛線底線連續不中斷
+            dishBtn.innerHTML = "<span class='hist-dish-inner'>" + esc(title) + (stateLabel ? "<span class='hist-dish-state'>" + stateLabel + "</span>" : "") + "</span>"; // （已封存）小字貼近菜名，底線由外層連續繪製不中斷
             dishBtn.addEventListener("click", function(e){
               e.stopPropagation();
               if (card._swipeSuppress) { card._swipeSuppress = false; return; }
