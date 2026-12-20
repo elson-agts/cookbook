@@ -50,10 +50,10 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 ## menu_history 分頁（歷史菜單）
 
-- 表頭：`content_id, name, recipe_ids, titles, uses, created_at, updated_at, status`。網站同步歷史菜單用，一份歷史一列，同一份 Sheet 的人共有。
+- 表頭：`content_id, recipe_ids, titles, uses, created_at, updated_at, status`。網站同步歷史菜單用，一份歷史一列，同一份 Sheet 的人共有。沒有名稱欄：儲存時選的日期與餐別是記錄哪一餐使用，記在 `uses`，不是命名。
 - `content_id` 是網站依菜單食譜 ID 排序後算出的 hash，同一份搭配只存一份，重複儲存只加使用日期；`uses` 是使用紀錄（日期＋餐別）JSON。
 - 刪除是 `status` 改 `deleted` 的 tombstone 標記，不是刪列。agent 不要手動改動、不要刪列，也不要為了清殭屍資料刪歷史列；食譜列被刪後，歷史靠 `titles` 快照顯示並標示已刪除。
-- 舊 Sheet 沒有這個分頁是正常的，網站第一次需要寫入時會自己建立；建立新 Sheet 時可一併建好。
+- 舊 Sheet 沒有這個分頁是正常的，網站第一次需要寫入時會自己建立；建立新 Sheet 時可一併建好。舊版表頭若有 `name` 欄（8 欄），網站會相容讀取並在需要寫入時自動遷移成新 7 欄，agent 不要手動改。
 
 ## 工作流程
 
@@ -67,6 +67,6 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 1. 新建 Google 試算表，名稱 `cookbook`。
 2. 建 `recipes` 分頁，表頭依上方 12 欄。
 3. 建 `menu` 分頁，表頭 `recipe_id, added_at, added_by, updated_at, status`。
-4. 建 `menu_history` 分頁，表頭 `content_id, name, recipe_ids, titles, uses, created_at, updated_at, status`。
+4. 建 `menu_history` 分頁，表頭 `content_id, recipe_ids, titles, uses, created_at, updated_at, status`。
 5. 建 `editors` 分頁，表頭 `editor, editor_avatar`，把使用者加進去。
 6. 回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者開啟後登入並在 Google 檔案選擇器裡選這張表。
