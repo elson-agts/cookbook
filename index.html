@@ -1364,9 +1364,16 @@
     rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
     sheet.appendChild(rowBtns);
     var row2 = $('<div class="row"></div>');
-    var clearBtn = $('<button>清空清單</button>');
-    clearBtn.addEventListener("click", function(){ saveCartFor(contentId, []); closeOverlay(); toast("已清空採買清單"); });
-    row2.appendChild(clearBtn);
+    var resetBtn = $('<button>重置清單</button>');
+    resetBtn.addEventListener("click", function(){
+      cart.forEach(function(entry){ (entry.items || []).forEach(function(item){ item.done = false; }); });
+      Object.keys(merged).forEach(function(base){ merged[base].done = false; });
+      listBox.querySelectorAll("input[type='checkbox']").forEach(function(cb){ cb.checked = false; });
+      listBox.querySelectorAll(".todo").forEach(function(row){ row.classList.remove("done"); });
+      saveCartFor(contentId, cart);
+      toast("已重置採買清單");
+    });
+    row2.appendChild(resetBtn);
     sheet.appendChild(row2);
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
@@ -2334,7 +2341,7 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次可直接產生採買清單或匯入菜單重新編輯。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。");
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次可直接產生採買清單或匯入菜單重新編輯。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置，不會同步；按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2490,7 +2497,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v200</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v201</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
