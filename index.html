@@ -2433,7 +2433,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v193</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v194</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2725,7 +2725,7 @@
       var backList = $('<button class="icon-btn">← 回食譜列表</button>');
       backList.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
       topRow.appendChild(backList);
-      var savedLink = $('<button class="icon-btn">已存菜單</button>');
+      var savedLink = $('<button class="icon-btn">已存菜單 →</button>');
       savedLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
       topRow.appendChild(savedLink);
       app.appendChild(topRow);
@@ -2733,10 +2733,10 @@
       head.innerHTML = "<div style='display:flex;align-items:baseline;gap:8px'><h2 style='margin:0'>菜單</h2><span style='color:var(--muted);font-size:14px'>共 " + menuRecipes.length + " 道</span></div>";
       if (menuRecipes.length) {
         var headRight = $('<div style="display:flex;align-items:center;gap:8px"></div>');
-        var clearMenu = $('<button class="icon-btn" style="color:#c0392b">清空</button>');
+        var clearMenu = $('<button class="icon-btn" style="color:#c0392b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>清空</button>');
         clearMenu.addEventListener("click", function(){ if (!confirm("確定清空菜單？")) return; clearMenuItems(); render(); toast("已清空菜單" + menuPendingNote()); });
         headRight.appendChild(clearMenu);
-        var saveHistBtn = $('<button class="icon-btn">儲存</button>');
+        var saveHistBtn = $('<button class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>儲存</button>');
         saveHistBtn.addEventListener("click", openSaveMenuDialog);
         headRight.appendChild(saveHistBtn);
         head.appendChild(headRight);
