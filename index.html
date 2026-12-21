@@ -74,7 +74,7 @@
   .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
   .hist-dish{appearance:none;border:0;background:none;color:color-mix(in srgb,var(--accent) 82%,var(--muted));font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:baseline;max-width:100%}
   .hist-dish:active{opacity:.65}
-  .hist-dish-inner{border-bottom:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);padding-bottom:2px}
+  .hist-dish-inner{border-bottom:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);padding-bottom:0}
   .hist-dish .hist-dish-state{font-size:11px;color:var(--muted);margin-left:1px}
   .hist-dish.archived{color:var(--muted)}
   .hist-dish.archived .hist-dish-inner{border-bottom-color:color-mix(in srgb,var(--muted) 55%,transparent)}
@@ -2672,7 +2672,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v221</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v222</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2762,7 +2762,7 @@
       var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
       backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : state.detailFrom === "history" ? "history" : state.detailFrom === "archived" ? "archived" : state.detailFrom === "random" ? "random" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
       var topRow=$('<div style="display:flex;align-items:center;gap:8px"></div>'); topRow.appendChild(backBtn); topRow.appendChild($('<div style="flex:1"></div>')); d.appendChild(topRow); state._topRow=topRow;
-      var html = "<h2 style='margin:12px 0'>" + esc(r.title) + "</h2>";
+      var html = "<h2 style='margin:12px 0'>" + (r.archived ? "（已封存）" : "") + esc(r.title) + "</h2>";
       var img = recipeImage(r);
       if (img) html += "<img class='hero' src='" + esc(img) + "' alt='" + esc(r.title) + "'>";
       var sub = [];
@@ -2785,14 +2785,17 @@
       d.insertAdjacentHTML("beforeend", html);
       var shopBtn = d.querySelector("#btn-shopping");
       if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
-      var menuBtn = $('<button class="icon-btn">加入菜單</button>'); state._topRow.appendChild(menuBtn);
-      var shareBtn0 = $('<button class="icon-btn">分享</button>'); state._topRow.appendChild(shareBtn0);
-      function refreshMenuBtn(){ menuBtn.textContent = loadMenu().indexOf(r.id) !== -1 ? "已在菜單" : "加入菜單"; }
+      var menuBtn = $('<button class="icon-btn">加入菜單</button>');
+      var shareBtn0 = $('<button class="icon-btn">分享</button>');
+      // 已封存料理：不分享、不加入菜單；已在菜單時保留移出。購買清單（含其分享）不受影響。
+      if (!r.archived || loadMenu().indexOf(r.id) !== -1) state._topRow.appendChild(menuBtn);
+      if (!r.archived) state._topRow.appendChild(shareBtn0);
+      function refreshMenuBtn(){ menuBtn.textContent = loadMenu().indexOf(r.id) !== -1 ? (r.archived ? "移出菜單" : "已在菜單") : "加入菜單"; }
       refreshMenuBtn();
       menuBtn.addEventListener("click", function(){
         var menu = loadMenu(), i = menu.indexOf(r.id);
-        if (i === -1) { menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote()); }
-        else { setMenuItem(r.id, false); toast("已從菜單移除" + menuPendingNote()); }
+        if (i === -1) { if (r.archived) return; menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote()); }
+        else { setMenuItem(r.id, false); toast("已從菜單移除" + menuPendingNote()); if (r.archived) menuBtn.remove(); }
         refreshMenuBtn();
       });
       var shareBtn = shareBtn0;
@@ -2883,11 +2886,10 @@
       app.appendChild(backA);
       var archHead = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"></div>');
       archHead.innerHTML = "<h2 style='margin:0'>封存</h2>";
-      if (hasUnarchiveUndo()) {
-        var unarchUndoBtn = $('<button class="text-btn">' + UNDO_ICON + '復原</button>');
-        unarchUndoBtn.addEventListener("click", function(){ undoUnarchive(); });
-        archHead.appendChild(unarchUndoBtn);
-      }
+      var unarchUndoBtn = $('<button class="text-btn">' + UNDO_ICON + '復原</button>');
+      if (!hasUnarchiveUndo()) { unarchUndoBtn.style.visibility = "hidden"; unarchUndoBtn.style.pointerEvents = "none"; unarchUndoBtn.setAttribute("aria-hidden","true"); unarchUndoBtn.tabIndex = -1; }
+      unarchUndoBtn.addEventListener("click", function(){ undoUnarchive(); });
+      archHead.appendChild(unarchUndoBtn); // 常駐佔位：復原出現時不推移頁面
       app.appendChild(archHead);
       app.appendChild($('<div class="hint" style="margin-bottom:12px">封存的食譜不會出現在列表。想徹底刪除，請到 Google Sheet 的 recipes 分頁刪除該列。</div>'));
       var arch = state.recipes.filter(function(r){ return r.archived; });
@@ -2911,11 +2913,10 @@
       app.appendChild(backH);
       var histHead = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
       histHead.innerHTML = "<h2 style='margin:0'>已存菜單</h2>";
-      if (hasHistoryUndo()) {
-        var histUndoBtn = $('<button class="text-btn">' + UNDO_ICON + '復原</button>');
-        histUndoBtn.addEventListener("click", function(){ if (undoHistoryDelete()) { render(); toast("已復原" + menuPendingNote()); } });
-        histHead.appendChild(histUndoBtn);
-      }
+      var histUndoBtn = $('<button class="text-btn">' + UNDO_ICON + '復原</button>');
+      if (!hasHistoryUndo()) { histUndoBtn.style.visibility = "hidden"; histUndoBtn.style.pointerEvents = "none"; histUndoBtn.setAttribute("aria-hidden","true"); histUndoBtn.tabIndex = -1; }
+      histUndoBtn.addEventListener("click", function(){ if (undoHistoryDelete()) { render(); toast("已復原" + menuPendingNote()); } });
+      histHead.appendChild(histUndoBtn); // 常駐佔位：復原出現時不推移頁面
       app.appendChild(histHead);
       var filterBar = $('<div class="hist-filter"></div>');
       [["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].forEach(function(pr){
@@ -2976,7 +2977,7 @@
           if (skipped) toast("跳過已刪除 " + skipped + " 道");
           openCart(entry.id, generated);
         });
-        var editBtn = $('<button aria-label="編輯" style="position:absolute;right:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/></svg><span>編輯</span></button>');
+        var editBtn = $('<button aria-label="編輯" style="position:absolute;right:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#5b7a99;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/></svg><span>編輯</span></button>');
         editBtn.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); openImportDialog(entry); });
         var del = $('<button aria-label="刪除" style="position:absolute;right:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
         del.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); deleteHistory(entry); });
@@ -3092,11 +3093,10 @@
     if (list.length !== activeCount) metaText += "・符合 " + list.length + " 道";
     var metaRow = $('<div class="meta" style="display:flex;justify-content:space-between;align-items:center"></div>');
     metaRow.innerHTML = "<span>" + esc(metaText) + "</span>";
-    if (hasArchiveUndo()) {
-      var archUndoBtn = $('<button class="text-btn" style="min-height:36px;padding:6px 8px;margin:-6px -8px -6px 0">' + UNDO_ICON + '復原</button>');
-      archUndoBtn.addEventListener("click", function(){ undoArchive(); });
-      metaRow.appendChild(archUndoBtn);
-    }
+    var archUndoBtn = $('<button class="text-btn" style="min-height:36px;padding:6px 8px;margin:-6px -8px -6px 0">' + UNDO_ICON + '復原</button>');
+    if (!hasArchiveUndo()) { archUndoBtn.style.visibility = "hidden"; archUndoBtn.style.pointerEvents = "none"; archUndoBtn.setAttribute("aria-hidden","true"); archUndoBtn.tabIndex = -1; }
+    archUndoBtn.addEventListener("click", function(){ undoArchive(); });
+    metaRow.appendChild(archUndoBtn); // 常駐佔位：復原出現時不推移頁面
     app.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && state.needsPick)
