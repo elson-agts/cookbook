@@ -1171,7 +1171,10 @@
       else window.addEventListener("scroll", onPaletteScroll, {passive:true, capture:true}); // 短按群組可捲動，捲動就關閉
       if (card && card._swipeClose) card._swipeClose();
       var r = btn.getBoundingClientRect(), pw = palette.offsetWidth, ph = palette.offsetHeight;
-      var left = Math.max(8, Math.min(r.left + r.width/2 - pw/2, window.innerWidth - pw - 8));
+      // 群組定位讓第一顆「喜歡」的中心落在手指右側一點：長按後直接右滑先遇到喜歡，再依序滑到其他標記，不必往回滑
+      var firstOpt = palette.children[0];
+      var firstCenter = firstOpt ? firstOpt.offsetLeft + firstOpt.offsetWidth/2 : pw/2;
+      var left = Math.max(8, Math.min(r.left + r.width/2 + 18 - firstCenter, window.innerWidth - pw - 8));
       var top = r.top - ph - 12; if (top < 8) top = r.bottom + 12;
       palette.style.left = left + "px"; palette.style.top = top + "px";
       requestAnimationFrame(function(){ if (palette) palette.classList.add("show"); });
@@ -3243,7 +3246,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v241</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v242</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
