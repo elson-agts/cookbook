@@ -1077,11 +1077,29 @@
   }
   function markTotal(recipeId){ return MARK_DEFS.reduce(function(n,m){ return n + markCount(recipeId,m.key); },0); }
   function ownMarkKeys(recipeId){ return MARK_DEFS.filter(function(m){ return ownMarkOn(recipeId,m.key); }); }
-  // Facebook 式標記：平常只留一顆 icon＋總數量；短按浮出標記列，手指碰觸哪顆就顯示名稱、可滑動切換、手指離開確認那顆（滑遠離開是取消）；長按浮出後移動才開始左右滑選、滑到哪個顯示說明、放開切換那個，沒移動放開是取消。
+  // Facebook 式標記：平常只留一顆 icon＋總數量；短按浮出標記列，手指碰觸哪顆就顯示名稱、可滑動切換、手指離開確認那顆（滑遠離開是取消），短按群組不鎖捲動、開始捲動就關閉，點群組外第一下只關閉不觸發底下；長按浮出後移動才開始左右滑選、滑到哪個顯示說明、放開切換那個，沒移動放開是取消，滑選期間鎖捲動。
   // 已存菜單只有「喜歡」一種，同一套手勢，標記列只有一顆。
   function attachMarkGesture(btn, card, options, onPick){
-    var timer = null, palette = null, paletteMode = null, hot = -1, tapPointer = null, suppressOptClick = false, slideMoved = false, longPressed = false, startX = 0, startY = 0, lastX = 0, lastY = 0;
+    var timer = null, palette = null, paletteMode = null, hot = -1, tapPointer = null, suppressOptClick = false, slideMoved = false, longPressed = false, startX = 0, startY = 0, lastX = 0, lastY = 0, outsideSuppressTimer = null;
     function lockScroll(e){ e.preventDefault(); }
+    function onPaletteScroll(){ if (palette && paletteMode === "tap") closePalette(); } // 短按群組不鎖捲動，開始捲動就關閉，避免群組停在原地跟卡片脫節
+    function clearOutsideSuppress(){
+      document.removeEventListener("click", suppressOutsideClick, true);
+      document.removeEventListener("pointerup", armOutsideSuppressExpiry, true);
+      document.removeEventListener("pointercancel", armOutsideSuppressExpiry, true);
+      if (outsideSuppressTimer) { clearTimeout(outsideSuppressTimer); outsideSuppressTimer = null; }
+    }
+    function suppressOutsideClick(e){ e.preventDefault(); e.stopPropagation(); clearOutsideSuppress(); } // 點群組外第一下只關閉，攔掉隨後的 click 不觸發底下卡片或按鈕
+    function armOutsideSuppressExpiry(){ // 若這下變成拖曳捲動、沒有 click，放開後短時間內解除攔截，不吃掉下一次正常點擊
+      if (outsideSuppressTimer) clearTimeout(outsideSuppressTimer);
+      outsideSuppressTimer = setTimeout(clearOutsideSuppress, 600);
+    }
+    function installOutsideSuppress(){
+      clearOutsideSuppress();
+      document.addEventListener("click", suppressOutsideClick, true);
+      document.addEventListener("pointerup", armOutsideSuppressExpiry, true);
+      document.addEventListener("pointercancel", armOutsideSuppressExpiry, true);
+    }
     function closePalette(){
       if (palette) { palette.remove(); palette = null; }
       paletteMode = null;
@@ -1089,8 +1107,14 @@
       tapPointer = null;
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("touchmove", lockScroll, {passive:false});
+      window.removeEventListener("scroll", onPaletteScroll, true);
     }
-    function outside(e){ if (palette && !palette.contains(e.target) && e.target !== btn) closePalette(); }
+    function outside(e){
+      if (!palette || palette.contains(e.target) || e.target === btn) return;
+      var wasTap = paletteMode === "tap";
+      closePalette();
+      if (wasTap) installOutsideSuppress();
+    }
     function setHot(i){
       hot = i;
       if (!palette) return;
@@ -1143,7 +1167,8 @@
         palette.appendChild(el);
       });
       document.body.appendChild(palette);
-      document.addEventListener("touchmove", lockScroll, {passive:false});
+      if (paletteMode === "slide") document.addEventListener("touchmove", lockScroll, {passive:false}); // 只有長按滑選鎖捲動
+      else window.addEventListener("scroll", onPaletteScroll, {passive:true, capture:true}); // 短按群組可捲動，捲動就關閉
       if (card && card._swipeClose) card._swipeClose();
       var r = btn.getBoundingClientRect(), pw = palette.offsetWidth, ph = palette.offsetHeight;
       var left = Math.max(8, Math.min(r.left + r.width/2 - pw/2, window.innerWidth - pw - 8));
@@ -3218,7 +3243,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v240</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v241</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
