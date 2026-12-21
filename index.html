@@ -57,6 +57,7 @@
   .primary:active{opacity:.85}
   .secondary{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:13px 22px;font-size:16px;cursor:pointer}
   .secondary:active{opacity:.7}
+  .primary svg,.secondary svg,.sheet .row button svg,.buy-btn svg{width:18px;height:18px;vertical-align:-3px;margin-right:7px;flex:none}
   .detail h2{font-size:26px;margin:6px 0 4px}
   .detail h3{font-size:17px;margin:24px 0 8px;color:var(--accent)}
   .detail ul{margin:0;padding-left:20px}
@@ -879,6 +880,24 @@
     return true;
   }
   var UNDO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg>';
+
+  function btnIcon(paths){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths + '</svg>'; }
+  var SHARE_ICON = btnIcon('<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/>');
+  var CART_ICON = btnIcon('<circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/>');
+  var COPY_ICON = btnIcon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>');
+  var RESET_ICON = btnIcon('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>');
+  var SHUFFLE_ICON = btnIcon('<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/>');
+  var BOOKMARK_ICON = btnIcon('<path d="M6 3h12v18l-6-4-6 4z"/>');
+  var PLUS_ICON = btnIcon('<path d="M12 5v14"/><path d="M5 12h14"/>');
+  var CHECK_ICON = btnIcon('<path d="m4 12.5 5 5L20 6.5"/>');
+  var MINUS_ICON = btnIcon('<path d="M5 12h14"/>');
+  var MERGE_ICON = btnIcon('<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M18 15.5c0-5-7-4-9.5-6.5"/>');
+  var REPLACE_ICON = btnIcon('<path d="m17 3 4 4-4 4"/><path d="M21 7H8"/><path d="m7 21-4-4 4-4"/><path d="M3 17h13"/>');
+  var CHEVRON_DOWN_ICON = btnIcon('<path d="m6 9 6 6 6-6"/>');
+  var LINK_ICON = btnIcon('<path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/>');
+  var FOLDER_ICON = btnIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
+  var TRASH_ICON = btnIcon('<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/>');
+  var LOGOUT_ICON = btnIcon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>');
   function setMenuItem(id, active, keepUndo){
     if (!keepUndo) { clearMenuUndo(); clearHistoryUndo(); clearArchiveUndo(); clearUnarchiveUndo(); }
     var meta = loadMenuMeta();
@@ -1277,7 +1296,7 @@
       chips.appendChild(b);
     });
     sheet.appendChild(chips);
-    var saveBtn = $('<button class="primary" style="display:block;width:100%">儲存</button>');
+    var saveBtn = $('<button class="primary" style="display:block;width:100%">' + BOOKMARK_ICON + '儲存</button>');
     saveBtn.addEventListener("click", function(){
       var date = dateInput.value || todayStr();
       var now = new Date().toISOString();
@@ -1374,9 +1393,9 @@
       + "<div class='hint'>要與<u style='text-underline-offset:3px'>未儲存菜單</u>合併，還是取代它？</div>";
     sheet.querySelector("button").addEventListener("click", closeOverlay);
     var btnRow = $('<div style="display:flex;gap:10px;margin-top:14px"></div>');
-    var mergeBtn = $('<button class="secondary" style="flex:1">合併菜單</button>');
+    var mergeBtn = $('<button class="secondary" style="flex:1">' + MERGE_ICON + '合併菜單</button>');
     mergeBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "merge"); });
-    var replaceBtn = $('<button class="primary" style="flex:1;margin-top:0">取代菜單</button>');
+    var replaceBtn = $('<button class="primary" style="flex:1;margin-top:0">' + REPLACE_ICON + '取代菜單</button>');
     replaceBtn.addEventListener("click", function(){ closeOverlay(); importHistory(entry, "replace"); });
     btnRow.appendChild(mergeBtn); btnRow.appendChild(replaceBtn);
     sheet.appendChild(btnRow);
@@ -1608,13 +1627,13 @@
       return left.length ? "採買清單\n" + left.map(function(t){ return t.charAt(0) === "【" ? t : "・" + t; }).join("\n") : "";
     }
     var rowBtns = $('<div class="row"></div>');
-    var copyBtn = $('<button>複製未完成</button>');
+    var copyBtn = $('<button>' + COPY_ICON + '複製未完成</button>');
     copyBtn.addEventListener("click", function(){
       var text = remainingText();
       if (!text) { toast("全部買好了"); return; }
       navigator.clipboard.writeText(text).then(function(){ toast("已複製未完成清單"); });
     });
-    var lineBtn = $('<button class="main">分享到 LINE</button>');
+    var lineBtn = $('<button class="main">' + SHARE_ICON + '分享到 LINE</button>');
     lineBtn.addEventListener("click", function(){
       var text = remainingText();
       if (!text) { toast("全部買好了"); return; }
@@ -1623,7 +1642,7 @@
     rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn);
     sheet.appendChild(rowBtns);
     var row2 = $('<div class="row"></div>');
-    var resetBtn = $('<button>重置清單</button>');
+    var resetBtn = $('<button>' + RESET_ICON + '重置清單</button>');
     resetBtn.addEventListener("click", function(){
       cart.forEach(function(entry){ (entry.items || []).forEach(function(item){ item.done = false; }); });
       Object.keys(merged).forEach(function(base){ merged[base].done = false; });
@@ -1675,7 +1694,7 @@
       return "購買清單（" + r.title + "）\n" + left.map(function(i){ return "・" + i; }).join("\n");
     }
     var rowBtns = $('<div class="row"></div>');
-    var copyBtn = $('<button>複製未完成清單</button>');
+    var copyBtn = $('<button>' + COPY_ICON + '複製未完成清單</button>');
     copyBtn.addEventListener("click", function(){
       var text = remainingText();
       if (!text) { toast("全部買好了"); return; }
@@ -1684,7 +1703,7 @@
           function(){ toast("複製失敗"); });
       } else toast("這個瀏覽器不支援複製");
     });
-    var lineBtn = $('<button class="main">分享到 LINE</button>');
+    var lineBtn = $('<button class="main">' + SHARE_ICON + '分享到 LINE</button>');
     lineBtn.addEventListener("click", function(){
       var text = remainingText();
       if (!text) { toast("全部買好了"); return; }
@@ -1692,7 +1711,7 @@
     });
     rowBtns.appendChild(copyBtn); rowBtns.appendChild(lineBtn); sheet.appendChild(rowBtns);
     var row2 = $('<div class="row"></div>');
-    var resetBtn = $('<button>重置清單</button>');
+    var resetBtn = $('<button>' + RESET_ICON + '重置清單</button>');
     resetBtn.addEventListener("click", function(){
       // 只取消這道料理的勾選並寫回它自己的本機紀錄，不離開清單、不影響其他料理。
       Object.keys(done).forEach(function(k){ done[k] = false; });
@@ -2513,7 +2532,7 @@
       pta.className = "prompt-box"; pta.readOnly = true; pta.value = cur.prompt;
       pta.style.marginTop = "14px";
       pathBox.appendChild(pta);
-      var cpBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + cur.btn + "</button>");
+      var cpBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + cur.btn + "</button>");
       cpBtn.addEventListener("click", function(){
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(cur.prompt).then(function(){ toast("已複製提示詞"); }, function(){ toast("複製失敗"); });
@@ -2546,7 +2565,7 @@
         var ta = document.createElement("textarea");
         ta.className = "prompt-box"; ta.readOnly = true; ta.value = prompt; ta.style.minHeight = "120px";
         sec.appendChild(ta);
-        var cp = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製給 agent 的提示詞</button>');
+        var cp = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製給 agent 的提示詞</button>');
         cp.addEventListener("click", function(){
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(prompt).then(function(){ toast("已複製提示詞"); }, function(){ toast("複製失敗"); });
@@ -2600,14 +2619,14 @@
       coPrompt.className = "prompt-box"; coPrompt.readOnly = true; coPrompt.value = joinPromptText(sheetId());
       coPrompt.style.marginTop = "14px";
       coSec.appendChild(coPrompt);
-      var promptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製共編提示詞</button>');
+      var promptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製共編提示詞</button>');
       promptBtn.addEventListener("click", function(){
         if (!sheetId()) { toast("還沒有選擇 Sheet"); return; }
         aboutCopy(coPrompt.value, "已複製提示詞");
       });
       coSec.appendChild(promptBtn);
       if (sheetId()) {
-        var linkBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">複製帶 Sheet ID 的連結</button>');
+        var linkBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製帶 Sheet ID 的連結</button>');
         linkBtn.addEventListener("click", function(){
           aboutCopy(location.origin + location.pathname + "?sheet=" + encodeURIComponent(sheetId()), "已複製帶 Sheet ID 的連結");
         });
@@ -2641,7 +2660,7 @@
         var pickCols = $('<div class="pick-cols"></div>');
         pickCols.innerHTML = "<h3>還差<br>一步</h3>"
           + "<div class='pick-text'><p>選一次你的食譜 Sheet，<br>之後就會自動讀取。</p></div>";
-        var pickBtn2 = $('<button class="primary">選擇我的<br>食譜 Sheet</button>');
+        var pickBtn2 = $('<button class="primary">' + FOLDER_ICON + '選擇我的<br>食譜 Sheet</button>');
         pickBtn2.addEventListener("click", function(){
           if (state.devSaved || state.devScenario) { toast("（模擬）選擇我的食譜 Sheet"); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
@@ -2679,7 +2698,7 @@
           scenarioBox.innerHTML = scenarioHtml;
           wrap.appendChild(scenarioBox);
         }
-        var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "secondary" ? ' style="padding:11px 22px"' : "") + '>' + pickLabel + '</button>');
+        var pickBtn = $('<button class="' + pickClass + '"' + (pickClass === "secondary" ? ' style="padding:11px 22px"' : "") + '>' + FOLDER_ICON + pickLabel + '</button>');
         pickBtn.addEventListener("click", function(){
           if (state.devScenario) { toast("（模擬）" + pickLabel); return; }
           if (token()) openPicker(); else { state.pendingPick = true; login(); }
@@ -2703,12 +2722,12 @@
             function(){ toast("複製失敗"); });
         } else toast("這個瀏覽器不支援複製");
       }
-      var shareBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製應用連結</button>');
+      var shareBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製應用連結</button>');
       shareBtn.addEventListener("click", function(){
         copyText(location.origin + location.pathname, "已複製應用連結");
       });
       shareBox.appendChild(shareBtn);
-      var shareSheetBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">複製帶 Sheet ID 的連結</button>');
+      var shareSheetBtn = $('<button class="secondary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製帶 Sheet ID 的連結</button>');
       shareSheetBtn.addEventListener("click", function(){
         var id = sheetId();
         if (!id) { toast("還沒有選擇 Sheet"); return; }
@@ -2724,7 +2743,7 @@
       var ta = document.createElement("textarea");
       ta.className = "prompt-box"; ta.readOnly = true; ta.value = promptText;
       promptBox.appendChild(ta);
-      var copyPromptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製提示詞</button>');
+      var copyPromptBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製提示詞</button>');
       copyPromptBtn.addEventListener("click", function(){ copyText(promptText, "已複製提示詞"); });
       promptBox.appendChild(copyPromptBtn);
       if (sheetId()) wrap.appendChild(promptBox);
@@ -2736,7 +2755,7 @@
         var sta = document.createElement("textarea");
         sta.className = "prompt-box"; sta.readOnly = true; sta.value = setupText;
         setupBox.appendChild(sta);
-        var copySetupBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">複製建立提示詞</button>');
+        var copySetupBtn = $('<button class="primary" style="display:block;width:100%;margin-top:10px">' + COPY_ICON + '複製建立提示詞</button>');
         copySetupBtn.addEventListener("click", function(){ copyText(setupText, "已複製建立提示詞"); });
         setupBox.appendChild(copySetupBtn);
         wrap.appendChild(setupBox);
@@ -2744,7 +2763,7 @@
       var clearBox = $('<div style="margin-top:26px"></div>');
       clearBox.innerHTML = "<h3 style='margin:0 0 6px'>離線快取</h3>"
         + "<p class='hint'>清除這台裝置上快取的食譜與購買清單勾選狀態，不會影響 Google Sheet 裡的資料。</p>";
-      var clearBtn = $('<button class="icon-btn">清除離線快取</button>');
+      var clearBtn = $('<button class="icon-btn">' + TRASH_ICON + '清除離線快取</button>');
       clearBtn.addEventListener("click", function(){
         Object.keys(localStorage).forEach(function(k){
           if (k.indexOf(LS.cache) === 0) localStorage.removeItem(k);
@@ -2762,7 +2781,7 @@
       var btnStyle = "padding:11px 22px;font-size:16px;border-radius:14px";
       clearBtn.setAttribute("style", btnStyle);
       actions.appendChild(clearBtn);
-      var out = $('<button class="icon-btn" style="' + btnStyle + '">' + (token() ? "登出此食譜 App" : "登出並清除本機資料") + '</button>');
+      var out = $('<button class="icon-btn" style="' + btnStyle + '">' + LOGOUT_ICON + (token() ? "登出此食譜 App" : "登出並清除本機資料") + '</button>');
       out.addEventListener("click", function(){ logout(); state.view="login"; render(); });
       actions.appendChild(out);
       var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
@@ -2770,7 +2789,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v230</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v231</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2875,7 +2894,7 @@
       if (safeUrl) html += "<div class='source-box'>來源：" + esc(r.sourceName || "原文")
         + "　<a href='" + esc(safeUrl) + "' target='_blank' rel='noopener'>看原文 ↗</a></div>";
       var ing = lines(r.ingredients);
-      if (ing.length) html += "<div class='ing-head'><h3>食材</h3><button class='buy-btn' id='btn-shopping'>建立購買清單</button></div><ul>"
+      if (ing.length) html += "<div class='ing-head'><h3>食材</h3><button class='buy-btn' id='btn-shopping'>" + CART_ICON + "建立購買清單</button></div><ul>"
         + ing.map(function(s){ return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>";
       var st = lines(r.steps);
       if (st.length) html += "<h3>做法</h3><ol>" + st.map(function(s){ return "<li>" + esc(s.replace(/^\d+[.、]\s*/,"")) + "</li>"; }).join("") + "</ol>";
@@ -2883,12 +2902,12 @@
       d.insertAdjacentHTML("beforeend", html);
       var shopBtn = d.querySelector("#btn-shopping");
       if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
-      var menuBtn = $('<button class="icon-btn">加入菜單</button>');
-      var shareBtn0 = $('<button class="icon-btn">分享</button>');
+      var menuBtn = $('<button class="icon-btn">' + PLUS_ICON + '加入菜單</button>');
+      var shareBtn0 = $('<button class="icon-btn">' + SHARE_ICON + '分享</button>');
       // 已封存料理：分享與加入菜單按鈕保留顯示，點擊提示已封存無法分享／加入；已在菜單時可移出。購買清單（含其分享）不受影響。
       state._topRow.appendChild(menuBtn);
       state._topRow.appendChild(shareBtn0);
-      function refreshMenuBtn(){ menuBtn.textContent = loadMenu().indexOf(r.id) !== -1 ? (r.archived ? "移出菜單" : "已在菜單") : "加入菜單"; }
+      function refreshMenuBtn(){ var inMenu = loadMenu().indexOf(r.id) !== -1; menuBtn.innerHTML = (inMenu ? (r.archived ? MINUS_ICON + "移出菜單" : CHECK_ICON + "已在菜單") : PLUS_ICON + "加入菜單"); }
       refreshMenuBtn();
       menuBtn.addEventListener("click", function(){
         var menu = loadMenu(), i = menu.indexOf(r.id);
@@ -2945,11 +2964,11 @@
       rcard.addEventListener("click", function(){ state.currentId = cur.id; state.detailFrom = "random"; state.view = "detail"; render(); window.scrollTo(0,0); });
       app.appendChild(rcard);
       var againRow = $('<div style="display:flex;gap:10px;margin-top:6px"></div>');
-      var again = $('<button class="primary" style="flex:1;margin-top:0">再隨機一則</button>');
+      var again = $('<button class="primary" style="flex:1;margin-top:0">' + SHUFFLE_ICON + '再隨機一則</button>');
       again.addEventListener("click", function(){ pickRandom(state.randomTag); render(); });
       againRow.appendChild(again);
       if (state.randomTag) {
-        var allBtn = $('<button class="secondary" style="padding:13px 18px">全部隨機</button>');
+        var allBtn = $('<button class="secondary" style="padding:13px 18px">' + SHUFFLE_ICON + '全部隨機</button>');
         allBtn.addEventListener("click", function(){ pickRandom(""); render(); });
         againRow.appendChild(allBtn);
       }
@@ -3151,12 +3170,12 @@
       });
       if (menuRecipes.length) {
         var menuBtnRow = $('<div style="display:flex;gap:10px;margin-top:14px"></div>');
-        var genBtn = $('<button class="primary" style="flex:2.2;margin-top:0">採買清單</button>');
+        var genBtn = $('<button class="primary" style="flex:2.2;margin-top:0">' + CART_ICON + '採買清單</button>');
         genBtn.addEventListener("click", function(){
           var cid = menuContentId(menuRecipes.map(function(r){ return r.id; }));
           openCart(cid, generateCart(cid, menuRecipes));
         });
-        var shareMenuBtn = $('<button class="secondary" style="flex:1">分享</button>');
+        var shareMenuBtn = $('<button class="secondary" style="flex:1">' + SHARE_ICON + '分享</button>');
         shareMenuBtn.addEventListener("click", function(){ shareMenuList(menuRecipes); });
         menuBtnRow.appendChild(shareMenuBtn); menuBtnRow.appendChild(genBtn);
         app.appendChild(menuBtnRow);
@@ -3243,7 +3262,7 @@
       app.appendChild(wrap);
     });
     if (list.length > state.showCount) {
-      var moreBtn = $('<button class="secondary" style="display:block;width:100%;margin:6px 0 20px">載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
+      var moreBtn = $('<button class="secondary" style="display:block;width:100%;margin:6px 0 20px">' + CHEVRON_DOWN_ICON + '載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
       moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
       app.appendChild(moreBtn);
     }
