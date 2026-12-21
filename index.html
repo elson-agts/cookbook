@@ -83,7 +83,7 @@
   .hist-dish-sep{color:color-mix(in srgb,var(--muted) 55%,transparent);font-size:14px}
   .card.menu-archived h2{color:var(--muted)}
   .card.menu-archived .thumb{filter:saturate(.3);opacity:.72}
-  body:has(.overlay,.drawer-overlay) #notify-stack{display:none!important}
+  body:has(.drawer-overlay) #notify-stack{display:none!important}
   .hint{font-size:13px;color:var(--muted)}
   .prompt-box{width:100%;min-height:180px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:13px;line-height:1.6;resize:vertical}
   .help-item{border-top:1px solid var(--line);padding:22px 0 6px;scroll-margin-top:90px}
@@ -685,21 +685,81 @@
     el.addEventListener("animationend", done);
     setTimeout(done, 400);
   }
-  // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
+  // 置底面板與訊息條共存：面板打開時訊息條移到面板上方，不再整列隱藏。
+  // 面板上方放不下整疊時只顯示一條，其餘排隊等前一條消失／關閉再出現；
+  // 優先序：錯誤／一次性（3）＞同步中（2）＞常駐離線快取（0），同優先序先到先顯示。
+  // 排隊中的自動消失通知暫停計時，輪到顯示才開始倒數。
+  var notifySeq = 0;
   var autoNotify = {};
+  function layoutNotifyStack(){
+    var stack = document.getElementById("notify-stack");
+    if (!stack) return;
+    var sheet = document.querySelector(".overlay .sheet");
+    var sheetH = sheet ? sheet.getBoundingClientRect().height : 0;
+    var kb = 0;
+    var ae = document.activeElement;
+    if (window.visualViewport && ae && ae.classList && ae.classList.contains("notify-edit"))
+      kb = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
+    var bottom = Math.max(sheetH ? sheetH + 8 : 0, kb > 40 ? kb + 12 : 0);
+    stack.style.bottom = bottom ? bottom + "px" : "";
+    var rows = Array.prototype.slice.call(stack.children);
+    rows.forEach(function(el){ if (el.offsetHeight) el._notifyH = el.offsetHeight; });
+    var total = rows.reduce(function(a, el){ return a + (el._notifyH || 35); }, 0) + Math.max(0, rows.length - 1) * 6;
+    var avail = sheetH ? window.innerHeight - sheetH - 20 : Infinity;
+    var visible = {};
+    if (!sheetH || total <= avail) rows.forEach(function(el){ visible[rows.indexOf(el)] = true; });
+    else if (rows.length) {
+      var pick = rows.slice().sort(function(a, b){
+        return ((b._notifyPri || 0) - (a._notifyPri || 0)) || ((a._notifySeq || 0) - (b._notifySeq || 0));
+      })[0];
+      visible[rows.indexOf(pick)] = true;
+    }
+    rows.forEach(function(el, i){
+      var show = !!visible[i];
+      if (show && el._notifyVisible === false) notifyEnter(el);
+      el._notifyVisible = show;
+      el.style.display = show ? "" : "none";
+    });
+    Object.keys(autoNotify).forEach(function(msg){
+      var ex = autoNotify[msg];
+      var show = ex.el._notifyVisible !== false && ex.el.isConnected;
+      if (show && !ex.timer && ex.remaining > 0) {
+        ex.startedAt = Date.now();
+        ex.timer = setTimeout(function(){
+          ex.el.remove(); delete autoNotify[msg]; layoutNotifyStack();
+        }, ex.remaining);
+      } else if (!show && ex.timer) {
+        clearTimeout(ex.timer); ex.timer = null;
+        ex.remaining = Math.max(0, ex.remaining - (Date.now() - (ex.startedAt || Date.now())));
+      }
+    });
+  }
+  // 面板開關時重排訊息條（各面板自行 append/remove overlay，不逐一改呼叫點）
+  if (window.MutationObserver) {
+    new MutationObserver(function(muts){
+      var hit = muts.some(function(m){
+        return Array.prototype.some.call(m.addedNodes, function(n){ return n.classList && n.classList.contains("overlay"); })
+          || Array.prototype.some.call(m.removedNodes, function(n){ return n.classList && n.classList.contains("overlay"); });
+      });
+      if (hit) requestAnimationFrame(layoutNotifyStack);
+    }).observe(document.body, { childList: true });
+  }
+  window.addEventListener("resize", layoutNotifyStack);
+  // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
   function toast(msg){
     msg = String(msg);
     var ex = autoNotify[msg];
-    if (ex) { clearTimeout(ex.timer); }
-    else {
+    if (!ex) {
       var el = $('<div class="notify auto no-btn"><span class="notify-text">' + esc(msg) + "</span></div>");
+      el._notifyPri = 3; el._notifySeq = ++notifySeq; el._notifyVisible = true;
       notifyEnter(el);
-      ex = autoNotify[msg] = { el: el, timer: null };
+      ex = autoNotify[msg] = { el: el, timer: null, remaining: 0, startedAt: 0 };
       var stack = document.getElementById("notify-stack");
       if (stack) stack.insertBefore(el, stack.firstChild);
     }
-    var ms = Math.min(4500, Math.max(2200, 1400 + msg.length * 90));
-    ex.timer = setTimeout(function(){ ex.el.remove(); delete autoNotify[msg]; }, ms);
+    ex.remaining = Math.min(4500, Math.max(2200, 1400 + msg.length * 90));
+    if (ex.timer) { clearTimeout(ex.timer); ex.timer = null; }
+    layoutNotifyStack();
   }
   function markWriteFailure(detail, short){
     state.writeFailed = true;
@@ -2147,6 +2207,8 @@
     if (!el) {
       el = document.createElement("div");
       el.className = "notify";
+      el._notifyPri = key === "persistent" ? 0 : key === "loading" ? 2 : 3;
+      el._notifySeq = ++notifySeq; el._notifyVisible = true;
       notifyEls[key] = el;
       notifyEnter(el);
     }
@@ -2182,20 +2244,14 @@
         edit.addEventListener(ev, function(e){ e.stopPropagation(); }, { passive: true });
       });
       // 編輯時鍵盤會蓋住底部通知：用 visualViewport 把通知列抬到鍵盤上方，刪字時看得到版面變化。
-      var liftStack = function(){
-        var stack = document.getElementById("notify-stack");
-        if (!stack || !window.visualViewport) return;
-        var kb = window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop;
-        stack.style.bottom = kb > 40 ? (kb + 12) + "px" : "";
-      };
+      var liftStack = function(){ layoutNotifyStack(); };
       edit.addEventListener("focus", function(){
         liftStack();
         if (window.visualViewport) window.visualViewport.addEventListener("resize", liftStack);
       });
       edit.addEventListener("blur", function(){
         if (window.visualViewport) window.visualViewport.removeEventListener("resize", liftStack);
-        var stack = document.getElementById("notify-stack");
-        if (stack) stack.style.bottom = "";
+        layoutNotifyStack();
       });
       span.appendChild(edit);
       var tail = document.createElement("span");
@@ -2257,6 +2313,7 @@
     } else state.dismissedNotify[key] = true;
     var el = notifyEls[key];
     if (el) { el.remove(); delete notifyEls[key]; }
+    layoutNotifyStack();
   }
   function attachNotifySwipe(el, key){
     if (el._swipe) return; el._swipe = true;
@@ -2348,6 +2405,7 @@
       else if (stack.firstChild !== el) stack.insertBefore(el, stack.firstChild);
       anchor = el;
     });
+    layoutNotifyStack();
   }
   function render(){
     if (state.view !== "menu" && !(state.view === "detail" && state.detailFrom === "menu")) clearMenuUndo();
@@ -2672,7 +2730,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v223</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v224</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
