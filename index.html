@@ -79,9 +79,9 @@
   .marks-row.large{margin:14px 0 4px}
   .marks-row.large .mark-btn{padding:7px 12px;min-height:40px;font-size:14px}
   .marks-row.large .mark-btn svg{width:20px;height:20px}
-  .mark-palette{position:fixed;z-index:120;display:flex;gap:6px;padding:8px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);transform:translateY(6px) scale(.96);opacity:0;transition:transform .16s ease,opacity .16s ease}
+  .mark-palette{position:fixed;z-index:120;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;gap:6px;padding:8px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);transform:translateY(6px) scale(.96);opacity:0;transition:transform .16s ease,opacity .16s ease}
   .mark-palette.show{transform:none;opacity:1}
-  .mark-opt{position:relative;appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);width:46px;height:46px;border-radius:50%;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:0;transition:transform .12s ease,background .12s ease,color .12s ease}
+  .mark-opt{position:relative;touch-action:none;appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);width:46px;height:46px;border-radius:50%;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:0;transition:transform .12s ease,background .12s ease,color .12s ease}
   .mark-opt svg{width:22px;height:22px}
   .mark-opt small{font-size:10px;line-height:1}
   .mark-opt.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
@@ -944,6 +944,7 @@
     card._swipeClose = function(){ open=0; card._swipeOpen=0; card.style.transform=""; if (_openSwipeCard===card) _openSwipeCard=null; };
     function closeOthers(){ if (_openSwipeCard && _openSwipeCard!==card && _openSwipeCard._swipeClose) _openSwipeCard._swipeClose(); }
     card.addEventListener("touchstart", function(e){
+      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette")) { sx=-9999; return; }
       if (e.touches[0].clientX < 24) { sx=-9999; return; }
       sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; swiping=false;
     }, {passive:true});
@@ -1080,10 +1081,12 @@
   // 已存菜單只有「喜歡」一種，同一套手勢，標記列只有一顆。
   function attachMarkGesture(btn, card, options, onPick, onTap){
     var timer = null, palette = null, hot = -1, longPressed = false, startX = 0, startY = 0;
+    function lockScroll(e){ e.preventDefault(); }
     function closePalette(){
       if (palette) { palette.remove(); palette = null; }
       hot = -1;
       document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("touchmove", lockScroll, {passive:false});
     }
     function outside(e){ if (palette && !palette.contains(e.target) && e.target !== btn) closePalette(); }
     function setHot(i){
@@ -1103,6 +1106,8 @@
         palette.appendChild(el);
       });
       document.body.appendChild(palette);
+      document.addEventListener("touchmove", lockScroll, {passive:false});
+      if (card && card._swipeClose) card._swipeClose();
       var r = btn.getBoundingClientRect(), pw = palette.offsetWidth, ph = palette.offsetHeight;
       var left = Math.max(8, Math.min(r.left + r.width/2 - pw/2, window.innerWidth - pw - 8));
       var top = r.top - ph - 12; if (top < 8) top = r.bottom + 12;
@@ -1122,6 +1127,10 @@
       var pr = palette.getBoundingClientRect();
       if (y > pr.bottom + 24 || y < pr.top - 40) setHot(-1); else setHot(best);
     }
+    ["touchstart","touchend","touchcancel"].forEach(function(ev){
+      btn.addEventListener(ev, function(e){ e.stopPropagation(); }, {passive:true});
+    });
+    btn.addEventListener("touchmove", function(e){ e.stopPropagation(); e.preventDefault(); }, {passive:false});
     btn.addEventListener("pointerdown", function(e){
       e.stopPropagation();
       if (card && card._swipeOpen) return;
@@ -3151,7 +3160,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v235</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v236</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
