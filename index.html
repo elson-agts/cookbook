@@ -2672,7 +2672,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v222</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v223</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2787,19 +2787,20 @@
       if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
       var menuBtn = $('<button class="icon-btn">加入菜單</button>');
       var shareBtn0 = $('<button class="icon-btn">分享</button>');
-      // 已封存料理：不分享、不加入菜單；已在菜單時保留移出。購買清單（含其分享）不受影響。
-      if (!r.archived || loadMenu().indexOf(r.id) !== -1) state._topRow.appendChild(menuBtn);
-      if (!r.archived) state._topRow.appendChild(shareBtn0);
+      // 已封存料理：分享與加入菜單按鈕保留顯示，點擊提示已封存無法分享／加入；已在菜單時可移出。購買清單（含其分享）不受影響。
+      state._topRow.appendChild(menuBtn);
+      state._topRow.appendChild(shareBtn0);
       function refreshMenuBtn(){ menuBtn.textContent = loadMenu().indexOf(r.id) !== -1 ? (r.archived ? "移出菜單" : "已在菜單") : "加入菜單"; }
       refreshMenuBtn();
       menuBtn.addEventListener("click", function(){
         var menu = loadMenu(), i = menu.indexOf(r.id);
-        if (i === -1) { if (r.archived) return; menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote()); }
-        else { setMenuItem(r.id, false); toast("已從菜單移除" + menuPendingNote()); if (r.archived) menuBtn.remove(); }
+        if (i === -1) { if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; } menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote()); }
+        else { setMenuItem(r.id, false); toast("已從菜單移除" + menuPendingNote()); }
         refreshMenuBtn();
       });
       var shareBtn = shareBtn0;
       shareBtn.addEventListener("click", function(){
+        if (r.archived) { toast("這道料理已封存，無法分享"); return; }
         var parts = [];
         var url0 = safeHttps(r.sourceUrl);
         if (url0) parts.push(url0);
