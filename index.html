@@ -1314,18 +1314,19 @@
     if (!r) return "deleted";
     return r.archived ? "archived" : "active";
   }
-  // 分享菜單：只列料理名與原始連結。已封存（單道本就無法分享）與已刪除跳過並明講道數。
+  // 分享菜單：只列料理名與原始連結。已封存也一起分享，只有已刪除跳過並明講道數；
+  // 跳過提示在分享面板關閉後才顯示，避免被系統面板遮住消失。
   function shareMenuList(recipes){
-    var keep = (recipes || []).filter(function(r){ return r && !r.archived; });
+    var keep = (recipes || []).filter(function(r){ return !!r; });
     var skipped = (recipes || []).length - keep.length;
-    if (!keep.length) { toast(skipped ? "這份菜單的料理都已封存或刪除，跳過 " + skipped + " 道，無法分享" : "菜單是空的，無法分享"); return; }
+    if (!keep.length) { toast(skipped ? "這份菜單的料理都已刪除，跳過 " + skipped + " 道，無法分享" : "菜單是空的，無法分享"); return; }
     var text = keep.map(function(r, i){
       var url = safeHttps(r.sourceUrl);
       return (i + 1) + ". " + r.title + (url ? "\n" + url : "");
     }).join("\n\n");
-    if (skipped) toast("跳過已封存或已刪除 " + skipped + " 道");
-    if (navigator.share) navigator.share({ title: "菜單", text: text }).catch(function(){});
-    else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ toast("已複製菜單"); }, function(){ toast("複製失敗"); });
+    function skippedToast(){ if (skipped) toast("跳過已刪除 " + skipped + " 道"); }
+    if (navigator.share) navigator.share({ title: "菜單", text: text }).then(skippedToast, skippedToast);
+    else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ toast("已複製菜單" + (skipped ? "，跳過已刪除 " + skipped + " 道" : "")); }, function(){ toast("複製失敗"); });
     else toast("這個瀏覽器不支援分享或複製");
   }
   function importHistory(entry, mode){
@@ -2769,7 +2770,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v229</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v230</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
