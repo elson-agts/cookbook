@@ -2803,9 +2803,17 @@
       }
       var clearBox = $('<div style="margin-top:26px"></div>');
       clearBox.innerHTML = "<h3 style='margin:0 0 6px'>離線快取</h3>"
-        + "<p class='hint'>清除這台裝置上快取的食譜與購買清單勾選狀態，不會影響 Google Sheet 裡的資料。</p>";
+        + "<p class='hint'>清除這台裝置上的食譜快取、本機菜單、已存菜單、採買清單與待同步變更。Sheet 裡已同步的資料不受影響。</p>";
       var clearBtn = $('<button class="icon-btn">' + TRASH_ICON + '清除離線快取</button>');
       clearBtn.addEventListener("click", function(){
+        openConfirmSheet({
+          title: "清除離線快取？",
+          body: "會清掉這台裝置上的食譜快取、本機菜單、已存菜單、採買清單與待同步變更；未同步的變更會消失、無法復原。Sheet 裡已同步的資料不受影響，重新同步後可再讀回。",
+          confirmLabel: "清除",
+          cancelLabel: "取消",
+          danger: true,
+          icon: TRASH_ICON,
+          onConfirm: function(){
         Object.keys(localStorage).forEach(function(k){
           if (k.indexOf(LS.cache) === 0) localStorage.removeItem(k);
         });
@@ -2816,6 +2824,8 @@
         state.recipes = []; state.fromCache = false;
         toast("已清除離線快取");
         render();
+          }
+        });
       });
       wrap.appendChild(clearBox);
       var actions = $('<div style="display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-top:14px"></div>');
@@ -2823,14 +2833,24 @@
       clearBtn.setAttribute("style", btnStyle);
       actions.appendChild(clearBtn);
       var out = $('<button class="icon-btn" style="' + btnStyle + '">' + LOGOUT_ICON + (token() ? "登出此食譜 App" : "登出並清除本機資料") + '</button>');
-      out.addEventListener("click", function(){ logout(); state.view="login"; render(); });
+      out.addEventListener("click", function(){
+        openConfirmSheet({
+          title: token() ? "登出此食譜 App？" : "登出並清除本機資料？",
+          body: "登出會清掉這台裝置上的食譜快取、本機菜單、已存菜單、採買清單與待同步變更；未同步的變更會消失、無法復原。Sheet 裡已同步的資料不受影響，重新登入同步後可再讀回。",
+          confirmLabel: "登出",
+          cancelLabel: "取消",
+          danger: true,
+          icon: LOGOUT_ICON,
+          onConfirm: function(){ logout(); state.view="login"; render(); }
+        });
+      });
       actions.appendChild(out);
       var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
       back.addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v232</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v233</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
