@@ -116,6 +116,32 @@
   .thumb{width:88px;height:88px;border-radius:12px;object-fit:cover;flex:none;background:var(--chip)}
   .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:-5px;margin-right:5px}
   .avatar-initial{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;vertical-align:-5px;margin-right:5px}
+  /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁，底列左標記右加入菜單，之後可擴充留言 */
+  .card.recipe-card{display:block;padding:16px 16px 6px}
+  .recipe-card-top{display:flex;gap:14px;align-items:flex-start}
+  .recipe-card .grow{flex:1;min-width:0}
+  .recipe-card .thumb{width:76px;height:76px;border-radius:14px}
+  .thumb-placeholder{display:flex;align-items:center;justify-content:center;background:var(--chip);color:var(--muted);font-family:"Songti TC","Noto Serif TC",serif;font-size:26px;font-weight:700}
+  .card h2.recipe-title{display:flex;align-items:baseline;gap:6px;margin:0;font-family:"Songti TC","Noto Serif TC",serif;font-size:23px;line-height:1.28;font-weight:700;letter-spacing:.01em}
+  .recipe-title-viewport{flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+  .recipe-title-inner{display:inline-block;white-space:nowrap;transform-origin:left center}
+  .recipe-title-suffix{flex:none;color:var(--muted);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;font-size:12.5px;font-weight:400}
+  .recipe-source,.recipe-editor{display:flex;align-items:center;min-height:20px;margin-top:4px;color:var(--muted);font-size:13.5px;line-height:1.45;white-space:nowrap;overflow:hidden}
+  .recipe-editor{min-height:22px;margin-top:2px}
+  .recipe-source svg{flex:none}
+  .recipe-author,.recipe-editor-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .recipe-editor .avatar,.recipe-editor .avatar-initial{flex:none;margin-right:6px;vertical-align:0}
+  .recipe-date{flex:none}
+  .recipe-card .chips{flex-wrap:nowrap;overflow:hidden;min-height:26px;align-items:center}
+  .recipe-card .chip{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;font-size:12.5px}
+  .card-foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;border-top:1px solid var(--line);padding-top:2px}
+  .card-foot .marks-row{margin-top:0}
+  .card-foot .mark-btn{border:0;background:transparent;padding:6px 8px 6px 2px;min-height:40px;font-size:14px}
+  .card-foot .mark-btn.on{border:0;background:transparent}
+  .card-menu-btn{appearance:none;border:0;background:transparent;color:var(--ink);border-radius:999px;padding:6px 2px 6px 10px;min-height:40px;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .card-menu-btn svg{width:16px;height:16px;flex:none}
+  .card-menu-btn.in{color:var(--accent);font-weight:700}
+  .card-menu-btn:active{opacity:.65}
   .hero{width:100%;max-height:300px;object-fit:cover;border-radius:16px;margin:10px 0 4px}
   .source-box{background:var(--chip);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
   .ing-head{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px}
@@ -431,15 +457,6 @@
     return (r.sourceName || "").replace(/^(Threads|Facebook|YouTube|Instagram)\s*/i, "");
   }
 
-  function editorAvatarHtml(r){
-    if (!r.editor) return "";
-    var av = validAvatar(state.editors[r.editor]);
-    if (av) return "<img class='avatar' referrerpolicy='no-referrer' style='margin:0;width:16px;height:16px;opacity:.85' src='" + esc(av) + "' alt='' title='" + esc(r.editor) + "'>";
-    var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"];
-    var h = 0; for (var i=0;i<r.editor.length;i++) h = (h*31 + r.editor.charCodeAt(i)) >>> 0;
-    return "<span class='avatar-initial' style='margin:0;width:16px;height:16px;font-size:9px;opacity:.85;background:" + colors[h % colors.length] + "' title='" + esc(r.editor) + "'>"
-      + esc(r.editor.trim().charAt(0).toUpperCase()) + "</span>";
-  }
 
   function rowsToRecipes(values){
     // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor（頭像存在 editors 分頁）
@@ -944,7 +961,7 @@
     card._swipeClose = function(){ open=0; card._swipeOpen=0; card.style.transform=""; if (_openSwipeCard===card) _openSwipeCard=null; };
     function closeOthers(){ if (_openSwipeCard && _openSwipeCard!==card && _openSwipeCard._swipeClose) _openSwipeCard._swipeClose(); }
     card.addEventListener("touchstart", function(e){
-      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette")) { sx=-9999; return; }
+      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette,.card-menu-btn")) { sx=-9999; return; }
       if (e.touches[0].clientX < 24) { sx=-9999; return; }
       sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; swiping=false;
     }, {passive:true});
@@ -1245,7 +1262,7 @@
       if (e.detail === 0) { var f = palette && palette.querySelector(".mark-opt"); if (f) f.focus(); } // 鍵盤操作
     });
   }
-  function marksRow(recipeId, large, card){
+  function marksRow(recipeId, large, card, withLabel){
     var row = $('<div class="marks-row' + (large ? " large" : "") + '"></div>');
     var own = ownMarkKeys(recipeId);
     var counts = MARK_DEFS.map(function(m){ return markCount(recipeId, m.key); });
@@ -1259,7 +1276,7 @@
     if (!total) shown = MARK_DEFS[0];
     var label = own.length ? "已標記：" + own.map(function(m){ return m.label; }).join("、") + "。點按選擇標記" : "標記：點按或長按選擇標記";
     var b = $('<button type="button" class="mark-btn' + (own.length ? " on" : "") + '" title="' + label + '" aria-label="' + label + '" aria-haspopup="menu">'
-      + btnIcon(shown.icon) + (total ? "<span>" + total + "</span>" : "") + "</button>");
+      + btnIcon(shown.icon) + (withLabel ? "<span>標記</span>" : "") + (total ? "<span>" + total + "</span>" : "") + "</button>");
     attachMarkGesture(b, card,
       MARK_DEFS.map(function(m){ return { key:m.key, label:m.label, icon:m.icon, n:counts[MARK_DEFS.indexOf(m)], on:ownMarkOn(recipeId,m.key) }; }),
       function(key){ toggleRecipeMark(recipeId, key); });
@@ -1274,6 +1291,120 @@
       [{ key:"like", label:"喜歡", icon:MARK_DEFS[0].icon, n:n, on:on }],
       function(){ toggleSavedLike(entry.id); });
     return b;
+  }
+
+  // 料理卡片（方向 B 編輯式）：名稱一行，太長先水平壓扁（高度不變），壓到 65% 還放不下才刪減號；
+  // 平台 icon＋作者一行，Google 帳號圖＋收錄者＋日期下一行，標籤一行超出收 +n，底列左標記、右加入菜單。
+  var _fitCardsQueued = false;
+  function fitRecipeCard(card){
+    var vp = card.querySelector(".recipe-title-viewport"), inner = card.querySelector(".recipe-title-inner");
+    if (vp && inner) {
+      var full = inner.getAttribute("data-title") || "";
+      inner.textContent = full; inner.style.transform = "none";
+      var avail = vp.clientWidth, natural = inner.getBoundingClientRect().width;
+      if (avail > 0 && natural > avail) {
+        var scale = avail / natural;
+        if (scale >= 0.65) {
+          inner.style.transform = "scaleX(" + scale + ")";
+        } else {
+          var chars = Array.from(full), lo = 0, hi = chars.length;
+          while (lo < hi) {
+            var mid = Math.ceil((lo + hi) / 2);
+            inner.textContent = chars.slice(0, mid).join("") + "…";
+            if (inner.getBoundingClientRect().width * 0.65 <= avail) lo = mid; else hi = mid - 1;
+          }
+          inner.textContent = chars.slice(0, lo).join("") + "…";
+          inner.style.transform = "scaleX(0.65)";
+        }
+      }
+    }
+    var chipsBox = card.querySelector(".chips");
+    if (chipsBox) {
+      var chips = Array.prototype.slice.call(chipsBox.querySelectorAll(".chip:not(.chip-more)"));
+      var more = chipsBox.querySelector(".chip-more");
+      chips.forEach(function(c){ c.style.display = ""; c.style.maxWidth = ""; });
+      if (more) more.style.display = "none";
+      var boxW = chipsBox.clientWidth, gap = 6;
+      if (boxW > 0 && chips.length) {
+        var widths = chips.map(function(c){ return c.getBoundingClientRect().width; });
+        var totalW = widths.reduce(function(a,b){ return a + b; }, 0) + gap * (chips.length - 1);
+        if (totalW > boxW && more) {
+          more.textContent = "+" + chips.length; more.style.display = "";
+          var moreW = more.getBoundingClientRect().width;
+          var used = 0, show = 0;
+          for (var i = 0; i < chips.length; i++) {
+            var add = widths[i] + (show ? gap : 0);
+            if (used + add + gap + moreW <= boxW) { used += add; show++; } else break;
+          }
+          if (!show) { show = 1; chips[0].style.maxWidth = Math.max(24, boxW - gap - moreW) + "px"; }
+          chips.forEach(function(c, i){ if (i >= show) c.style.display = "none"; });
+          more.textContent = "+" + (chips.length - show);
+        }
+      }
+    }
+  }
+  function queueFitRecipeCards(){
+    if (_fitCardsQueued) return; _fitCardsQueued = true;
+    requestAnimationFrame(function(){
+      _fitCardsQueued = false;
+      document.querySelectorAll(".recipe-card").forEach(fitRecipeCard);
+    });
+  }
+  window.addEventListener("resize", queueFitRecipeCards);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFitRecipeCards);
+  function recipeCard(r, opts){
+    opts = opts || {};
+    var card = $('<div class="card recipe-card' + (opts.archivedClass && r.archived ? " menu-archived" : "") + '"></div>');
+    var thumb = recipeImage(r);
+    var author = sourceAuthor(r);
+    var editorLine = "";
+    if (r.editor) {
+      var av = validAvatar(state.editors[r.editor]);
+      if (av) editorLine += "<img class='avatar' referrerpolicy='no-referrer' src='" + esc(av) + "' alt=''>";
+      else {
+        var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"], h = 0;
+        for (var i = 0; i < r.editor.length; i++) h = (h * 31 + r.editor.charCodeAt(i)) >>> 0;
+        editorLine += "<span class='avatar-initial' style='background:" + colors[h % colors.length] + "'>" + esc(r.editor.trim().charAt(0).toUpperCase()) + "</span>";
+      }
+      editorLine += "<span class='recipe-editor-name'>" + esc(r.editor) + "</span>";
+    }
+    if (r.addedDate) editorLine += "<span class='recipe-date'>" + (r.editor ? "&nbsp;·&nbsp;" : "") + esc(r.addedDate) + "</span>";
+    card.innerHTML = "<div class='recipe-card-top'><div class='grow'>"
+      + "<h2 class='recipe-title' title='" + esc(r.title) + "'><span class='recipe-title-viewport'><span class='recipe-title-inner' data-title='" + esc(r.title) + "'>" + esc(r.title) + "</span></span>"
+      + (opts.suffix && r.archived ? "<span class='recipe-title-suffix'>（已封存）</span>" : "") + "</h2>"
+      + "<div class='recipe-source'>" + (r.sourceName ? sourceIconHtml(r) + "<span class='recipe-author'>" + esc(author) + "</span>" : "") + "</div>"
+      + "<div class='recipe-editor'>" + editorLine + "</div>"
+      + "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "<span class='chip chip-more' style='display:none'></span></div>"
+      + "</div>"
+      + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>"
+               : "<div class='thumb thumb-placeholder' aria-hidden='true'>" + esc((r.title || "食").trim().charAt(0)) + "</div>")
+      + "</div>";
+    var foot = $('<div class="card-foot"></div>');
+    foot.appendChild(marksRow(r.id, false, card, true));
+    var inMenu = loadMenu().indexOf(r.id) !== -1;
+    var menuBtn = $('<button type="button" class="card-menu-btn' + (inMenu && !r.archived ? " in" : "") + '" aria-pressed="' + inMenu + '">'
+      + (inMenu ? (r.archived ? MINUS_ICON + "移出菜單" : CHECK_ICON + "已在菜單") : PLUS_ICON + "加入菜單") + "</button>");
+    menuBtn.addEventListener("click", function(e){
+      e.stopPropagation();
+      if (card._swipeSuppress) { card._swipeSuppress = false; return; }
+      if (card._swipeOpen) { card._swipeClose(); return; }
+      if (loadMenu().indexOf(r.id) === -1) {
+        if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; }
+        var menu = setMenuItem(r.id, true);
+        toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote());
+        render();
+      } else if (opts.onRemove) {
+        opts.onRemove();
+      } else {
+        setMenuItem(r.id, false);
+        toast("已從菜單移除" + menuPendingNote());
+        render();
+      }
+    });
+    foot.appendChild(menuBtn);
+    card.appendChild(foot);
+    queueFitRecipeCards();
+    return card;
   }
   var MARKS_HEADER = ["person","marks","updated_at"];
   function fetchMarks(sid){
@@ -3070,7 +3201,7 @@
       aboutSection("菜單與採買",
         "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "每道料理下方有一顆標記按鈕，圖示是最多人標的那種標記，數字是全部標記的總數。點按會浮出六種標記（喜歡、不喜歡、成功、再挑戰、我覺得太難、下次煮），手指碰觸哪顆就顯示名稱、滑動可切換、手指離開就選定那顆；長按浮出後直接左右滑、滑到哪個就顯示名稱、放開選定，沒移動放開是取消，再選一次取消標記；可以同時標多種，自己標過的會亮起。列表、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "每道料理卡片底列左邊有一顆標記按鈕，圖示是最多人標的那種標記，數字是全部標記的總數；底列右邊可直接加入或移出菜單。點按會浮出六種標記（喜歡、不喜歡、成功、再挑戰、我覺得太難、下次煮），手指碰觸哪顆就顯示名稱、滑動可切換、手指離開就選定那顆；長按浮出後直接左右滑、滑到哪個就顯示名稱、放開選定，沒移動放開是取消，再選一次取消標記；可以同時標多種，自己標過的會亮起。列表、隨機推薦、料理頁、菜單和封存卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -3246,7 +3377,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v242</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v243</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -3408,18 +3539,7 @@
         return;
       }
       app.appendChild($('<div class="hint" style="margin-bottom:4px">' + (state.randomTag ? "標籤「" + esc(state.randomTag) + "」中隨機" : "全部食譜中隨機") + "，共 " + pool.length + " 道</div>"));
-      var rcard = $('<div class="card"></div>');
-      var rauthor = sourceAuthor(cur);
-      var rsub = (cur.sourceName ? sourceIconHtml(cur) + esc(rauthor) : "");
-      var rdate = (cur.editor ? editorAvatarHtml(cur) : "")
-        + (cur.addedDate ? "<span style='margin-left:6px'>" + esc(cur.addedDate) + "</span>" : "");
-      var rthumb = recipeImage(cur);
-      rcard.innerHTML = "<div class='grow'><h2>" + esc(cur.title) + "</h2>"
-        + (rsub ? "<div class='sub'>" + rsub + "</div>" : "")
-        + (rdate ? "<div class='sub' style='margin-top:3px'>" + rdate + "</div>" : "")
-        + (cur.tags.length ? "<div class='chips'>" + cur.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
-        + "</div>"
-        + (rthumb ? "<img class='thumb' src='" + esc(rthumb) + "' alt='' loading='lazy'>" : "");
+      var rcard = recipeCard(cur);
       rcard.addEventListener("click", function(){ state.currentId = cur.id; state.detailFrom = "random"; state.view = "detail"; render(); window.scrollTo(0,0); });
       app.appendChild(rcard);
       var againRow = $('<div style="display:flex;gap:10px;margin-top:6px"></div>');
@@ -3472,9 +3592,7 @@
       var arch = state.recipes.filter(function(r){ return r.archived; });
       if (!arch.length) app.appendChild($('<div class="empty">沒有封存的食譜。</div>'));
       arch.forEach(function(r){
-        var card = $('<div class="card"></div>');
-        var thumb = recipeImage(r);
-        card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2></div>" + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
+        var card = recipeCard(r);
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var un = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#5a7d4f;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M12 17v-5"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg><span>取消封存</span></button>');
         un.addEventListener("click", function(){ pushUnarchiveUndo(r); setArchived(r, false); });
@@ -3624,11 +3742,9 @@
       if (usedNote) app.appendChild($('<div class="hint" style="margin:-4px 0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(usedNote) + "</div>"));
       if (!menuRecipes.length) app.appendChild($('<div class="empty">菜單是空的。打開食譜，按「加入菜單」。</div>'));
       menuRecipes.forEach(function(r){
-        var card = $('<div class="card' + (r.archived ? " menu-archived" : "") + '"></div>');
-        var thumb = recipeImage(r);
-        card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + (r.archived ? "<span style='color:var(--muted);font-size:13px;font-weight:normal;margin-left:6px'>（已封存）</span>" : "") + "</h2></div>"
-          + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
-        card.querySelector(".grow").appendChild(marksRow(r.id, false, card));
+        var card = recipeCard(r, { suffix:true, archivedClass:true, onRemove:function(){
+          pushMenuUndo(); setMenuItem(r.id, false, true); render(); toast("已從菜單移除" + menuPendingNote());
+        }});
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
         del.addEventListener("click", function(){
@@ -3711,26 +3827,13 @@
         app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
     }
     list.slice(0, state.showCount).forEach(function(r){
-      var card = $('<div class="card"></div>');
-      var author = sourceAuthor(r);
-      var sub = (r.sourceName ? sourceIconHtml(r) + esc(author) : "");
-      var dateLine = (r.editor ? editorAvatarHtml(r) : "")
-        + (r.addedDate ? "<span style='margin-left:6px'>" + esc(r.addedDate) + "</span>" : "");
-      var thumb = recipeImage(r);
-      card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + "</h2>"
-        + (sub ? "<div class='sub'>" + sub + "</div>" : "")
-        + (dateLine ? "<div class='sub' style='margin-top:3px'>" + dateLine + "</div>" : "")
-        + (r.tags.length ? "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
-        + "</div>"
-        + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
-      card.querySelector(".grow").appendChild(marksRow(r.id, false, card));
+      var card = recipeCard(r);
       var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin:12px 0"></div>');
       var archBtn = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg><span>封存</span></button>');
       archBtn.addEventListener("click", function(){ pushArchiveUndo(r); setArchived(r, true); });
       var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span>加入菜單</span></button>');
       addBtn.addEventListener("click", function(){
-        var m = loadMenu(); if (m.indexOf(r.id) === -1) { m = setMenuItem(r.id, true); toast("已加入菜單（共 " + m.length + " 道）" + menuPendingNote()); } else toast("已在菜單");
-        if (card._swipeClose) card._swipeClose();
+        var m = loadMenu(); if (m.indexOf(r.id) === -1) { m = setMenuItem(r.id, true); toast("已加入菜單（共 " + m.length + " 道）" + menuPendingNote()); render(); } else { toast("已在菜單"); if (card._swipeClose) card._swipeClose(); }
       });
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
       attachSwipe(card, true, true, function(){ state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0); });
