@@ -2769,7 +2769,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v228</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v229</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -3157,7 +3157,7 @@
         });
         var shareMenuBtn = $('<button class="secondary" style="flex:1">分享</button>');
         shareMenuBtn.addEventListener("click", function(){ shareMenuList(menuRecipes); });
-        menuBtnRow.appendChild(genBtn); menuBtnRow.appendChild(shareMenuBtn);
+        menuBtnRow.appendChild(shareMenuBtn); menuBtnRow.appendChild(genBtn);
         app.appendChild(menuBtnRow);
       }
       return;
