@@ -71,6 +71,14 @@
   .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
   .field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
   .field input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;margin:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;text-align:center}
+  .marks-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:10px}
+  .mark-btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);border-radius:999px;padding:5px 7px;min-height:32px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:3px}
+  .mark-btn svg{width:16px;height:16px;flex:none}
+  .mark-btn.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:700}
+  .mark-btn:active{opacity:.65}
+  .marks-row.large{gap:6px;margin:14px 0 4px}
+  .marks-row.large .mark-btn{padding:7px 10px;min-height:38px;font-size:13px}
+  .marks-row.large .mark-btn svg{width:18px;height:18px}
   .hist-title{flex:1;min-width:0;margin:0;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
   .hist-dish{appearance:none;border:0;background:none;color:color-mix(in srgb,var(--accent) 82%,var(--muted));font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:baseline;max-width:100%}
@@ -237,7 +245,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -252,10 +260,10 @@
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方通知列重試。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
     { code:"CB-SYNC-500", title:"Google 服務暫時異常", body:"Google 那邊暫時出問題，或回了無法分類的錯誤。已同步過的食譜可以離線看。", action:"稍後再下拉同步；一直失敗就把代碼與技術細節給你的 agent 看。", task:"依技術細節判斷是暫時性服務問題還是 Sheet 本身的問題；暫時性問題引導使用者稍後重試，不要改動 Sheet 內容。" },
-    { code:"CB-DATA-001", title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。menu_history 是網站存已存菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取並在需要寫入時遷移／建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
+    { code:"CB-DATA-001", title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。marks 是網站存標記用的分頁（一人一列，表頭 person,marks,updated_at，舊表沒有時網站需要時建立，不要手動改）；menu_history 是網站存已存菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取並在需要寫入時遷移／建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
     { code:"CB-DATA-002", title:"資料提醒（重複或超過上限）", body:"表裡有重複的食譜 id（詳情可能開到另一道），或食譜超過 1000 道、目前只顯示前 1000 道。", action:"把下面提示詞複製給你的 agent，請它盤點重複 id 並回報；超過上限時先不要刪資料，討論後再處理。", task:"盤點 recipes 分頁裡重複的 id 與總列數，列出重複的料理名稱與列號給使用者確認；未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
     { code:"CB-DATA-003", title:"離線快取存不了", body:"這台裝置的瀏覽器空間不足，這次同步的食譜沒能存成離線快取；資料照常顯示，但離線時可能看不到最新版。", action:"清理瀏覽器空間，或在設定清除離線快取後再同步一次。", task:"協助使用者釋放瀏覽器儲存空間（例如清除其他網站資料），或引導他在網站設定清除離線快取後重新同步；不要刪除 Sheet 裡的食譜。" },
-    { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單或已存菜單的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
+    { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單、已存菜單或標記的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history、marks 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
     { code:"CB-CONFIG-001", title:"網站設定未完成", body:"這個網站的登入或檔案選擇器設定不完整（例如缺少 Client ID 或 API 金鑰），不是你的食譜資料有問題。", action:"把代碼給網站維護者或你的 agent，請它檢查部署設定。", task:"檢查 cookbook 網站 config.js 的 GOOGLE_CLIENT_ID、GOOGLE_API_KEY、GOOGLE_PROJECT_NUMBER 是否齊全且與 Google Cloud 專案一致；不要把任何密鑰寫進公開 repo。" }
   ];
   function helpItem(code){ return HELP_ITEMS.filter(function(x){ return x.code === code; })[0] || null; }
@@ -328,12 +336,12 @@
     script.onload = function(){
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: CFG.GOOGLE_CLIENT_ID,
-        scope: "https://www.googleapis.com/auth/drive.file",
+        scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email",
         callback: function(resp){
           if (resp && resp.access_token) {
             localStorage.setItem(LS.token, resp.access_token);
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
-            localStorage.setItem("recipeApp.authorized", "1"); clearIssue();
+            localStorage.setItem("recipeApp.authorized", "1"); clearIssue(); fetchIdentity(resp.access_token);
             state.justLoggedIn = pendingLogin; pendingLogin = false;
             loginFromPill = false;
             if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
@@ -372,9 +380,9 @@
     localStorage.removeItem("recipeApp.authorized");
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
-    localStorage.removeItem(LS.scope);
+    localStorage.removeItem(LS.scope); localStorage.removeItem("recipeApp.identity");
     Object.keys(localStorage).forEach(function(k){
-      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0) localStorage.removeItem(k);
+      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0) localStorage.removeItem(k);
     });
     state.recipes = []; state.editors = {}; state.fromCache = false;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false;
@@ -454,7 +462,7 @@
     if (status === 403) return issueError("CB-SYNC-403", "同步失敗：Sheet 權限不足", "Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。");
     if (status === 404) return issueError("CB-SYNC-404", "同步失敗：找不到這份 Sheet", "Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。");
     if (status === 429) return issueError("CB-SYNC-429", "同步失敗：請求太頻繁", "Sheets API 回 429：短時間請求太多。");
-    if (status === 400 && isFallback) return issueError("CB-DATA-001", "同步失敗：Sheet 格式不符", "Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu／menu_history），或分頁名稱、表頭與約定格式不同。");
+    if (status === 400 && isFallback) return issueError("CB-DATA-001", "同步失敗：Sheet 格式不符", "Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu／menu_history／marks），或分頁名稱、表頭與約定格式不同。");
     return issueError("CB-SYNC-500", "同步失敗：Google 服務暫時異常", "Sheets API 回 HTTP " + status + "。");
   }
   // 不論主動（下拉／點常駐列「同步」）或背景自動同步，失敗都用可關閉通知條。
@@ -576,6 +584,8 @@
       render();
       flushPendingArchive(id);
       flushPendingHistory(id);
+      if (!identity()) fetchIdentity();
+      fetchMarks(id);
     }).catch(function(err){
       if (seq !== state.reqSeq) return;
       state.loading = false;
@@ -639,7 +649,7 @@
   }
   function activeFilterCount(){
     var f = state.filters, n = 0;
-    ["editor","platform","channel","time"].forEach(function(k){ if (f[k]) n++; });
+    ["editor","platform","channel","time","mark"].forEach(function(k){ if (f[k]) n++; });
     return n + state.tags.length;
   }
   function filtered(){
@@ -652,6 +662,7 @@
       if (f.platform && platformOf(r) !== f.platform) return false;
       if (f.channel && sourceAuthor(r) !== f.channel) return false;
       if (f.time && !timeMatch(r.addedDate, f.time)) return false;
+      if (f.mark && !markCount(r.id, f.mark)) return false;
       if (!q) return true;
       var hay = (r.title + " " + r.tags.join(" ") + " " + r.ingredients).toLowerCase();
       return hay.indexOf(q) !== -1;
@@ -953,6 +964,204 @@
       if (suppress) { suppress=false; card._swipeSuppress=false; return; }
       if (open!==0) { card._swipeClose(); return; }
       onTap();
+    });
+  }
+
+  // ===== 標記（marks 分頁一人一列）=====
+  // 六種標記一人可多標、多人加總；已存菜單只有「喜歡」一種，以內容 ID 對應，存同一分頁。
+  // 每個標記存 {on,t}：寫入前重讀自己那列逐標記取最新時間合併，同一人兩支手機同時標/取消不互相蓋掉。
+  var MARK_DEFS = [
+    { key:"like", label:"喜歡", icon:'<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>' },
+    { key:"dislike", label:"不喜歡", icon:'<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>' },
+    { key:"success", label:"成功", icon:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>' },
+    { key:"retry", label:"再挑戰", icon:'<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>' },
+    { key:"hard", label:"我覺得太難", icon:'<path d="m8 3 4 8 5-5 5 15H2L8 3z"/>' },
+    { key:"next", label:"下次煮", icon:'<path d="M6 3h12v18l-6-4-6 4z"/>' }
+  ];
+  function identity(){ return localStorage.getItem("recipeApp.identity") || ""; }
+  function fetchIdentity(tok){
+    fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + (tok || token()) } })
+      .then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+      .then(function(d){ if (d && d.email) { localStorage.setItem("recipeApp.identity", String(d.email).toLowerCase()); render(); flushMarks(); } })
+      .catch(function(){});
+  }
+  function marksKey(sid){ return "recipeApp.marks." + (sid || sheetId()); }
+  function emptyPersonMarks(){ return { recipes:{}, saved:{} }; }
+  function sanitizePersonMarks(v){
+    var out = emptyPersonMarks();
+    if (!v || typeof v !== "object") return out;
+    Object.keys(v.recipes || {}).forEach(function(id){
+      var src = v.recipes[id] || {}, dst = {};
+      MARK_DEFS.forEach(function(m){ var e = src[m.key]; if (e && e.t) dst[m.key] = { on: !!e.on, t: String(e.t) }; });
+      if (Object.keys(dst).length) out.recipes[id] = dst;
+    });
+    Object.keys(v.saved || {}).forEach(function(cid){ var e = (v.saved || {})[cid]; if (e && e.t) out.saved[cid] = { on: !!e.on, t: String(e.t) }; });
+    return out;
+  }
+  function loadMarks(sid){
+    try { var d = JSON.parse(localStorage.getItem(marksKey(sid)) || "{}");
+      var people = {};
+      Object.keys(d.people || {}).forEach(function(p){ people[p] = sanitizePersonMarks(d.people[p]); });
+      return { people: people, pendingAt: d.pendingAt || "" };
+    } catch(e){ return { people:{}, pendingAt:"" }; }
+  }
+  function saveMarks(d, sid){ try { localStorage.setItem(marksKey(sid), JSON.stringify(d)); } catch(e){} }
+  function mergePersonMarks(a, b){
+    var out = sanitizePersonMarks(a), src = sanitizePersonMarks(b);
+    Object.keys(src.recipes).forEach(function(id){
+      out.recipes[id] = out.recipes[id] || {};
+      Object.keys(src.recipes[id]).forEach(function(k){
+        if (!out.recipes[id][k] || src.recipes[id][k].t > out.recipes[id][k].t) out.recipes[id][k] = src.recipes[id][k];
+      });
+    });
+    Object.keys(src.saved).forEach(function(cid){
+      if (!out.saved[cid] || src.saved[cid].t > out.saved[cid].t) out.saved[cid] = src.saved[cid];
+    });
+    return out;
+  }
+  function markCount(recipeId, key){
+    var d = loadMarks(), n = 0;
+    Object.keys(d.people).forEach(function(p){ var e = d.people[p].recipes[recipeId] && d.people[p].recipes[recipeId][key]; if (e && e.on) n++; });
+    return n;
+  }
+  function savedLikeCount(cid){
+    var d = loadMarks(), n = 0;
+    Object.keys(d.people).forEach(function(p){ var e = d.people[p].saved[cid]; if (e && e.on) n++; });
+    return n;
+  }
+  function ownMarkOn(recipeId, key){
+    var me = identity(); if (!me) return false;
+    var p = loadMarks().people[me];
+    return !!(p && p.recipes[recipeId] && p.recipes[recipeId][key] && p.recipes[recipeId][key].on);
+  }
+  function ownSavedLikeOn(cid){
+    var me = identity(); if (!me) return false;
+    var p = loadMarks().people[me];
+    return !!(p && p.saved[cid] && p.saved[cid].on);
+  }
+  function requireIdentity(){
+    if (identity()) return true;
+    if (token()) { toast("需要重新登入確認身分，才能標記"); login(); }
+    else toast("登入後才能標記");
+    return false;
+  }
+  function toggleRecipeMark(recipeId, key){
+    if (!requireIdentity()) return;
+    var me = identity(), d = loadMarks();
+    d.people[me] = d.people[me] || emptyPersonMarks();
+    var cur = d.people[me].recipes[recipeId] && d.people[me].recipes[recipeId][key];
+    d.people[me].recipes[recipeId] = d.people[me].recipes[recipeId] || {};
+    d.people[me].recipes[recipeId][key] = { on: !(cur && cur.on), t: new Date().toISOString() };
+    d.pendingAt = new Date().toISOString();
+    saveMarks(d); render(); flushMarks();
+  }
+  function toggleSavedLike(cid){
+    if (!requireIdentity()) return;
+    var me = identity(), d = loadMarks();
+    d.people[me] = d.people[me] || emptyPersonMarks();
+    var cur = d.people[me].saved[cid];
+    d.people[me].saved[cid] = { on: !(cur && cur.on), t: new Date().toISOString() };
+    d.pendingAt = new Date().toISOString();
+    saveMarks(d); render(); flushMarks();
+  }
+  function marksRow(recipeId, large, card){
+    var row = $('<div class="marks-row' + (large ? " large" : "") + '"></div>');
+    MARK_DEFS.forEach(function(m){
+      var n = markCount(recipeId, m.key), on = ownMarkOn(recipeId, m.key);
+      var b = $('<button type="button" class="mark-btn' + (on ? " on" : "") + '" title="' + m.label + '" aria-label="' + m.label + '" aria-pressed="' + on + '">'
+        + btnIcon(m.icon) + (n ? "<span>" + n + "</span>" : "") + "</button>");
+      b.addEventListener("click", function(e){
+        e.stopPropagation();
+        if (card && card._swipeSuppress) { card._swipeSuppress = false; return; }
+        if (card && card._swipeOpen) { card._swipeClose(); return; }
+        toggleRecipeMark(recipeId, m.key);
+      });
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function savedLikeBtn(entry, card){
+    var n = savedLikeCount(entry.id), on = ownSavedLikeOn(entry.id);
+    var b = $('<button type="button" class="mark-btn' + (on ? " on" : "") + '" title="喜歡" aria-label="喜歡這份已存菜單" aria-pressed="' + on + '">'
+      + btnIcon(MARK_DEFS[0].icon) + "<span>喜歡" + (n ? " " + n : "") + "</span></button>");
+    b.addEventListener("click", function(e){
+      e.stopPropagation();
+      if (card && card._swipeSuppress) { card._swipeSuppress = false; return; }
+      if (card && card._swipeOpen) { card._swipeClose(); return; }
+      toggleSavedLike(entry.id);
+    });
+    return b;
+  }
+  var MARKS_HEADER = ["person","marks","updated_at"];
+  function fetchMarks(sid){
+    sid = sid || sheetId();
+    if (!token() || !sid) return;
+    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values/" + encodeURIComponent("marks!A2:C1000"),
+      { headers:{ "Authorization":"Bearer " + token() } })
+    .then(function(res){ if (res.status === 400) return null; if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+    .then(function(data){
+      if (!data || sid !== sheetId()) return;
+      var d = loadMarks(sid), me = identity(), seen = {};
+      (data.values || []).forEach(function(row){
+        if (!row[0]) return;
+        var person = String(row[0]).toLowerCase(); seen[person] = true;
+        var parsed = {}; try { parsed = JSON.parse(row[1] || "{}"); } catch(e){}
+        if (person === me) d.people[person] = mergePersonMarks(d.people[person], parsed);
+        else d.people[person] = sanitizePersonMarks(parsed);
+      });
+      Object.keys(d.people).forEach(function(p){ if (p !== me && !seen[p]) delete d.people[p]; });
+      saveMarks(d, sid); render();
+      if (d.pendingAt) flushMarks(sid);
+    }).catch(function(){});
+  }
+  var _marksFlushing = false;
+  function flushMarks(sid){
+    sid = sid || sheetId();
+    var d0 = loadMarks(sid);
+    if (_marksFlushing || !d0.pendingAt || !identity() || !token() || navigator.onLine === false || sid !== sheetId()) return;
+    _marksFlushing = true;
+    var me = identity(), pendingAt = d0.pendingAt;
+    function readRows(){
+      return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values/" + encodeURIComponent("marks!A1:C1000"),
+        { headers:{ "Authorization":"Bearer " + token() } });
+    }
+    readRows().then(function(res){
+      if (res.status === 400) {
+        return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + ":batchUpdate", {
+          method:"POST", headers:{ "Authorization":"Bearer " + token(), "Content-Type":"application/json" },
+          body: JSON.stringify({ requests:[{ addSheet:{ properties:{ title:"marks" } } }] })
+        }).then(function(r2){ if (!r2.ok) throw new Error("HTTP " + r2.status); return sheetWrite("marks!A1:C1", [MARKS_HEADER]); })
+          .then(function(){ return { values:[MARKS_HEADER] }; });
+      }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }).then(function(data){
+      if (sid !== sheetId()) throw new Error("sheet changed");
+      var values = data.values || [];
+      var head = (values[0] || []).join(",");
+      if (!head && values.length <= 1) return sheetWrite("marks!A1:C1", [MARKS_HEADER]).then(function(){ return { values:[MARKS_HEADER] }; });
+      if (head !== MARKS_HEADER.join(",")) throw new Error("marks header mismatch");
+      return data;
+    }).then(function(data){
+      if (sid !== sheetId()) throw new Error("sheet changed");
+      var values = data.values || [], rowNum = 0, remote = null;
+      values.slice(1).forEach(function(row, i){
+        if (String(row[0] || "").toLowerCase() === me) { rowNum = i + 2; try { remote = JSON.parse(row[1] || "{}"); } catch(e){} }
+      });
+      var d = loadMarks(sid);
+      if (remote) d.people[me] = mergePersonMarks(d.people[me], remote);
+      saveMarks(d, sid);
+      var vals = [[me, JSON.stringify(d.people[me] || emptyPersonMarks()), new Date().toISOString()]];
+      return rowNum ? sheetWrite("marks!A" + rowNum + ":C" + rowNum, vals) : sheetAppend("marks!A:C", vals);
+    }).then(function(){
+      _marksFlushing = false;
+      var d = loadMarks(sid);
+      if (d.pendingAt === pendingAt) { d.pendingAt = ""; saveMarks(d, sid); clearWriteFailure(); }
+      else flushMarks(sid); // 寫入期間又有新標記，接著寫
+    }).catch(function(err){
+      _marksFlushing = false;
+      if (String(err && err.message) === "sheet changed") return;
+      markWriteFailure("標記寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。", "標記寫入失敗，待同步");
     });
   }
   function sheetWrite(range, values){
@@ -1806,7 +2015,7 @@
         throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
       state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
-      state.filters = { editor:"", platform:"", channel:"", time:"" };
+      state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
       state.openMenu = ""; state.fromCache = false; state.loading = false; state.validating = false;
       state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = "";
       localStorage.setItem(LS.sheetId, newId);
@@ -1909,8 +2118,9 @@
       "1. 新建一個 Google 試算表，名稱「cookbook」",
       "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor, archived（archived 是網站封存用的，寫食譜時留空）",
       "3. 建立 menu 分頁，表頭：recipe_id, added_at, added_by, updated_at, status（網站同步菜單用，不要手動改）",
-      "4. 建立 menu_history 分頁，表頭：content_id, recipe_ids, titles, uses, created_at, updated_at, status（網站同步已存菜單用，沒有名稱欄，日期與餐別記在 uses；不要手動改、不要刪列；舊表沒有這個分頁時網站需要時會自己建立）",
-      "5. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
+      "4. 建立 marks 分頁，表頭：person, marks, updated_at（網站同步標記用，一人一列，舊表沒有時網站需要時會自己建立，不要手動改）",
+      "5. 建立 menu_history 分頁，表頭：content_id, recipe_ids, titles, uses, created_at, updated_at, status（網站同步已存菜單用，沒有名稱欄，日期與餐別記在 uses；不要手動改、不要刪列；舊表沒有這個分頁時網站需要時會自己建立）",
+      "6. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
       "6. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
       "",
       "之後寫入食譜的規則：",
@@ -1942,7 +2152,7 @@
       "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
       "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
       "12. archived：網站封存標記，寫入新食譜時留空，不要填",
-      "另外 menu 與 menu_history 分頁是網站同步菜單與已存菜單用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取並在寫入時遷移。舊表沒有 menu_history 時網站需要時會自己建立。",
+      "另外 menu、menu_history 與 marks 分頁是網站同步菜單、已存菜單與標記用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取並在寫入時遷移。舊表沒有 menu_history 時網站需要時會自己建立。",
       "",
       "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
       "",
@@ -2126,6 +2336,7 @@
     var channels = uniqVals(state.recipes.map(sourceAuthor));
     menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
     menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
+    menus.push({ key:"mark", label:"標記", value: (MARK_DEFS.filter(function(m){ return m.key === state.filters.mark; })[0] || {}).label || "", options:[{label:"全部",value:""}].concat(MARK_DEFS.map(function(m){ return {label:m.label,value:m.key}; })) });
     menus.push({ key:"tags", label:"標籤", value: state.tags.length ? state.tags.length + " 個" : "", options: [] });
     return menus;
   }
@@ -2675,6 +2886,8 @@
       }
       aboutSection("菜單與採買",
         "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
+      aboutSection("標記",
+        "每道料理下方有六種標記：喜歡、不喜歡、成功、再挑戰、我覺得太難、下次煮。點一下標記、再點一次取消；可以同時標多種，多人標同一種會加總數量，自己標過的會亮起。列表、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2819,7 +3032,7 @@
         });
         localStorage.removeItem(LS.cacheAt);
         Object.keys(localStorage).forEach(function(k){
-          if (k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0) localStorage.removeItem(k);
+          if (k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0) localStorage.removeItem(k);
         });
         state.recipes = []; state.fromCache = false;
         toast("已清除離線快取");
@@ -2850,7 +3063,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v233</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v234</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -2890,7 +3103,7 @@
         devBtn("模擬同步失敗 429（通知條・等幾分鐘）", function(){ devSyncNotice("CB-SYNC-429", "（模擬）Sheets API 回 429：短時間請求太多。"); });
         devBtn("模擬同步失敗 NET（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-NET", "（模擬）網路請求失敗。"); });
         devBtn("模擬同步失敗 500（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-500", "（模擬）Sheets API 回 HTTP 500。"); });
-        devBtn("模擬同步失敗 DATA-001（通知條・格式有問題）", function(){ devSyncNotice("CB-DATA-001", "（模擬）Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu／menu_history），或分頁名稱、表頭與約定格式不同。"); });
+        devBtn("模擬同步失敗 DATA-001（通知條・格式有問題）", function(){ devSyncNotice("CB-DATA-001", "（模擬）Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu／menu_history／marks），或分頁名稱、表頭與約定格式不同。"); });
         devBtn("模擬換表驗證失敗（格式不對・沒有切換）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.pickFail = "這張表格式不對，沒有切換"; state.pickFailCode = "CB-DATA-001"; state.pickFailDetail = "（模擬）新選的 Sheet recipes 第一列表頭與約定格式不同。"; render(); window.scrollTo(0,0); });
         devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
@@ -2952,6 +3165,7 @@
       if (r.tags.length) html += "<div class='chips' style='margin-top:8px;display:flex;gap:6px;flex-wrap:wrap'>"
         + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>";
       var safeUrl = safeHttps(r.sourceUrl);
+      html += "<div id='detail-marks'></div>";
       if (safeUrl) html += "<div class='source-box'>來源：" + esc(r.sourceName || "原文")
         + "　<a href='" + esc(safeUrl) + "' target='_blank' rel='noopener'>看原文 ↗</a></div>";
       var ing = lines(r.ingredients);
@@ -2961,6 +3175,7 @@
       if (st.length) html += "<h3>做法</h3><ol>" + st.map(function(s){ return "<li>" + esc(s.replace(/^\d+[.、]\s*/,"")) + "</li>"; }).join("") + "</ol>";
       if (r.notes) html += "<h3>備註</h3><div class='notes'>" + esc(r.notes) + "</div>";
       d.insertAdjacentHTML("beforeend", html);
+      var dm = d.querySelector("#detail-marks"); if (dm) dm.appendChild(marksRow(r.id, true, null));
       var shopBtn = d.querySelector("#btn-shopping");
       if (shopBtn) shopBtn.addEventListener("click", function(){ openShoppingList(r); });
       var menuBtn = $('<button class="icon-btn">' + PLUS_ICON + '加入菜單</button>');
@@ -3103,8 +3318,12 @@
         fb.addEventListener("click", function(){ state.historyFilter = pr[1]; render(); });
         filterBar.appendChild(fb);
       });
+      var likeFb = $('<button class="tag' + (state.historyLikedOnly ? " on" : "") + '">喜歡</button>');
+      likeFb.addEventListener("click", function(){ state.historyLikedOnly = !state.historyLikedOnly; render(); });
+      filterBar.appendChild(likeFb);
       app.appendChild(filterBar);
       var entries = activeHistory().filter(function(e){
+        if (state.historyLikedOnly && !savedLikeCount(e.id)) return false;
         if (!state.historyFilter) return true;
         return (e.uses||[]).some(function(u){ return timeMatch(u.date, state.historyFilter); });
       }).sort(function(a,b){
@@ -3142,6 +3361,7 @@
           }
         });
         card.appendChild(dishBox);
+        var likeRow = $('<div class="marks-row"></div>'); likeRow.appendChild(savedLikeBtn(entry, card)); card.appendChild(likeRow);
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var cartBtn = $('<button aria-label="採買清單" style="position:absolute;left:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/></svg><span>採買清單</span></button>');
         cartBtn.addEventListener("click", function(){
@@ -3225,6 +3445,7 @@
         var thumb = recipeImage(r);
         card.innerHTML = "<div class='grow'><h2>" + esc(r.title) + (r.archived ? "<span style='color:var(--muted);font-size:13px;font-weight:normal;margin-left:6px'>（已封存）</span>" : "") + "</h2></div>"
           + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
+        card.querySelector(".grow").appendChild(marksRow(r.id, false, card));
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
         var del = $('<button style="position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
         del.addEventListener("click", function(){
@@ -3319,6 +3540,7 @@
         + (r.tags.length ? "<div class='chips'>" + r.tags.map(function(t){ return "<span class='chip'>" + esc(t) + "</span>"; }).join("") + "</div>" : "")
         + "</div>"
         + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>" : "");
+      card.querySelector(".grow").appendChild(marksRow(r.id, false, card));
       var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin:12px 0"></div>');
       var archBtn = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg><span>封存</span></button>');
       archBtn.addEventListener("click", function(){ pushArchiveUndo(r); setArchived(r, true); });

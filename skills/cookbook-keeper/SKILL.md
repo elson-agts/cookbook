@@ -9,9 +9,9 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 ## 範圍（避免與其他 skill 打架）
 
-- 本 skill 只管 cookbook 格式的 Sheet（`recipes` / `editors` / `menu` / `menu_history` 分頁）。不處理其他食譜服務、其他資料庫或一般料理問答。
+- 本 skill 只管 cookbook 格式的 Sheet（`recipes` / `editors` / `menu` / `menu_history` / `marks` 分頁）。不處理其他食譜服務、其他資料庫或一般料理問答。
 - 名稱刻意用 `cookbook-keeper` 而非通用的 `cookbook`，避免與其他食譜 skill 撞名或誤觸發。
-- 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）、菜單（`menu` 分頁）與已存菜單（`menu_history` 分頁）由網站管理，agent 不要手動改、不要刪列。
+- 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）、菜單（`menu` 分頁）、已存菜單（`menu_history` 分頁）與標記（`marks` 分頁，一人一列）由網站管理，agent 不要手動改、不要刪列。
 - 多個 agent 同時寫同一張表靠 append-only + UUID 避開衝突：每道食譜一個新 UUID，永遠新增一列，不搶同一列。
 
 ## 前提
@@ -55,6 +55,10 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 - 刪除是 `status` 改 `deleted` 的 tombstone 標記，不是刪列。agent 不要手動改動、不要刪列，也不要為了清殭屍資料刪歷史列；食譜列被刪後，歷史靠 `titles` 快照顯示並標示已刪除。
 - 舊 Sheet 沒有這個分頁是正常的，網站第一次需要寫入時會自己建立；建立新 Sheet 時可一併建好。舊版表頭若有 `name` 欄（8 欄），網站會相容讀取並在需要寫入時自動遷移成新 7 欄，agent 不要手動改。
 
+## marks 分頁（標記）
+
+- 表頭：`person, marks, updated_at`。網站同步標記用，一人一列：person 是登入帳號 email，marks 是該人全部標記的 JSON（以食譜 ID 與已存菜單內容 ID 對應）。六種料理標記多人加總，已存菜單只有「喜歡」。agent 不要手動改動、不要刪列；舊 Sheet 沒有這個分頁是正常的，網站需要時會自己建立。
+
 ## 工作流程
 
 1. 打開食譜連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜。
@@ -68,5 +72,6 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 2. 建 `recipes` 分頁，表頭依上方 12 欄。
 3. 建 `menu` 分頁，表頭 `recipe_id, added_at, added_by, updated_at, status`。
 4. 建 `menu_history` 分頁，表頭 `content_id, recipe_ids, titles, uses, created_at, updated_at, status`。
-5. 建 `editors` 分頁，表頭 `editor, editor_avatar`，把使用者加進去。
-6. 回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者開啟後登入並在 Google 檔案選擇器裡選這張表。
+5. 建 `marks` 分頁，表頭 `person, marks, updated_at`。
+6. 建 `editors` 分頁，表頭 `editor, editor_avatar`，把使用者加進去。
+7. 回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者開啟後登入並在 Google 檔案選擇器裡選這張表。
