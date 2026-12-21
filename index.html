@@ -1314,6 +1314,20 @@
     if (!r) return "deleted";
     return r.archived ? "archived" : "active";
   }
+  // 分享菜單：只列料理名與原始連結。已封存（單道本就無法分享）與已刪除跳過並明講道數。
+  function shareMenuList(recipes){
+    var keep = (recipes || []).filter(function(r){ return r && !r.archived; });
+    var skipped = (recipes || []).length - keep.length;
+    if (!keep.length) { toast(skipped ? "這份菜單的料理都已封存或刪除，跳過 " + skipped + " 道，無法分享" : "菜單是空的，無法分享"); return; }
+    var text = keep.map(function(r, i){
+      var url = safeHttps(r.sourceUrl);
+      return (i + 1) + ". " + r.title + (url ? "\n" + url : "");
+    }).join("\n\n");
+    if (skipped) toast("跳過已封存或已刪除 " + skipped + " 道");
+    if (navigator.share) navigator.share({ title: "菜單", text: text }).catch(function(){});
+    else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function(){ toast("已複製菜單"); }, function(){ toast("複製失敗"); });
+    else toast("這個瀏覽器不支援分享或複製");
+  }
   function importHistory(entry, mode){
     var keep = [], skipped = 0;
     entry.ids.forEach(function(id){
@@ -2599,7 +2613,7 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單、左滑「編輯」可匯入菜單重新編輯，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
+        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -2755,7 +2769,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v227</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v228</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -3048,7 +3062,7 @@
         });
         card.appendChild(dishBox);
         var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
-        var cartBtn = $('<button aria-label="採買清單" style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/></svg><span>採買清單</span></button>');
+        var cartBtn = $('<button aria-label="採買清單" style="position:absolute;left:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/></svg><span>採買清單</span></button>');
         cartBtn.addEventListener("click", function(){
           if (card._swipeClose) card._swipeClose();
           var keep = [], skipped = 0;
@@ -3061,13 +3075,18 @@
           if (skipped) toast("跳過已刪除 " + skipped + " 道");
           openCart(entry.id, generated);
         });
+        var shareHistBtn = $('<button aria-label="分享" style="position:absolute;left:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#4f7d7a;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg><span>分享</span></button>');
+        shareHistBtn.addEventListener("click", function(){
+          if (card._swipeClose) card._swipeClose();
+          shareMenuList(entry.ids.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0] || null; }));
+        });
         var editBtn = $('<button aria-label="編輯" style="position:absolute;right:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#5b7a99;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/></svg><span>編輯</span></button>');
         editBtn.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); openImportDialog(entry); });
         var del = $('<button aria-label="刪除" style="position:absolute;right:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
         del.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); deleteHistory(entry); });
         card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0"; card.style.cursor = "default";
         attachSwipe(card, true, true, function(){});
-        wrap.appendChild(cartBtn); wrap.appendChild(editBtn); wrap.appendChild(del); wrap.appendChild(card);
+        wrap.appendChild(cartBtn); wrap.appendChild(shareHistBtn); wrap.appendChild(editBtn); wrap.appendChild(del); wrap.appendChild(card);
         app.appendChild(wrap);
       });
       return;
@@ -3130,12 +3149,16 @@
         app.appendChild(wrap);
       });
       if (menuRecipes.length) {
-        var genBtn = $('<button class="primary" style="display:block;width:100%;margin-top:14px">採買清單</button>');
+        var menuBtnRow = $('<div style="display:flex;gap:10px;margin-top:14px"></div>');
+        var genBtn = $('<button class="primary" style="flex:2.2;margin-top:0">採買清單</button>');
         genBtn.addEventListener("click", function(){
           var cid = menuContentId(menuRecipes.map(function(r){ return r.id; }));
           openCart(cid, generateCart(cid, menuRecipes));
         });
-        app.appendChild(genBtn);
+        var shareMenuBtn = $('<button class="secondary" style="flex:1">分享</button>');
+        shareMenuBtn.addEventListener("click", function(){ shareMenuList(menuRecipes); });
+        menuBtnRow.appendChild(genBtn); menuBtnRow.appendChild(shareMenuBtn);
+        app.appendChild(menuBtnRow);
       }
       return;
     }
