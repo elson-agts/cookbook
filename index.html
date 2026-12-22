@@ -82,12 +82,7 @@
   .mark-reaction{height:32px;flex:none;padding:0 2px;display:inline-flex;align-items:center;justify-content:center}
   .mark-reaction svg{width:18px;height:18px;flex:none}
   .mark-ellipsis{font-size:15px;letter-spacing:1px;padding:0 4px}
-  .marks-row.large{margin:14px 0 4px}
-  .marks-row.large .mark-btn.mark-add{min-width:40px;width:40px;height:40px;padding:4px}
-  .marks-row.large .mark-btn.mark-add svg{width:24px;height:24px}
-  .marks-row.large .mark-group{height:40px;padding:0 10px}
-  .marks-row.large .mark-reaction{height:38px;padding:0 3px}
-  .marks-row.large .mark-reaction svg{width:20px;height:20px}
+  .marks-row.large{margin:14px 0 4px} /* 詳細頁藥丸與列表同尺寸（34px），只差外距 */
   .mark-palette{position:fixed;z-index:120;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;gap:4px;padding:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);transform:translateY(6px) scale(.96);opacity:0;transition:transform .16s ease,opacity .16s ease}
   .mark-palette.show{transform:none;opacity:1}
   .mark-opt{position:relative;touch-action:none;appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);min-width:44px;height:46px;border-radius:999px;cursor:pointer;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:3px;padding:0 8px;transition:transform .12s ease,background .12s ease}
@@ -110,9 +105,10 @@
   .mark-sheet-btn.on .mark-sheet-count{background:var(--card);color:var(--ink)}
   .mark-sheet-btn:active{opacity:.65}
   .mark-sheet-list{height:133px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 2.5 條名單（每條 53px，一人一條後減少空白、露出半條暗示下面還有項目），增減反應面板高度不變、通知條位置不跳 */
-  .mark-person .mark-person-text{flex:1;min-width:0;padding-top:4px;overflow-wrap:anywhere}
-  .mark-person .mark-person-icon{display:inline-flex;color:var(--muted);flex:none}
-  .mark-person .mark-person-icon svg{width:18px;height:18px}
+  .mark-person .mark-person-main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .mark-person .mark-person-text{padding-top:4px;overflow-wrap:anywhere}
+  .mark-person .mark-person-icons{align-self:flex-end;display:flex;gap:2px;margin-top:-6px;color:var(--muted)} /* 右下角小排已點反應，負邊距讓單行敘述不增加列高 */
+  .mark-person .mark-person-icons svg{width:12px;height:12px;flex:none}
   @media (prefers-reduced-motion:reduce){.mark-palette,.mark-opt{transition:none}}
   .hist-title{flex:1;min-width:0;margin:0;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
@@ -1570,8 +1566,11 @@
       list.innerHTML = entries.length ? "" : "<div class='hint' style='padding:10px 2px'>目前沒有人標記</div>";
       entries.forEach(function(x){
         var row = $('<div class="mark-person"></div>');
+        var picked = MARK_DEFS.filter(function(m){ return x.mask & m.bit; });
         row.innerHTML = personAvatarHtml(x)
-          + "<span class='mark-person-text'>" + esc(reactionDescription(x.mask, personDisplayName(x))) + "</span>";
+          + "<span class='mark-person-main'><span class='mark-person-text'>" + esc(reactionDescription(x.mask, personDisplayName(x))) + "</span>"
+          + "<span class='mark-person-icons' role='img' aria-label='已點反應：" + esc(picked.map(function(m){ return m.label; }).join("、")) + "'>"
+          + picked.map(function(m){ return btnIcon(m.icon); }).join("") + "</span></span>";
         list.appendChild(row);
       });
       requestAnimationFrame(layoutNotifyStack); // 名單增減後重量通知條（面板固定高度，位置應不跳）
@@ -1629,7 +1628,7 @@
     row._hiddenMarks = [];
     if (!row._mergedMarks && btns.length <= 6) return; // 沒合併重複就不收納、也不放「⋯」
     if (!btns.length || !(availGroupW > 0)) return;
-    var pad = row.classList.contains("large") ? 22 : 18; // 藥丸左右 padding＋邊框
+    var pad = 18; // 藥丸左右 padding＋邊框（詳細頁與列表同尺寸）
     var widths = btns.map(function(b){ return b.getBoundingClientRect().width; });
     var ellW0 = (row._mergedMarks && ellipsis) ? ellipsis.getBoundingClientRect().width : 0;
     var total = widths.reduce(function(a,b){ return a+b; }, 0) + pad + ellW0;
@@ -1722,7 +1721,7 @@
     requestAnimationFrame(function(){
       _fitCardsQueued = false;
       document.querySelectorAll(".recipe-card").forEach(function(c){ fitRecipeCard(c); fitCardMarks(c); });
-      document.querySelectorAll("#detail-marks .marks-row").forEach(function(row){ var smile = row.querySelector(".mark-add"); fitMarksRow(row, row.clientWidth - ((smile ? smile.getBoundingClientRect().width : 40) + 6)); });
+      document.querySelectorAll("#detail-marks .marks-row").forEach(function(row){ var smile = row.querySelector(".mark-add"); fitMarksRow(row, row.clientWidth - ((smile ? smile.getBoundingClientRect().width : 34) + 6)); });
     });
   }
   window.addEventListener("resize", queueFitRecipeCards);
@@ -3772,7 +3771,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v259</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v260</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
