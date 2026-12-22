@@ -71,13 +71,13 @@
   .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
   .field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
   .field input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;margin:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;text-align:center}
-  .marks-row{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin-top:8px;min-width:0}
+  .marks-row{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin-top:8px;min-width:0;flex:none}
   .mark-btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 8px;min-height:34px;min-width:42px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .mark-btn svg{width:17px;height:17px;flex:none}
   .mark-btn:active{opacity:.65}
   .mark-btn.mark-add{flex:none;min-width:34px;width:34px;height:34px;padding:4px;border-radius:50%}
-  .mark-group{display:inline-flex;align-items:center;gap:1px;height:34px;min-width:0;border:1px solid var(--line);border-radius:999px;padding:0 3px;color:var(--muted)}
-  .mark-reaction{appearance:none;border:0;background:transparent;color:inherit;height:32px;min-width:0;padding:0 5px;border-radius:999px;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .mark-group{display:inline-flex;align-items:center;gap:1px;height:34px;flex:none;border:1px solid var(--line);border-radius:999px;padding:0 3px;color:var(--muted)}
+  .mark-reaction{appearance:none;border:0;background:transparent;color:inherit;height:32px;flex:none;padding:0 5px;border-radius:999px;font-size:12px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .mark-reaction svg{width:14px;height:14px;flex:none}
   .mark-reaction:active{opacity:.65}
   .mark-ellipsis{font-size:15px;letter-spacing:1px;padding:0 6px}
@@ -131,7 +131,7 @@
   .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:-5px;margin-right:5px}
   .avatar-initial{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;vertical-align:-5px;margin-right:5px}
   /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁；底列左微笑＋單一反應藥丸、留言／分享 icon 被反應往右推、加入菜單固定最右；菜單頁只留左反應、封存頁無底列 */
-  .card.recipe-card{display:block;padding:16px 16px 2px}
+  .card.recipe-card{display:block;padding:16px 16px 8px}
   .card.recipe-card.recipe-card-no-foot{padding-bottom:6px}
   .recipe-card-top{display:flex;gap:14px;align-items:flex-start}
   .recipe-card .grow{flex:1;min-width:0}
@@ -151,7 +151,7 @@
   .recipe-card .chips{flex-wrap:nowrap;overflow:hidden;min-height:26px;align-items:center}
   .recipe-card .chip{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;font-size:12.5px}
   .card-foot{display:flex;align-items:center;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:6px;min-width:0}
-  .card-foot .marks-row{flex:0 1 auto;min-width:0;margin-top:0}
+  .card-foot .marks-row{flex:none;min-width:0;margin-top:0}
   .card-icon-btn{appearance:none;border:0;background:transparent;color:var(--muted);width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .card-icon-btn svg{width:19px;height:19px;flex:none}
   .card-icon-btn:active{opacity:.65}
@@ -1136,6 +1136,8 @@
     else toast("登入後才能標記");
     return false;
   }
+  var _markGhosts = {}; // 減到 0 的反應先留 2 秒再消失，避免 icon 突然不見
+  function markGhostActive(recipeId, key){ var t = _markGhosts[recipeId + ":" + key]; return !!(t && t > Date.now()); }
   function toggleRecipeMark(recipeId, key){
     if (!requireIdentity()) return;
     var me = identity(), d = loadMarks();
@@ -1144,7 +1146,15 @@
     d.people[me].recipes[recipeId] = d.people[me].recipes[recipeId] || {};
     d.people[me].recipes[recipeId][key] = { on: !(cur && cur.on), t: new Date().toISOString() };
     d.pendingAt = new Date().toISOString();
-    saveMarks(d); render(); flushMarks();
+    saveMarks(d);
+    if (cur && cur.on && markCount(recipeId, key) === 0) {
+      var ghostKey = recipeId + ":" + key, until = Date.now() + 2000;
+      _markGhosts[ghostKey] = until;
+      setTimeout(function(){ if (_markGhosts[ghostKey] === until) { delete _markGhosts[ghostKey]; render(); } }, 2000);
+    } else {
+      delete _markGhosts[recipeId + ":" + key];
+    }
+    render(); flushMarks();
   }
   function toggleSavedLike(cid){
     if (!requireIdentity()) return;
@@ -1446,7 +1456,7 @@
       + SMILE_ICON + "</button>");
     attachMarkGesture(add, card, options, function(key){ toggleRecipeMark(recipeId, key); });
     row.appendChild(add);
-    var present = MARK_DEFS.map(function(m, i){ return { m:m, count:counts[i] }; }).filter(function(x){ return x.count > 0; });
+    var present = MARK_DEFS.map(function(m, i){ return { m:m, count:counts[i] }; }).filter(function(x){ return x.count > 0 || markGhostActive(recipeId, x.m.key); });
     if (present.length) {
       var group = $('<span class="mark-group"></span>');
       present.forEach(function(x){ group.appendChild(reactionButton(recipeId, x.m, x.count, card)); });
@@ -3602,7 +3612,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v249</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v250</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
