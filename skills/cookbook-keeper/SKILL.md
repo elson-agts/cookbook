@@ -57,7 +57,7 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 ## marks 分頁（標記）
 
-- 表頭：`person, marks, updated_at`。網站同步標記用，一人一列：person 是登入帳號 email，marks 是該人全部標記的 JSON（以食譜 ID 與已存菜單內容 ID 對應）。六種料理標記多人加總，已存菜單只有「喜歡」。agent 不要手動改動、不要刪列；舊 Sheet 沒有這個分頁是正常的，網站需要時會自己建立。
+- 表頭：`person, marks, updated_at`。網站同步標記用，一人一列：person 是登入帳號 email，marks 是該人全部標記的 JSON（以食譜 ID 與已存菜單內容 ID 對應，另含該人的 Google 名字與帳號圖 profile）。六種料理標記多人加總，已存菜單只有「喜歡」。agent 不要手動改動、不要刪列；舊 Sheet 沒有這個分頁是正常的，網站需要時會自己建立。
 
 ## 工作流程
 
