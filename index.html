@@ -1489,7 +1489,7 @@
       MARK_DEFS.forEach(function(m){
         var n = markCount(recipeId, m.key), on = ownMarkOn(recipeId, m.key);
         var b = $('<button type="button" class="mark-sheet-btn' + (on ? " on" : "") + '" aria-pressed="' + on + '" aria-label="' + esc(m.label) + " " + n + (on ? "（已標記，再點一次取消）" : "（點一次標記）") + '">'
-          + btnIcon(m.icon) + "<span>" + esc(m.label) + "</span><span class='mark-sheet-count' aria-hidden='true'>" + fmtMarkCount(n) + "</span></button>");
+          + btnIcon(m.icon) + "<span>" + esc(m.label) + "</span>" + (n ? "<span class='mark-sheet-count' aria-hidden='true'>" + fmtMarkCount(n) + "</span>" : "") + "</button>");
         b.addEventListener("click", function(e){
           e.stopPropagation();
           toggleRecipeMark(recipeId, m.key);
@@ -3705,7 +3705,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v255</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v256</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
