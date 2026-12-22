@@ -107,7 +107,7 @@
   .mark-sheet-list{height:133px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 2.5 條名單（每條 53px，一人一條後減少空白、露出半條暗示下面還有項目），增減反應面板高度不變、通知條位置不跳 */
   .mark-person .mark-person-main{flex:1;min-width:0;display:flex;flex-direction:column}
   .mark-person .mark-person-text{padding-top:4px;overflow-wrap:anywhere}
-  .mark-person .mark-person-icons{align-self:flex-end;display:flex;gap:2px;margin-top:-6px;color:var(--muted)} /* 右下角小排已點反應，負邊距讓單行敘述不增加列高 */
+  .mark-person .mark-person-icons{align-self:flex-start;display:flex;gap:2px;margin-top:3px;color:var(--muted)} /* 左邊與名字對齊的小排已點反應，往下留間距不與敘述黏在一起 */
   .mark-person .mark-person-icons svg{width:12px;height:12px;flex:none}
   @media (prefers-reduced-motion:reduce){.mark-palette,.mark-opt{transition:none}}
   .hist-title{flex:1;min-width:0;margin:0;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3771,7 +3771,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v260</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v261</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
