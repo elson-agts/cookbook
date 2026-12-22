@@ -117,7 +117,8 @@
   .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:-5px;margin-right:5px}
   .avatar-initial{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;vertical-align:-5px;margin-right:5px}
   /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁；底列依頁面：列表／隨機左標記右加入菜單、菜單頁只留左標記、封存頁無底列，之後可擴充留言 */
-  .card.recipe-card{display:block;padding:16px 16px 6px}
+  .card.recipe-card{display:block;padding:16px 16px 2px}
+  .card.recipe-card.recipe-card-no-foot{padding-bottom:6px}
   .recipe-card-top{display:flex;gap:14px;align-items:flex-start}
   .recipe-card .grow{flex:1;min-width:0}
   .recipe-card .thumb{width:76px;height:76px;border-radius:14px}
@@ -134,7 +135,7 @@
   .recipe-date{flex:none}
   .recipe-card .chips{flex-wrap:nowrap;overflow:hidden;min-height:26px;align-items:center}
   .recipe-card .chip{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;font-size:12.5px}
-  .card-foot{display:flex;align-items:center;justify-content:space-between;margin-top:6px;border-top:1px solid var(--line);padding-top:0}
+  .card-foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;border-top:1px solid var(--line);padding-top:0}
   .card-foot .marks-row{margin-top:0}
   .card-foot .mark-btn{border:0;background:transparent;padding:3px 8px 3px 2px;min-height:34px;font-size:14px}
   .card-foot .mark-btn.on{border:0;background:transparent}
@@ -1385,7 +1386,7 @@
       + (thumb ? "<img class='thumb' src='" + esc(thumb) + "' alt='' loading='lazy'>"
                : "<div class='thumb thumb-placeholder' aria-hidden='true'>" + esc((r.title || "食").trim().charAt(0)) + "</div>")
       + "</div>";
-    if (opts.foot === "none") { queueFitRecipeCards(); return card; }
+    if (opts.foot === "none") { card.classList.add("recipe-card-no-foot"); queueFitRecipeCards(); return card; }
     var foot = $('<div class="card-foot"></div>');
     foot.appendChild(marksRow(r.id, false, card, true));
     if (opts.foot === "marks") { card.appendChild(foot); queueFitRecipeCards(); return card; }
@@ -3383,7 +3384,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v245</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v246</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
