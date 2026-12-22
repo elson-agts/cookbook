@@ -34,7 +34,7 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 6. `notes`：備註、訣竅、份量缺失提醒；沒有就留空。
 7. `source_name`：來源平台與作者，例如「Threads @username（作者名）」。
 8. `source_url`：原文連結（https）。
-9. `added_date`：加入日期，格式 `YYYY-MM-DD`。
+9. `added_date`：加入日期與時間，格式 `YYYY-MM-DD HH:mm`（24 小時制；舊資料只有日期也可讀）。
 10. `image_url`：代表料理的圖片，base64 data URI 直接存這一格。生成一張最能代表該料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 `data:image/jpeg;base64,...`，總長度不超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴使用者。
 11. `editor`：請你寫入這道食譜的人的名字。
 12. `archived`：網站封存標記，寫入新食譜時留空，不要填。
