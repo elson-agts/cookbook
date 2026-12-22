@@ -71,13 +71,16 @@
   .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
   .field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
   .field input[type="date"]{display:block;width:100%;max-width:100%;min-width:0;margin:0;box-sizing:border-box;-webkit-appearance:none;appearance:none;font:inherit;text-align:center}
-  .marks-row{display:flex;margin-top:8px}
-  .mark-btn{appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);border-radius:999px;padding:5px 9px;min-height:34px;min-width:44px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  .mark-btn svg{width:18px;height:18px;flex:none}
-  .mark-btn.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:700}
+  .marks-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:8px}
+  .mark-btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 8px;min-height:34px;min-width:42px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .mark-btn svg{width:17px;height:17px;flex:none}
+  .mark-btn.on{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);font-weight:700}
   .mark-btn:active{opacity:.65}
+  .mark-btn.mark-add{min-width:34px;width:34px;padding:4px;border-radius:50%}
+  .mark-btn.mark-pill{touch-action:pan-y}
   .marks-row.large{margin:14px 0 4px}
   .marks-row.large .mark-btn{padding:7px 12px;min-height:40px;font-size:14px}
+  .marks-row.large .mark-btn.mark-add{min-width:40px;width:40px;padding:7px}
   .marks-row.large .mark-btn svg{width:20px;height:20px}
   .mark-palette{position:fixed;z-index:120;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;gap:4px;padding:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);transform:translateY(6px) scale(.96);opacity:0;transition:transform .16s ease,opacity .16s ease}
   .mark-palette.show{transform:none;opacity:1}
@@ -116,7 +119,7 @@
   .thumb{width:88px;height:88px;border-radius:12px;object-fit:cover;flex:none;background:var(--chip)}
   .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:-5px;margin-right:5px}
   .avatar-initial{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;vertical-align:-5px;margin-right:5px}
-  /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁；底列依頁面：列表／隨機左標記右加入菜單、菜單頁只留左標記、封存頁無底列，之後可擴充留言 */
+  /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁；底列左右分區，左反應（微笑＋藥丸換行）、右留言／分享／加入菜單固定靠右；菜單頁只留左反應、封存頁無底列 */
   .card.recipe-card{display:block;padding:16px 16px 2px}
   .card.recipe-card.recipe-card-no-foot{padding-bottom:6px}
   .recipe-card-top{display:flex;gap:14px;align-items:flex-start}
@@ -136,14 +139,16 @@
   .recipe-date{flex:none}
   .recipe-card .chips{flex-wrap:nowrap;overflow:hidden;min-height:26px;align-items:center}
   .recipe-card .chip{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;font-size:12.5px}
-  .card-foot{display:flex;align-items:center;justify-content:space-between;margin-top:10px;border-top:1px solid var(--line);padding-top:0}
-  .card-foot .marks-row{margin-top:0}
-  .card-foot .mark-btn{border:0;background:transparent;padding:3px 8px 3px 2px;min-height:34px;font-size:14px}
-  .card-foot .mark-btn.on{border:0;background:transparent}
-  .card-menu-btn{appearance:none;border:0;background:transparent;color:var(--ink);border-radius:999px;padding:3px 2px 3px 10px;min-height:34px;font-size:14px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  .card-menu-btn svg{width:16px;height:16px;flex:none}
+  .card-foot{display:flex;align-items:flex-start;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+  .card-foot .marks-row{flex:1 1 auto;min-width:0;margin-top:0}
+  .card-foot-actions{flex:none;display:flex;align-items:flex-start;gap:0;margin-left:auto}
+  .card-action-btn{appearance:none;border:0;background:transparent;color:var(--ink);border-radius:12px;padding:2px 1px 0;min-width:38px;min-height:46px;font-size:11px;line-height:1.25;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .card-action-btn svg{width:20px;height:20px;flex:none}
+  .card-action-btn:active{opacity:.65}
+  .card-menu-btn{min-width:48px}
   .card-menu-btn.in{color:var(--accent);font-weight:700}
-  .card-menu-btn:active{opacity:.65}
+  .card-action-icon{position:relative;display:inline-flex}
+  .card-action-badge{position:absolute;top:-5px;right:-8px;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:10px;font-weight:700;line-height:15px;text-align:center}
   .hero{width:100%;max-height:300px;object-fit:cover;border-radius:16px;margin:10px 0 4px}
   .source-box{background:var(--chip);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
   .ing-head{display:flex;align-items:center;justify-content:space-between;margin:24px 0 8px}
@@ -956,6 +961,9 @@
   var LINK_ICON = btnIcon('<path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/>');
   var FOLDER_ICON = btnIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
   var TRASH_ICON = btnIcon('<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/>');
+  var SMILE_ICON = btnIcon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.8 1.1 2 1.7 3.5 1.7s2.7-.6 3.5-1.7"/><circle cx="9" cy="10" r=".6" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".6" fill="currentColor" stroke="none"/>');
+  var COMMENT_ICON = btnIcon('<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/>');
+  var MENU_BOOK_ICON = btnIcon('<path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/>');
   var LOGOUT_ICON = btnIcon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>');
   function setMenuItem(id, active, keepUndo){
     if (!keepUndo) { clearMenuUndo(); clearHistoryUndo(); clearArchiveUndo(); clearUnarchiveUndo(); }
@@ -980,7 +988,7 @@
     card._swipeClose = function(){ open=0; card._swipeOpen=0; card.style.transform=""; if (_openSwipeCard===card) _openSwipeCard=null; };
     function closeOthers(){ if (_openSwipeCard && _openSwipeCard!==card && _openSwipeCard._swipeClose) _openSwipeCard._swipeClose(); }
     card.addEventListener("touchstart", function(e){
-      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette,.card-menu-btn")) { sx=-9999; return; }
+      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette,.card-action-btn")) { sx=-9999; return; }
       if (e.touches[0].clientX < 24) { sx=-9999; return; }
       sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; swiping=false;
     }, {passive:true});
@@ -1113,9 +1121,11 @@
   }
   function markTotal(recipeId){ return MARK_DEFS.reduce(function(n,m){ return n + markCount(recipeId,m.key); },0); }
   function ownMarkKeys(recipeId){ return MARK_DEFS.filter(function(m){ return ownMarkOn(recipeId,m.key); }); }
-  // Facebook 式標記：平常只留一顆 icon＋總數量；短按浮出標記列，手指碰觸哪顆就顯示名稱、可滑動切換、手指離開確認那顆（滑遠離開是取消），短按群組不鎖捲動、開始捲動就關閉，點群組外第一下只關閉不觸發底下；長按浮出後移動才開始左右滑選、滑到哪個顯示說明、放開切換那個，沒移動放開是取消，滑選期間鎖捲動。
+  function fmtMarkCount(n){ return n > 999 ? "999+" : String(n); }
+  // GitHub 式反應：左邊微笑入口，有人標的每種一顆藥丸 icon＋數量、沒人不顯示，可換行；短按浮出標記列，手指碰觸哪顆就顯示名稱、可滑動切換、手指離開確認那顆（滑遠離開是取消），短按群組不鎖捲動、開始捲動就關閉，點群組外第一下只關閉不觸發底下；長按浮出後移動才開始左右滑選、滑到哪個顯示說明、放開切換那個，沒移動放開是取消，滑選期間鎖捲動。
   // 已存菜單只有「喜歡」一種，同一套手勢，標記列只有一顆。
-  function attachMarkGesture(btn, card, options, onPick){
+  function attachMarkGesture(btn, card, options, onPick, gestureOpts){
+    var tapOnly = !!(gestureOpts && gestureOpts.tapOnly); // 藥丸只短按開群組，長按滑選只綁最左的微笑，右滑順序才穩定；藥丸上也可上下捲頁
     var timer = null, palette = null, paletteMode = null, hot = -1, tapPointer = null, suppressOptClick = false, slideMoved = false, longPressed = false, startX = 0, startY = 0, lastX = 0, lastY = 0, outsideSuppressTimer = null;
     function lockScroll(e){ e.preventDefault(); }
     function onPaletteScroll(){ if (palette && paletteMode === "tap") closePalette(); } // 短按群組不鎖捲動，開始捲動就關閉，避免群組停在原地跟卡片脫節
@@ -1163,7 +1173,7 @@
       options.forEach(function(o, i){
         var el = document.createElement("button"); el.type = "button"; el.className = "mark-opt" + (o.on ? " on" : "");
         el.setAttribute("aria-label", o.label + (o.on ? "（已標記，再選一次取消）" : ""));
-        el.innerHTML = "<span class='mark-tip'>" + esc(o.label) + "</span>" + btnIcon(o.icon) + (o.n ? "<small>" + o.n + "</small>" : "");
+        el.innerHTML = "<span class='mark-tip'>" + esc(o.label) + "</span>" + btnIcon(o.icon) + (o.n ? "<small>" + fmtMarkCount(o.n) + "</small>" : "");
         // 短按群組：手指碰觸就放大顯示名稱，滑動切換到別顆，手指離開確認當下那顆；滑遠離開是取消
         el.addEventListener("pointerdown", function(e){
           if (paletteMode !== "tap") return;
@@ -1236,10 +1246,10 @@
     ["touchstart","touchend","touchcancel"].forEach(function(ev){
       btn.addEventListener(ev, function(e){ e.stopPropagation(); }, {passive:true});
     });
-    btn.addEventListener("touchmove", function(e){ e.stopPropagation(); e.preventDefault(); }, {passive:false});
+    if (!tapOnly) btn.addEventListener("touchmove", function(e){ e.stopPropagation(); e.preventDefault(); }, {passive:false});
     btn.addEventListener("pointerdown", function(e){
       e.stopPropagation();
-      if (card && card._swipeOpen) return;
+      if (tapOnly || (card && card._swipeOpen)) return;
       startX = lastX = e.clientX; startY = lastY = e.clientY; longPressed = false; slideMoved = false;
       try { btn.setPointerCapture(e.pointerId); } catch(err){}
       timer = setTimeout(function(){ longPressed = true; if (navigator.vibrate) navigator.vibrate(10); openPalette("slide"); setHot(-1); }, 350); // 浮出當下不預選，移動超過門檻才選取，沒移動放開是取消
@@ -1281,31 +1291,31 @@
       if (e.detail === 0) { var f = palette && palette.querySelector(".mark-opt"); if (f) f.focus(); } // 鍵盤操作
     });
   }
-  function marksRow(recipeId, large, card, withLabel){
+  function marksRow(recipeId, large, card){
     var row = $('<div class="marks-row' + (large ? " large" : "") + '"></div>');
     var own = ownMarkKeys(recipeId);
     var counts = MARK_DEFS.map(function(m){ return markCount(recipeId, m.key); });
-    var total = counts.reduce(function(n,c){ return n + c; }, 0);
-    // icon 顯示最多人標的那種（同票自己標過優先），數字是全部標記總數
-    var shown = MARK_DEFS[0], shownCount = -1;
-    MARK_DEFS.forEach(function(m, i){
-      var c = counts[i], mine = own.indexOf(m) >= 0, shownMine = own.indexOf(shown) >= 0;
-      if (c > shownCount || (c === shownCount && mine && !shownMine)) { shown = m; shownCount = c; }
-    });
-    if (!total) shown = MARK_DEFS[0];
+    var options = MARK_DEFS.map(function(m, i){ return { key:m.key, label:m.label, icon:m.icon, n:counts[i], on:ownMarkOn(recipeId,m.key) }; });
     var label = own.length ? "已標記：" + own.map(function(m){ return m.label; }).join("、") + "。點按選擇標記" : "標記：點按或長按選擇標記";
-    var b = $('<button type="button" class="mark-btn' + (own.length ? " on" : "") + '" title="' + label + '" aria-label="' + label + '" aria-haspopup="menu">'
-      + btnIcon(shown.icon) + (withLabel ? "<span>標記</span>" : "") + (total ? "<span>" + total + "</span>" : "") + "</button>");
-    attachMarkGesture(b, card,
-      MARK_DEFS.map(function(m){ return { key:m.key, label:m.label, icon:m.icon, n:counts[MARK_DEFS.indexOf(m)], on:ownMarkOn(recipeId,m.key) }; }),
-      function(key){ toggleRecipeMark(recipeId, key); });
-    row.appendChild(b);
+    var add = $('<button type="button" class="mark-btn mark-add' + (own.length ? " on" : "") + '" title="' + label + '" aria-label="' + label + '" aria-haspopup="menu">'
+      + SMILE_ICON + "</button>");
+    attachMarkGesture(add, card, options, function(key){ toggleRecipeMark(recipeId, key); });
+    row.appendChild(add);
+    MARK_DEFS.forEach(function(m, i){
+      if (!counts[i]) return;
+      var on = ownMarkOn(recipeId, m.key);
+      var pillLabel = m.label + " " + counts[i] + (on ? "（已標記）" : "") + "。點按選擇標記";
+      var pill = $('<button type="button" class="mark-btn mark-pill' + (on ? " on" : "") + '" title="' + pillLabel + '" aria-label="' + pillLabel + '" aria-haspopup="menu" aria-pressed="' + on + '">'
+        + btnIcon(m.icon) + "<span>" + fmtMarkCount(counts[i]) + "</span></button>");
+      attachMarkGesture(pill, card, options, function(key){ toggleRecipeMark(recipeId, key); }, { tapOnly:true });
+      row.appendChild(pill);
+    });
     return row;
   }
   function savedLikeBtn(entry, card){
     var n = savedLikeCount(entry.id), on = ownSavedLikeOn(entry.id);
     var b = $('<button type="button" class="mark-btn' + (on ? " on" : "") + '" title="喜歡這份已存菜單" aria-label="喜歡這份已存菜單" aria-haspopup="menu" aria-pressed="' + on + '">'
-      + btnIcon(MARK_DEFS[0].icon) + (n ? "<span>" + n + "</span>" : "") + "</button>");
+      + btnIcon(MARK_DEFS[0].icon) + (n ? "<span>" + fmtMarkCount(n) + "</span>" : "") + "</button>");
     attachMarkGesture(b, card,
       [{ key:"like", label:"喜歡", icon:MARK_DEFS[0].icon, n:n, on:on }],
       function(){ toggleSavedLike(entry.id); });
@@ -1314,7 +1324,7 @@
 
   // 料理卡片（方向 B 編輯式）：名稱一行，太長先水平壓扁（高度不變），壓到 65% 還放不下才刪減號；
   // 平台 icon＋作者一行，Google 帳號圖（不寫收錄者名字）＋日期時間下一行，標籤一行超出收 +n。
-  // opts.foot："full"（預設，左標記右加入菜單）／"marks"（菜單頁，只留左標記）／"none"（封存頁，移除整個底列）。
+  // opts.foot："full"（預設，左反應、右留言／分享假按鈕＋加入菜單固定最右）／"marks"（菜單頁，只留左反應）／"none"（封存頁，移除整個底列）。
   var _fitCardsQueued = false;
   function fitRecipeCard(card){
     var vp = card.querySelector(".recipe-title-viewport"), inner = card.querySelector(".recipe-title-inner");
@@ -1393,11 +1403,24 @@
       + "</div>";
     if (opts.foot === "none") { card.classList.add("recipe-card-no-foot"); queueFitRecipeCards(); return card; }
     var foot = $('<div class="card-foot"></div>');
-    foot.appendChild(marksRow(r.id, false, card, true));
+    foot.appendChild(marksRow(r.id, false, card));
     if (opts.foot === "marks") { card.appendChild(foot); queueFitRecipeCards(); return card; }
+    var actions = $('<div class="card-foot-actions"></div>');
+    [["留言", COMMENT_ICON], ["分享", SHARE_ICON]].forEach(function(a){
+      var fakeBtn = $('<button type="button" class="card-action-btn" aria-label="' + a[0] + '">' + a[1] + "<span>" + a[0] + "</span></button>");
+      fakeBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        if (card._swipeSuppress) { card._swipeSuppress = false; return; }
+        if (card._swipeOpen) { card._swipeClose(); return; }
+        toast(a[0] + "功能尚未開放");
+      });
+      actions.appendChild(fakeBtn);
+    });
     var inMenu = loadMenu().indexOf(r.id) !== -1;
-    var menuBtn = $('<button type="button" class="card-menu-btn' + (inMenu && !r.archived ? " in" : "") + '" aria-pressed="' + inMenu + '">'
-      + (inMenu ? (r.archived ? MINUS_ICON + "移出菜單" : CHECK_ICON + "已在菜單") : PLUS_ICON + "加入菜單") + "</button>");
+    var menuLabel = inMenu ? (r.archived ? "移出菜單" : "已在菜單") : "加入菜單";
+    var menuBadge = inMenu ? (r.archived ? "−" : "✓") : "+";
+    var menuBtn = $('<button type="button" class="card-action-btn card-menu-btn' + (inMenu && !r.archived ? " in" : "") + '" aria-pressed="' + inMenu + '" aria-label="' + menuLabel + '">'
+      + '<span class="card-action-icon">' + MENU_BOOK_ICON + '<span class="card-action-badge" aria-hidden="true">' + menuBadge + "</span></span><span>" + menuLabel + "</span></button>");
     menuBtn.addEventListener("click", function(e){
       e.stopPropagation();
       if (card._swipeSuppress) { card._swipeSuppress = false; return; }
@@ -1413,7 +1436,8 @@
         render();
       }
     });
-    foot.appendChild(menuBtn);
+    actions.appendChild(menuBtn);
+    foot.appendChild(actions);
     card.appendChild(foot);
     queueFitRecipeCards();
     return card;
@@ -3213,7 +3237,7 @@
       aboutSection("菜單與採買",
         "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "列表與隨機推薦的料理卡片底列左邊有一顆標記按鈕，圖示是最多人標的那種標記，數字是全部標記的總數，底列右邊可直接加入或移出菜單；菜單頁卡片底列只留標記（移出菜單用左滑刪除），封存頁卡片沒有底列。點按會浮出六種標記（喜歡、不喜歡、成功、再挑戰、我覺得太難、下次煮），手指碰觸哪顆就顯示名稱、滑動可切換、手指離開就選定那顆；長按浮出後直接左右滑、滑到哪個就顯示名稱、放開選定，沒移動放開是取消，再選一次取消標記；可以同時標多種，自己標過的會亮起。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是反應：微笑圖示旁邊，每種有人標的標記會有一顆藥丸圖示加數量、沒人標的不顯示，放不下會換行；右邊留言與分享目前是假按鈕（點了會提示尚未開放），加入或移出菜單固定在最右邊。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加藥丸。點微笑或藥丸會浮出六種標記（喜歡、不喜歡、成功、再挑戰、我覺得太難、下次煮），手指碰觸哪顆就顯示名稱、滑動可切換、手指離開就選定那顆；長按微笑浮出後直接左右滑、滑到哪個就顯示名稱、放開選定，沒移動放開是取消，再選一次取消標記；可以同時標多種，自己標過的藥丸會亮起。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -3389,7 +3413,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v247</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v248</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
