@@ -25,3 +25,7 @@
 1. 在 Google Sheets 把食譜 Sheet 分享給對方的 Google 帳號（檢視權限可讀；要封存/菜單/已存菜單同步需編輯權限）。
 2. 傳網站網址給對方（可帶 `?sheet=<Sheet ID>`）；對方用自己的帳號登入並在 Picker 選該 Sheet 即可存取。
    取消 Sheet 分享後，對方立即無法再讀取（離線快取除外）。
+
+## 第三方授權
+
+「再挑戰」反應 icon 使用 Lucide `rotate-ccw`（ISC 授權），聲明見 `THIRD_PARTY_NOTICES.md`。

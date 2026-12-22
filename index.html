@@ -92,7 +92,6 @@
   .mark-palette.show{transform:none;opacity:1}
   .mark-opt{position:relative;touch-action:none;appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);min-width:44px;height:46px;border-radius:999px;cursor:pointer;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:3px;padding:0 8px;transition:transform .12s ease,background .12s ease}
   .mark-opt svg{width:22px;height:22px}
-  .mark-opt small{font-size:11px;line-height:1;font-weight:600}
   .mark-opt.on{border-color:var(--line)}
   .mark-opt.hot{transform:translateY(-8px) scale(1.18);background:var(--chip);border-color:var(--line)}
   .mark-tip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap;pointer-events:none;opacity:0}
@@ -104,12 +103,13 @@
   .sheet.mark-sheet{display:flex;flex-direction:column;overflow:hidden}
   .mark-sheet h3{padding-right:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
   .mark-sheet-actions{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:14px 0 8px;flex:none}
-  .mark-sheet-btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:14px;padding:9px 1px 7px;font:inherit;font-size:12.5px;line-height:1.25;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .mark-sheet-btn{position:relative;appearance:none;border:0;background:transparent;color:var(--muted);border-radius:16px;padding:10px 1px 8px;font:inherit;font-size:12.5px;line-height:1.25;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .mark-sheet-btn svg{width:22px;height:22px;flex:none}
-  .mark-sheet-btn small{font-size:11px;line-height:1;color:var(--muted)}
-  .mark-sheet-btn.on{border-color:var(--ink);color:var(--ink);background:var(--chip)}
+  .mark-sheet-count{position:absolute;top:1px;right:4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--chip);color:var(--muted);font-size:11px;line-height:1;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
+  .mark-sheet-btn.on{color:var(--ink);font-weight:700;background:var(--chip)}
+  .mark-sheet-btn.on .mark-sheet-count{background:var(--card);color:var(--ink)}
   .mark-sheet-btn:active{opacity:.65}
-  .mark-sheet-list{overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .mark-sheet-list{height:212px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 4 條名單（每條 53px），增減反應面板高度不變、通知條位置不跳 */
   .mark-person .mark-person-text{flex:1;min-width:0}
   .mark-person .mark-person-icon{display:inline-flex;color:var(--muted);flex:none}
   .mark-person .mark-person-icon svg{width:18px;height:18px}
@@ -141,7 +141,7 @@
   .thumb{width:88px;height:88px;border-radius:12px;object-fit:cover;flex:none;background:var(--chip)}
   .avatar{width:20px;height:20px;border-radius:50%;object-fit:cover;vertical-align:-5px;margin-right:5px}
   .avatar-initial{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;vertical-align:-5px;margin-right:5px}
-  /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁；底列左微笑＋單一反應藥丸、留言／分享 icon 被反應往右推、加入菜單固定最右；菜單頁只留左反應、封存頁無底列 */
+  /* 料理卡片方向 B（編輯式）：圖片縮小靠右、名稱襯線一行壓扁；底列左微笑＋單一反應藥丸、留言 icon 被反應往右推、加入菜單固定最右；菜單頁只留左反應、封存頁無底列 */
   .card.recipe-card{display:block;padding:16px 16px 8px}
   .card.recipe-card.recipe-card-no-foot{padding-bottom:6px}
   .recipe-card-top{display:flex;gap:14px;align-items:flex-start}
@@ -439,6 +439,7 @@
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
+    _devMarksSim = null;
     state.reqSeq++; state.loading = false;
     localStorage.removeItem("recipeApp.authorized");
     localStorage.removeItem(LS.token);
@@ -649,7 +650,7 @@
       render();
       flushPendingArchive(id);
       flushPendingHistory(id);
-      if (!identity()) fetchIdentity();
+      if (!identity() || !ownProfile() || !ownProfile().name) fetchIdentity(); // 身分已存但缺名字／帳號圖時，登入有效就自動補抓寫回 marks
       fetchMarks(id);
     }).catch(function(err){
       if (seq !== state.reqSeq) return;
@@ -838,6 +839,8 @@
   if (window.MutationObserver) {
     new MutationObserver(function(muts){
       var hit = muts.some(function(m){
+        // 面板內部內容增減（例如反應名單列數變了）也要重量通知條位置，不只面板開關時
+        if (m.target && m.target.closest && m.target.closest(".overlay")) return true;
         return Array.prototype.some.call(m.addedNodes, function(n){ return n.classList && n.classList.contains("overlay"); })
           || Array.prototype.some.call(m.removedNodes, function(n){ return n.classList && n.classList.contains("overlay"); });
       });
@@ -852,7 +855,7 @@
         layoutNotifyStack();
       }); });
       else if (hit) requestAnimationFrame(layoutNotifyStack);
-    }).observe(document.body, { childList: true });
+    }).observe(document.body, { childList: true, subtree: true });
   }
   window.addEventListener("resize", layoutNotifyStack);
   // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
@@ -1049,7 +1052,7 @@
     { key:"like", label:"喜歡", icon:'<g transform="translate(12 12) scale(.9) translate(-12 -12)"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></g>' },
     { key:"dislike", label:"不喜歡", icon:'<g transform="translate(12 12) scale(.9) translate(-12 -12)"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></g>' },
     { key:"success", label:"成功", icon:'<g transform="translate(12 11.9) scale(1.13) translate(-12 -11.72)" stroke-width="1.59"><path d="M12.00 2.70C12.83 2.70 13.50 4.78 14.50 5.14C15.49 5.50 17.34 4.34 17.98 4.88C18.62 5.41 17.79 7.43 18.32 8.35C18.85 9.27 21.01 9.57 21.16 10.39C21.30 11.20 19.37 12.22 19.19 13.27C19.00 14.31 20.47 15.93 20.05 16.65C19.64 17.37 17.50 16.91 16.69 17.59C15.88 18.27 15.96 20.45 15.18 20.74C14.40 21.02 13.06 19.30 12.00 19.30C10.94 19.30 9.60 21.02 8.82 20.74C8.04 20.45 8.12 18.27 7.31 17.59C6.50 16.91 4.36 17.37 3.95 16.65C3.53 15.93 5.00 14.31 4.81 13.27C4.63 12.22 2.70 11.20 2.84 10.39C2.99 9.57 5.15 9.27 5.68 8.35C6.21 7.43 5.38 5.41 6.02 4.88C6.66 4.34 8.51 5.50 9.50 5.14C10.50 4.78 11.17 2.70 12.00 2.70Z"/><path d="m8.6 12.3 2.4 2.4 4.6-4.8"/></g>' },
-    { key:"retry", label:"再挑戰", icon:'<path d="M16.93 4.95A8.6 8.6 0 1 1 4.96 16.93"/><path d="M3.77 14.52A8.6 8.6 0 0 1 3.56 10.36"/><path d="M4.34 8.09A8.6 8.6 0 0 1 6.83 5.13"/><path d="M14.80 3.46 20.26 2.20 16.06 8.92Z" fill="currentColor" stroke="none"/>' },
+    { key:"retry", label:"再挑戰", icon:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>' } /* Lucide rotate-ccw（ISC，見 THIRD_PARTY_NOTICES.md），實線弧小尺寸才清楚 */,
     { key:"hard", label:"太難了", icon:'<circle cx="12" cy="12" r="9.2"/><path d="m6.9 7.6 3.4 3.4m0-3.4-3.4 3.4"/><path d="m13.7 7.6 3.4 3.4m0-3.4-3.4 3.4"/><circle cx="12" cy="16.8" r="2.6"/>' },
     { key:"next", label:"下次煮", icon:'<rect x="3" y="4.6" width="18" height="16.4" rx="2.5"/><path d="M3 9.8h18"/><path d="M8 2.6v4"/><path d="M16 2.6v4"/><path d="m8.3 15.4 2.6 2.6 4.8-5.2"/>' }
   ];
@@ -1063,17 +1066,24 @@
     if (!name && !picture) return null;
     return { name:name, picture:picture, t:String(p.t || "") };
   }
+  var _identityFetching = false, _identityTriedToken = "";
   function fetchIdentity(tok){
-    fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + (tok || token()) } })
+    var useTok = tok || token();
+    if (!useTok || _identityFetching) return Promise.resolve(false);
+    if (!tok && _identityTriedToken === useTok) return Promise.resolve(false); // 同一 token 已補抓過仍缺名字（舊授權無 profile scope），等下次登入新 token 再抓，不重複打
+    _identityFetching = true; _identityTriedToken = useTok;
+    return fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + useTok } })
       .then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function(d){
-        if (!d || !d.email) return;
+        if (!d || !d.email) return false;
         localStorage.setItem("recipeApp.identity", String(d.email).toLowerCase());
         var prof = sanitizeProfile({ name:d.name || "", picture:d.picture || "", t:new Date().toISOString() });
         if (prof) localStorage.setItem("recipeApp.profile", JSON.stringify(prof));
         syncOwnProfile(); render(); flushMarks();
+        return true;
       })
-      .catch(function(){});
+      .catch(function(){ return false; })
+      .then(function(ok){ _identityFetching = false; return ok; });
   }
   // 把自己的 Google 名字／帳號圖寫進 marks 自己那列，別人長按反應才列得出是誰；只有已存在標記列或已有標記時才寫，不為此新建分頁
   function syncOwnProfile(sid){
@@ -1099,14 +1109,23 @@
     out.profile = sanitizeProfile(v.profile);
     return out;
   }
+  var _devMarksSim = null; // 開發者介面多人反應模擬：只存在記憶體，攔截 load/save/flush/fetch，絕不寫 localStorage 待同步或 Sheet
   function loadMarks(sid){
+    if (_devMarksSim && (!sid || sid === _devMarksSim.sid)) {
+      var simPeople = {};
+      Object.keys(_devMarksSim.data.people || {}).forEach(function(p){ simPeople[p] = sanitizePersonMarks(_devMarksSim.data.people[p]); });
+      return { people: simPeople, pendingAt: _devMarksSim.data.pendingAt || "" };
+    }
     try { var d = JSON.parse(localStorage.getItem(marksKey(sid)) || "{}");
       var people = {};
       Object.keys(d.people || {}).forEach(function(p){ people[p] = sanitizePersonMarks(d.people[p]); });
       return { people: people, pendingAt: d.pendingAt || "" };
     } catch(e){ return { people:{}, pendingAt:"" }; }
   }
-  function saveMarks(d, sid){ try { localStorage.setItem(marksKey(sid), JSON.stringify(d)); } catch(e){} }
+  function saveMarks(d, sid){
+    if (_devMarksSim) { if (!sid || sid === _devMarksSim.sid) _devMarksSim.data = d; return; } // 模擬中只改記憶體副本
+    try { localStorage.setItem(marksKey(sid), JSON.stringify(d)); } catch(e){}
+  }
   function mergePersonMarks(a, b){
     var out = sanitizePersonMarks(a), src = sanitizePersonMarks(b);
     Object.keys(src.recipes).forEach(function(id){
@@ -1147,8 +1166,6 @@
     else toast("登入後才能標記");
     return false;
   }
-  var _markGhosts = {}; // 減到 0 的反應先留 2 秒再消失，避免 icon 突然不見
-  function markGhostActive(recipeId, key){ var t = _markGhosts[recipeId + ":" + key]; return !!(t && t > Date.now()); }
   function toggleRecipeMark(recipeId, key){
     if (!requireIdentity()) return;
     var me = identity(), d = loadMarks();
@@ -1158,13 +1175,6 @@
     d.people[me].recipes[recipeId][key] = { on: !(cur && cur.on), t: new Date().toISOString() };
     d.pendingAt = new Date().toISOString();
     saveMarks(d);
-    if (cur && cur.on && markCount(recipeId, key) === 0) {
-      var ghostKey = recipeId + ":" + key, until = Date.now() + 2000;
-      _markGhosts[ghostKey] = until;
-      setTimeout(function(){ if (_markGhosts[ghostKey] === until) { delete _markGhosts[ghostKey]; render(); } }, 2000);
-    } else {
-      delete _markGhosts[recipeId + ":" + key];
-    }
     render(); flushMarks();
   }
   function toggleSavedLike(cid){
@@ -1178,8 +1188,8 @@
   }
   function markTotal(recipeId){ return MARK_DEFS.reduce(function(n,m){ return n + markCount(recipeId,m.key); },0); }
   function ownMarkKeys(recipeId){ return MARK_DEFS.filter(function(m){ return ownMarkOn(recipeId,m.key); }); }
-  function fmtMarkCount(n){ return n > 999 ? "999+" : String(n); }
-  // 反應：微笑不加外框、稍微放大，與留言／分享同一系列（短按／長按浮出標記列滑選，行為同前）；已加上的反應包在一個保留外框的藥丸裡（有反應才出現），不加數字、逐顆列出（兩個人給讚就兩個讚），依數量排序、同數量依原順序，最多六顆，超過六顆時去掉重複（每種一顆）。反應 icon 不單獨點擊／長按，整體藥丸點擊開置底介面：料理名稱、六顆反應按鈕（點按增減）、點過反應的人列表（Google 帳號圖＋名字＋表示 XXX，一人可多列、自己排前面，列表捲動）。底列寬度排不下時後面幾個收藏進「⋯」（維持現況）。
+  function fmtMarkCount(n){ return n > 99 ? "99+" : String(n); }
+  // 反應：微笑不加外框、稍微放大，與留言同一系列（短按／長按浮出標記列滑選，行為同前）；已加上的反應包在一個保留外框的藥丸裡（有反應才出現），不加數字、逐顆列出（兩個人給讚就兩個讚），依數量排序、同數量依原順序，最多六顆，超過六顆時去掉重複（每種一顆）。反應 icon 不單獨點擊／長按，整體藥丸點擊開置底介面：料理名稱、六顆反應按鈕（點按增減）、點過反應的人列表（Google 帳號圖＋名字＋表示 XXX，一人可多列、自己排前面，列表捲動）。六顆以內不收納，第七顆才收藏進「⋯」（目前最多六顆，實際不會出現）。
   // 已存菜單只有「喜歡」一種：點直接加一／減一，長按列出喜歡的人。
   function attachMarkGesture(btn, card, options, onPick, gestureOpts){
     var tapOnly = !!(gestureOpts && gestureOpts.tapOnly); // 藥丸只短按開群組，長按滑選只綁最左的微笑，右滑順序才穩定；藥丸上也可上下捲頁
@@ -1230,7 +1240,7 @@
       options.forEach(function(o, i){
         var el = document.createElement("button"); el.type = "button"; el.className = "mark-opt" + (o.on ? " on" : "");
         el.setAttribute("aria-label", o.label + (o.on ? "（已標記，再選一次取消）" : ""));
-        el.innerHTML = "<span class='mark-tip'>" + esc(o.label) + "</span>" + btnIcon(o.icon) + (o.n ? "<small>" + fmtMarkCount(o.n) + "</small>" : "");
+        el.innerHTML = "<span class='mark-tip'>" + esc(o.label) + "</span>" + btnIcon(o.icon); // 浮列群組不寫數字
         // 短按群組：手指碰觸就放大顯示名稱，滑動切換到別顆，手指離開確認當下那顆；滑遠離開是取消
         el.addEventListener("pointerdown", function(e){
           if (paletteMode !== "tap") return;
@@ -1366,11 +1376,13 @@
   }
   function personDisplayName(x){
     if (x.profile && x.profile.name) return x.profile.name;
+    if (x.person && x.person === identity() && ownProfile() && ownProfile().name) return ownProfile().name; // 自己那列先用本機名字，不等同步補上
     return String(x.person || "").split("@")[0] || "未命名";
   }
   function personAvatarHtml(x){
     var name = personDisplayName(x);
     var pic = x.profile && validAvatar(x.profile.picture);
+    if (!pic && x.person && x.person === identity() && ownProfile()) pic = validAvatar(ownProfile().picture);
     if (pic) return "<img class='avatar' referrerpolicy='no-referrer' src='" + esc(pic) + "' alt='' data-editor='" + esc(name) + "'>";
     if (state.editors[name]) return editorAvatarHtml(name);
     return avatarInitialHtml(name);
@@ -1427,8 +1439,7 @@
   // 藥丸內逐顆列出的 icon：依數量排序（同數量依原順序），最多六顆；總數超過六顆時去掉重複、每種一顆
   function reactionIconsFor(recipeId, counts){
     var present = MARK_DEFS.map(function(m, i){
-      var ghost = counts[i] === 0 && markGhostActive(recipeId, m.key);
-      return { m:m, count:counts[i], eff:counts[i] || (ghost ? 1 : 0), idx:i };
+      return { m:m, count:counts[i], eff:counts[i], idx:i };
     }).filter(function(x){ return x.eff > 0; });
     present.sort(function(a, b){ return (b.count - a.count) || (a.idx - b.idx); });
     var total = present.reduce(function(n, x){ return n + x.eff; }, 0), icons = [];
@@ -1478,7 +1489,7 @@
       MARK_DEFS.forEach(function(m){
         var n = markCount(recipeId, m.key), on = ownMarkOn(recipeId, m.key);
         var b = $('<button type="button" class="mark-sheet-btn' + (on ? " on" : "") + '" aria-pressed="' + on + '" aria-label="' + esc(m.label) + " " + n + (on ? "（已標記，再點一次取消）" : "（點一次標記）") + '">'
-          + btnIcon(m.icon) + "<span>" + esc(m.label) + "</span><small>" + fmtMarkCount(n) + "</small></button>");
+          + btnIcon(m.icon) + "<span>" + esc(m.label) + "</span><span class='mark-sheet-count' aria-hidden='true'>" + fmtMarkCount(n) + "</span></button>");
         b.addEventListener("click", function(e){
           e.stopPropagation();
           toggleRecipeMark(recipeId, m.key);
@@ -1496,8 +1507,10 @@
           + "<span class='mark-person-icon' aria-hidden='true'>" + btnIcon(x.m.icon) + "</span>";
         list.appendChild(row);
       });
+      requestAnimationFrame(layoutNotifyStack); // 名單增減後重量通知條（面板固定高度，位置應不跳）
     }
     fill();
+    if (token() && (!ownProfile() || !ownProfile().name)) fetchIdentity().then(function(ok){ if (ok && sheet.isConnected) fill(); }); // 補抓到名字後原地更新名單
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
@@ -1536,7 +1549,7 @@
     }
     return row;
   }
-  // 底列排不下時把後面幾個反應收藏進「⋯」：依實際寬度逐顆放，放不下的藏起來（至少留一顆）
+  // 第七顆起才把後面幾個反應收藏進「⋯」：依實際寬度逐顆放，放不下的藏起來（至少留一顆）
   function fitMarksRow(row, availGroupW){
     var group = row.querySelector(".mark-group");
     if (!group) return;
@@ -1545,6 +1558,7 @@
     btns.forEach(function(b){ b.style.display = ""; });
     if (ellipsis) ellipsis.style.display = "none";
     row._hiddenMarks = [];
+    if (btns.length <= 6) return; // 六顆以內不收納，第七顆才收藏進「⋯」
     if (!btns.length || !(availGroupW > 0)) return;
     var pad = row.classList.contains("large") ? 22 : 18; // 藥丸左右 padding＋邊框
     var widths = btns.map(function(b){ return b.getBoundingClientRect().width; });
@@ -1574,7 +1588,7 @@
 
   // 料理卡片（方向 B 編輯式）：名稱一行，太長先水平壓扁（高度不變），壓到 65% 還放不下才刪減號；
   // 平台 icon＋作者一行，Google 帳號圖（不寫收錄者名字）＋日期時間下一行，標籤一行超出收 +n。
-  // opts.foot："full"（預設，左微笑＋反應藥丸、留言／分享 icon 被往右推、加入菜單固定最右）／"marks"（菜單頁，只留反應）／"none"（封存頁，移除整個底列）。
+  // opts.foot："full"（預設，左微笑＋反應藥丸、留言 icon 被往右推、加入菜單固定最右；分享改列表右滑露出）／"marks"（菜單頁，只留反應）／"none"（封存頁，移除整個底列）。
   var _fitCardsQueued = false;
   function fitRecipeCard(card){
     var vp = card.querySelector(".recipe-title-viewport"), inner = card.querySelector(".recipe-title-inner");
@@ -1643,6 +1657,19 @@
   }
   window.addEventListener("resize", queueFitRecipeCards);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFitRecipeCards);
+  function shareRecipe(r){
+    if (r.archived) { toast("這道料理已封存，無法分享"); return; }
+    var parts = [], url0 = safeHttps(r.sourceUrl);
+    if (url0) parts.push(url0);
+    parts.push(r.title);
+    if (r.ingredients) parts.push("\n食材\n" + r.ingredients);
+    if (r.steps) parts.push("\n做法\n" + r.steps);
+    if (r.notes) parts.push("\n備註\n" + r.notes);
+    var text = parts.join("\n");
+    if (navigator.share) navigator.share({ title: r.title, text: text }).catch(function(){});
+    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ toast("已複製食譜文字"); });
+    else toast("這個瀏覽器不支援分享或複製");
+  }
   function recipeCard(r, opts){
     opts = opts || {};
     var card = $('<div class="card recipe-card' + (opts.archivedClass && r.archived ? " menu-archived" : "") + '"></div>');
@@ -1666,7 +1693,7 @@
     var foot = $('<div class="card-foot"></div>');
     foot.appendChild(marksRow(r.id, false, card));
     if (opts.foot === "marks") { card.appendChild(foot); queueFitRecipeCards(); return card; }
-    [["留言", COMMENT_ICON], ["分享", SHARE_ICON]].forEach(function(a){
+    [["留言", COMMENT_ICON]].forEach(function(a){
       var fakeBtn = $('<button type="button" class="card-icon-btn" title="' + a[0] + '" aria-label="' + a[0] + '">' + a[1] + "</button>");
       fakeBtn.addEventListener("click", function(e){
         e.stopPropagation();
@@ -1703,6 +1730,7 @@
   }
   var MARKS_HEADER = ["person","marks","updated_at"];
   function fetchMarks(sid){
+    if (_devMarksSim) return; // 模擬中不讀遠端覆蓋記憶體副本
     sid = sid || sheetId();
     if (!token() || !sid) return;
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values/" + encodeURIComponent("marks!A2:C1000"),
@@ -1725,6 +1753,7 @@
   }
   var _marksFlushing = false;
   function flushMarks(sid){
+    if (_devMarksSim) return; // 模擬中絕不寫回 Sheet
     sid = sid || sheetId();
     var d0 = loadMarks(sid);
     if (_marksFlushing || !d0.pendingAt || !identity() || !token() || navigator.onLine === false || sid !== sheetId()) return;
@@ -3494,9 +3523,9 @@
         coSec.appendChild(linkBtn);
       }
       aboutSection("菜單與採買",
-        "在列表往右滑，或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
+        "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖與名字，表示哪種反應，自己排前面）。留言與分享圖示在反應右邊、會被反應往右推（目前是假按鈕，點了會提示尚未開放），加入菜單固定在最右邊。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，點一次加一或減一、長按看誰喜歡，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖與名字，表示哪種反應，自己排前面）。留言圖示在反應右邊、會被反應往右推（目前是假按鈕，點了會提示尚未開放），加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，點一次加一或減一、長按看誰喜歡，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -3636,6 +3665,7 @@
           danger: true,
           icon: TRASH_ICON,
           onConfirm: function(){
+        _devMarksSim = null;
         Object.keys(localStorage).forEach(function(k){
           if (k.indexOf(LS.cache) === 0) localStorage.removeItem(k);
         });
@@ -3672,7 +3702,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v253</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v254</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -3692,6 +3722,7 @@
           if (state.devSaved) { state.recipes = state.devSaved.recipes; state.editors = state.devSaved.editors; state.fromCache = state.devSaved.fromCache; state.devSaved = null; }
         }
         function devReset(){
+          _devMarksSim = null; // 清除多人反應模擬，還原真實 marks（模擬從未寫入）
           devRestore();
           state.error = ""; state.syncFailed = false; state.needsPick = false; state.loading = false;
           state.writeFailed = false; state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; state.devScenario = "";
@@ -3748,6 +3779,36 @@
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入被拒，Sheet 上原菜單未變更，本機菜單待同步。"); render(); window.scrollTo(0,0); });
         devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
         devBtn("模擬長文案通知（可點文字編輯，非真實訊息）", function(){ devReset(); state.view = "list"; state.devEditableNotify = true; state.devLongText = "這是一則故意寫得很長的模擬通知，用來確認小螢幕上換成兩到三行時版面仍然成立，請忽略內容"; setIssue("CB-DATA-002", "（模擬）故意長文案，點通知文字可直接編輯刪減，驗證版面變化，不是真實訊息。"); render(); window.scrollTo(0,0); });
+        devBtn("模擬多人反應（前 3 道料理・只改本機畫面、不寫 Sheet）", function(){
+          devReset();
+          var pool = state.recipes.filter(function(r){ return !r.archived; }).slice(0, 3);
+          if (pool.length < 3) { toast("食譜少於 3 道，無法模擬多人反應"); return; }
+          var data = loadMarks(); // 尚未啟用模擬，讀真實 marks 做副本
+          var now = new Date().toISOString();
+          function simPerson(email, name){
+            data.people[email] = data.people[email] || emptyPersonMarks();
+            data.people[email].profile = { name:name, picture:"", t:now };
+            return data.people[email];
+          }
+          var a = simPerson("dev-test-a@example.invalid", "測試甲"), b = simPerson("dev-test-b@example.invalid", "測試乙");
+          function simMark(person, recipeId, keys){
+            person.recipes[recipeId] = person.recipes[recipeId] || {};
+            keys.forEach(function(k){ person.recipes[recipeId][k] = { on:true, t:now }; });
+          }
+          var me = identity();
+          // 第一道：甲喜歡＋成功、乙喜歡＋再挑戰＋下次煮（藥丸 5 顆、名單 5 列測捲動）；清掉自己這道的標記讓數量確定
+          if (me && data.people[me]) delete data.people[me].recipes[pool[0].id];
+          simMark(a, pool[0].id, ["like","success"]); simMark(b, pool[0].id, ["like","retry","next"]);
+          // 第二道：甲乙都只給喜歡，自己也給喜歡（同種 3 顆、自己排前面）
+          simMark(a, pool[1].id, ["like"]); simMark(b, pool[1].id, ["like"]);
+          if (me) { data.people[me] = data.people[me] || emptyPersonMarks(); if (ownProfile()) data.people[me].profile = ownProfile(); simMark(data.people[me], pool[1].id, ["like"]); }
+          // 第三道：六種各一顆（滿 6 顆不收納）
+          if (me && data.people[me]) delete data.people[me].recipes[pool[2].id];
+          simMark(a, pool[2].id, ["like","dislike","success"]); simMark(b, pool[2].id, ["retry","hard","next"]);
+          _devMarksSim = { sid: sheetId(), data: data };
+          state.view = "list"; render(); window.scrollTo(0,0);
+          toast("多人反應模擬中（前 3 道），不會寫入 Sheet；到設定清除模擬還原");
+        });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
       }
@@ -3801,20 +3862,7 @@
         refreshMenuBtn();
       });
       var shareBtn = shareBtn0;
-      shareBtn.addEventListener("click", function(){
-        if (r.archived) { toast("這道料理已封存，無法分享"); return; }
-        var parts = [];
-        var url0 = safeHttps(r.sourceUrl);
-        if (url0) parts.push(url0);
-        parts.push(r.title);
-        if (r.ingredients) parts.push("\n食材\n" + r.ingredients);
-        if (r.steps) parts.push("\n做法\n" + r.steps);
-        if (r.notes) parts.push("\n備註\n" + r.notes);
-
-        var text = parts.join("\n");
-        if (navigator.share) navigator.share({ title: r.title, text: text }).catch(function(){});
-        else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ toast("已複製食譜文字"); });
-      });
+      shareBtn.addEventListener("click", function(){ shareRecipe(r); });
 
       app.appendChild(d);
       return;
@@ -4124,9 +4172,10 @@
       var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin:12px 0"></div>');
       var archBtn = $('<button style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg><span>封存</span></button>');
       archBtn.addEventListener("click", function(){ pushArchiveUndo(r); setArchived(r, true); });
-      var addBtn = $('<button style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span>加入菜單</span></button>');
+      var addBtn = $('<button aria-label="分享" style="position:absolute;left:0;top:1px;bottom:1px;width:88px;border:0;background:#4f7d7a;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg><span>分享</span></button>');
       addBtn.addEventListener("click", function(){
-        var m = loadMenu(); if (m.indexOf(r.id) === -1) { m = setMenuItem(r.id, true); toast("已加入菜單（共 " + m.length + " 道）" + menuPendingNote()); render(); } else { toast("已在菜單"); if (card._swipeClose) card._swipeClose(); }
+        if (card._swipeClose) card._swipeClose();
+        shareRecipe(r);
       });
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
       attachSwipe(card, true, true, function(){ state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0); });
