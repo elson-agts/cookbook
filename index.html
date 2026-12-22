@@ -109,7 +109,7 @@
   .mark-sheet-btn.on{color:var(--ink);font-weight:700;background:var(--chip)}
   .mark-sheet-btn.on .mark-sheet-count{background:var(--card);color:var(--ink)}
   .mark-sheet-btn:active{opacity:.65}
-  .mark-sheet-list{height:212px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 4 條名單（每條 53px），增減反應面板高度不變、通知條位置不跳 */
+  .mark-sheet-list{height:186px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 3.5 條名單（每條 53px，露出半條暗示下面還有項目），增減反應面板高度不變、通知條位置不跳 */
   .mark-person .mark-person-text{flex:1;min-width:0}
   .mark-person .mark-person-icon{display:inline-flex;color:var(--muted);flex:none}
   .mark-person .mark-person-icon svg{width:18px;height:18px}
@@ -1189,7 +1189,7 @@
   function markTotal(recipeId){ return MARK_DEFS.reduce(function(n,m){ return n + markCount(recipeId,m.key); },0); }
   function ownMarkKeys(recipeId){ return MARK_DEFS.filter(function(m){ return ownMarkOn(recipeId,m.key); }); }
   function fmtMarkCount(n){ return n > 99 ? "99+" : String(n); }
-  // 反應：微笑不加外框、稍微放大，與留言同一系列（短按／長按浮出標記列滑選，行為同前）；已加上的反應包在一個保留外框的藥丸裡（有反應才出現），不加數字、逐顆列出（兩個人給讚就兩個讚），依數量排序、同數量依原順序，最多六顆，超過六顆時去掉重複（每種一顆）。反應 icon 不單獨點擊／長按，整體藥丸點擊開置底介面：料理名稱、六顆反應按鈕（點按增減）、點過反應的人列表（Google 帳號圖＋名字＋表示 XXX，一人可多列、自己排前面，列表捲動）。六顆以內不收納，第七顆才收藏進「⋯」（目前最多六顆，實際不會出現）。
+  // 反應：微笑不加外框、稍微放大，與留言同一系列（短按／長按浮出標記列滑選，行為同前）；已加上的反應包在一個保留外框的藥丸裡（有反應才出現），不加數字、逐顆列出（兩個人給讚就兩個讚），依數量排序、同數量依原順序，最多六顆，超過六顆時去掉重複（每種一顆）。反應 icon 不單獨點擊／長按，整體藥丸點擊開置底介面：料理名稱、六顆反應按鈕（點按增減）、點過反應的人列表（Google 帳號圖＋名字＋表示 XXX，一人可多列、自己排前面，列表捲動）。只要總數超過六顆、重複 icon 被合併去掉，就在藥丸尾端放「⋯」提示還有更多；寬度不夠時後面 icon 也收藏進「⋯」。
   // 已存菜單只有「喜歡」一種：點直接加一／減一，長按列出喜歡的人。
   function attachMarkGesture(btn, card, options, onPick, gestureOpts){
     var tapOnly = !!(gestureOpts && gestureOpts.tapOnly); // 藥丸只短按開群組，長按滑選只綁最左的微笑，右滑順序才穩定；藥丸上也可上下捲頁
@@ -1526,6 +1526,7 @@
     attachMarkGesture(add, card, options, function(key){ toggleRecipeMark(recipeId, key); });
     row.appendChild(add);
     var icons = reactionIconsFor(recipeId, counts);
+    var merged = counts.reduce(function(a,b){ return a+b; },0) > 6; // 超過六顆去掉重複合併，藥丸尾端放「⋯」
     if (icons.length) {
       var summary = MARK_DEFS.map(function(m, i){ return counts[i] ? m.label + " " + counts[i] : ""; }).filter(Boolean).join("、");
       var group = $('<button type="button" class="mark-group" title="反應' + (summary ? "：" + esc(summary) : "") + '" aria-label="反應' + (summary ? "：" + esc(summary) : "") + '，點按查看" aria-haspopup="dialog"></button>');
@@ -1533,7 +1534,7 @@
         var span = $('<span class="mark-reaction" aria-hidden="true">' + btnIcon(m.icon) + "</span>");
         group.appendChild(span);
       });
-      var ellipsis = $('<span class="mark-reaction mark-ellipsis" aria-hidden="true" style="display:none">⋯</span>');
+      var ellipsis = $('<span class="mark-reaction mark-ellipsis" aria-hidden="true"' + (merged ? "" : ' style="display:none"') + '>⋯</span>');
       group.appendChild(ellipsis);
       ["touchstart","touchend","touchcancel"].forEach(function(ev){
         group.addEventListener(ev, function(e){ e.stopPropagation(); }, {passive:true});
@@ -1546,23 +1547,25 @@
       });
       row.appendChild(group);
       row._presentMarks = icons;
+      row._mergedMarks = merged;
     }
     return row;
   }
-  // 第七顆起才把後面幾個反應收藏進「⋯」：依實際寬度逐顆放，放不下的藏起來（至少留一顆）
+  // 合併重複 icon（總數超過六顆去掉重複）就放「⋯」；依實際寬度逐顆放，放不下的藏進「⋯」（至少留一顆）
   function fitMarksRow(row, availGroupW){
     var group = row.querySelector(".mark-group");
     if (!group) return;
     var btns = Array.prototype.slice.call(group.querySelectorAll(".mark-reaction:not(.mark-ellipsis)"));
     var ellipsis = group.querySelector(".mark-ellipsis");
     btns.forEach(function(b){ b.style.display = ""; });
-    if (ellipsis) ellipsis.style.display = "none";
+    if (ellipsis) ellipsis.style.display = row._mergedMarks ? "" : "none";
     row._hiddenMarks = [];
-    if (btns.length <= 6) return; // 六顆以內不收納，第七顆才收藏進「⋯」
+    if (!row._mergedMarks && btns.length <= 6) return; // 沒合併重複就不收納、也不放「⋯」
     if (!btns.length || !(availGroupW > 0)) return;
     var pad = row.classList.contains("large") ? 22 : 18; // 藥丸左右 padding＋邊框
     var widths = btns.map(function(b){ return b.getBoundingClientRect().width; });
-    var total = widths.reduce(function(a,b){ return a+b; }, 0) + pad;
+    var ellW0 = (row._mergedMarks && ellipsis) ? ellipsis.getBoundingClientRect().width : 0;
+    var total = widths.reduce(function(a,b){ return a+b; }, 0) + pad + ellW0;
     if (total <= availGroupW) return;
     if (ellipsis) ellipsis.style.display = "";
     var ellW = ellipsis ? ellipsis.getBoundingClientRect().width : 0;
@@ -1574,7 +1577,7 @@
     if (!show) show = 1;
     btns.forEach(function(b, i){ if (i >= show) b.style.display = "none"; });
     row._hiddenMarks = (row._presentMarks || []).slice(show);
-    if (!row._hiddenMarks.length && ellipsis) ellipsis.style.display = "none";
+    if (!row._hiddenMarks.length && !row._mergedMarks && ellipsis) ellipsis.style.display = "none";
   }
   function savedLikeBtn(entry, card){
     var n = savedLikeCount(entry.id), on = ownSavedLikeOn(entry.id);
@@ -3702,7 +3705,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v254</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v255</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -3802,9 +3805,9 @@
           // 第二道：甲乙都只給喜歡，自己也給喜歡（同種 3 顆、自己排前面）
           simMark(a, pool[1].id, ["like"]); simMark(b, pool[1].id, ["like"]);
           if (me) { data.people[me] = data.people[me] || emptyPersonMarks(); if (ownProfile()) data.people[me].profile = ownProfile(); simMark(data.people[me], pool[1].id, ["like"]); }
-          // 第三道：六種各一顆（滿 6 顆不收納）
+          // 第三道：六種都有、喜歡兩顆共 7 顆（超過六顆合併重複，藥丸六種各一顆＋「⋯」）
           if (me && data.people[me]) delete data.people[me].recipes[pool[2].id];
-          simMark(a, pool[2].id, ["like","dislike","success"]); simMark(b, pool[2].id, ["retry","hard","next"]);
+          simMark(a, pool[2].id, ["like","dislike","success"]); simMark(b, pool[2].id, ["like","retry","hard","next"]);
           _devMarksSim = { sid: sheetId(), data: data };
           state.view = "list"; render(); window.scrollTo(0,0);
           toast("多人反應模擬中（前 3 道），不會寫入 Sheet；到設定清除模擬還原");
