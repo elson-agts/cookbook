@@ -1,6 +1,6 @@
 # cookbook — 我的食譜
 
-個人食譜蒐集網站。食譜資料存在 Google Sheets，網站以 Google 登入（OAuth）存取使用者透過 Picker 選的 Sheet（drive.file＋userinfo.email＋userinfo.profile，email 用來區分標記是誰標的、名字與帳號圖用來在長按反應時列出點反應的人）；
+個人食譜蒐集網站。食譜資料存在 Google Sheets，網站以 Google 登入（OAuth）存取使用者透過 Picker 選的 Sheet（drive.file＋userinfo.email＋userinfo.profile，email 用來區分標記是誰標的、名字與帳號圖用來在點反應藥丸時列出點反應的人）；
 封存、菜單與已存菜單同步會寫入該 Sheet（需編輯權限，唯讀分享者寫入會失敗）；
 只有被分享該 Sheet 的 Google 帳號能存取，程式碼公開不影響資料權限。
 
