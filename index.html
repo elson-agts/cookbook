@@ -97,7 +97,7 @@
   .mark-tip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap;pointer-events:none;opacity:0}
   .mark-opt.hot .mark-tip{opacity:1}
   .mark-people-list{display:flex;flex-direction:column}
-  .mark-person{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:15px}
+  .mark-person{display:flex;align-items:flex-start;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-size:15px;line-height:1.45}
   .mark-person:last-child{border-bottom:0}
   .mark-person .avatar,.mark-person .avatar-initial{width:32px;height:32px;margin-right:0;vertical-align:0;flex:none;font-size:14px}
   .sheet.mark-sheet{display:flex;flex-direction:column;overflow:hidden}
@@ -110,7 +110,7 @@
   .mark-sheet-btn.on .mark-sheet-count{background:var(--card);color:var(--ink)}
   .mark-sheet-btn:active{opacity:.65}
   .mark-sheet-list{height:186px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 3.5 條名單（每條 53px，露出半條暗示下面還有項目），增減反應面板高度不變、通知條位置不跳 */
-  .mark-person .mark-person-text{flex:1;min-width:0}
+  .mark-person .mark-person-text{flex:1;min-width:0;padding-top:4px;overflow-wrap:anywhere}
   .mark-person .mark-person-icon{display:inline-flex;color:var(--muted);flex:none}
   .mark-person .mark-person-icon svg{width:18px;height:18px}
   @media (prefers-reduced-motion:reduce){.mark-palette,.mark-opt{transition:none}}
@@ -1049,13 +1049,84 @@
   // 六種標記一人可多標、多人加總；已存菜單只有「喜歡」一種，以內容 ID 對應，存同一分頁。
   // 每個標記存 {on,t}：寫入前重讀自己那列逐標記取最新時間合併，同一人兩支手機同時標/取消不互相蓋掉。
   var MARK_DEFS = [
-    { key:"like", label:"喜歡", icon:'<g transform="translate(12 12) scale(.9) translate(-12 -12)"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></g>' },
-    { key:"dislike", label:"不喜歡", icon:'<g transform="translate(12 12) scale(.9) translate(-12 -12)"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></g>' },
-    { key:"success", label:"成功", icon:'<g transform="translate(12 11.9) scale(1.13) translate(-12 -11.72)" stroke-width="1.59"><path d="M12.00 2.70C12.83 2.70 13.50 4.78 14.50 5.14C15.49 5.50 17.34 4.34 17.98 4.88C18.62 5.41 17.79 7.43 18.32 8.35C18.85 9.27 21.01 9.57 21.16 10.39C21.30 11.20 19.37 12.22 19.19 13.27C19.00 14.31 20.47 15.93 20.05 16.65C19.64 17.37 17.50 16.91 16.69 17.59C15.88 18.27 15.96 20.45 15.18 20.74C14.40 21.02 13.06 19.30 12.00 19.30C10.94 19.30 9.60 21.02 8.82 20.74C8.04 20.45 8.12 18.27 7.31 17.59C6.50 16.91 4.36 17.37 3.95 16.65C3.53 15.93 5.00 14.31 4.81 13.27C4.63 12.22 2.70 11.20 2.84 10.39C2.99 9.57 5.15 9.27 5.68 8.35C6.21 7.43 5.38 5.41 6.02 4.88C6.66 4.34 8.51 5.50 9.50 5.14C10.50 4.78 11.17 2.70 12.00 2.70Z"/><path d="m8.6 12.3 2.4 2.4 4.6-4.8"/></g>' },
-    { key:"retry", label:"再挑戰", icon:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>' } /* Lucide rotate-ccw（ISC，見 THIRD_PARTY_NOTICES.md），實線弧小尺寸才清楚 */,
-    { key:"hard", label:"太難了", icon:'<circle cx="12" cy="12" r="9.2"/><path d="m6.9 7.6 3.4 3.4m0-3.4-3.4 3.4"/><path d="m13.7 7.6 3.4 3.4m0-3.4-3.4 3.4"/><circle cx="12" cy="16.8" r="2.6"/>' },
-    { key:"next", label:"下次煮", icon:'<rect x="3" y="4.6" width="18" height="16.4" rx="2.5"/><path d="M3 9.8h18"/><path d="M8 2.6v4"/><path d="M16 2.6v4"/><path d="m8.3 15.4 2.6 2.6 4.8-5.2"/>' }
+    { key:"like", bit:1, label:"喜歡", icon:'<g transform="translate(12 12) scale(.9) translate(-12 -12)"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></g>' },
+    { key:"dislike", bit:2, label:"不喜歡", icon:'<g transform="translate(12 12) scale(.9) translate(-12 -12)"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></g>' },
+    { key:"success", bit:4, label:"成功", icon:'<g transform="translate(12 11.9) scale(1.13) translate(-12 -11.72)" stroke-width="1.59"><path d="M12.00 2.70C12.83 2.70 13.50 4.78 14.50 5.14C15.49 5.50 17.34 4.34 17.98 4.88C18.62 5.41 17.79 7.43 18.32 8.35C18.85 9.27 21.01 9.57 21.16 10.39C21.30 11.20 19.37 12.22 19.19 13.27C19.00 14.31 20.47 15.93 20.05 16.65C19.64 17.37 17.50 16.91 16.69 17.59C15.88 18.27 15.96 20.45 15.18 20.74C14.40 21.02 13.06 19.30 12.00 19.30C10.94 19.30 9.60 21.02 8.82 20.74C8.04 20.45 8.12 18.27 7.31 17.59C6.50 16.91 4.36 17.37 3.95 16.65C3.53 15.93 5.00 14.31 4.81 13.27C4.63 12.22 2.70 11.20 2.84 10.39C2.99 9.57 5.15 9.27 5.68 8.35C6.21 7.43 5.38 5.41 6.02 4.88C6.66 4.34 8.51 5.50 9.50 5.14C10.50 4.78 11.17 2.70 12.00 2.70Z"/><path d="m8.6 12.3 2.4 2.4 4.6-4.8"/></g>' },
+    { key:"retry", bit:8, label:"再挑戰", icon:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>' } /* Lucide rotate-ccw（ISC，見 THIRD_PARTY_NOTICES.md），實線弧小尺寸才清楚 */,
+    { key:"hard", bit:16, label:"太難了", icon:'<circle cx="12" cy="12" r="9.2"/><path d="m6.9 7.6 3.4 3.4m0-3.4-3.4 3.4"/><path d="m13.7 7.6 3.4 3.4m0-3.4-3.4 3.4"/><circle cx="12" cy="16.8" r="2.6"/>' },
+    { key:"next", bit:32, label:"下次煮", icon:'<rect x="3" y="4.6" width="18" height="16.4" rx="2.5"/><path d="M3 9.8h18"/><path d="M8 2.6v4"/><path d="M16 2.6v4"/><path d="m8.3 15.4 2.6 2.6 4.8-5.2"/>' }
   ];
+  // 反應者一人一條：依六種反應 bitmask（喜歡1／不喜歡2／成功4／再挑戰8／太難了16／下次煮32）查固定文案表，不動態拼接；0 為無反應不列出。文案完整保留、允許自然換行。
+  var REACTION_DESCRIPTIONS = [
+    "",
+    "{name}喜歡這道料理。",
+    "{name}不喜歡這道料理。",
+    "{name}表示既喜歡但又不喜歡。",
+    "{name}成功做出了這道料理。",
+    "{name}成功做出了自己喜歡的料理。",
+    "{name}雖然成功了，卻不喜歡這道料理。",
+    "{name}成功了，卻對這道料理又愛又不愛。",
+    "{name}想再挑戰一次。",
+    "{name}喜歡這道料理，還想再挑戰一次。",
+    "{name}雖然不喜歡，卻還想再挑戰一次。",
+    "{name}既喜歡又不喜歡，但還想再挑戰一次。",
+    "{name}已經成功了，但還想再挑戰一次。",
+    "{name}喜歡這道料理，也成功了，但還想再挑戰一次。",
+    "{name}成功了，雖然不喜歡，卻還想再挑戰一次。",
+    "{name}既喜歡又不喜歡，雖然已經成功，卻還想再挑戰。",
+    "{name}覺得這道料理太難了。",
+    "{name}喜歡這道料理，但覺得太難了。",
+    "{name}不喜歡這道料理，也覺得太難了。",
+    "{name}對這道料理又愛又不愛，還覺得太難了。",
+    "{name}雖然覺得太難了，但還是成功了。",
+    "{name}喜歡這道料理，雖然覺得太難，最後還是成功了。",
+    "{name}雖然成功了，但不喜歡這道料理，也覺得太難了。",
+    "{name}成功了，但覺得太難，對這道料理也是又愛又不愛。",
+    "{name}覺得太難了，但仍想再挑戰一次。",
+    "{name}喜歡這道料理，雖然覺得太難，卻仍想再挑戰。",
+    "{name}不喜歡，也覺得太難了，但仍想再挑戰。",
+    "{name}既喜歡又不喜歡，明明覺得太難，卻還想再挑戰。",
+    "{name}雖然覺得太難，卻成功了，而且還想再挑戰。",
+    "{name}喜歡這道料理，雖然覺得太難卻成功了，而且還想再挑戰。",
+    "{name}不喜歡，也覺得太難了，雖然已經成功，卻還想再挑戰。",
+    "{name}對這道料理又愛又不愛，明明覺得太難，也已經成功了，卻還想再挑戰。",
+    "{name}想下次煮這道料理。",
+    "{name}喜歡這道料理，打算下次煮。",
+    "{name}雖然不喜歡，卻還是打算下次煮。",
+    "{name}既喜歡又不喜歡，卻還是打算下次煮。",
+    "{name}成功做出了這道料理，下次還想煮。",
+    "{name}成功做出了喜歡的料理，下次還想煮。",
+    "{name}成功了，雖然不喜歡，下次卻還想煮。",
+    "{name}成功了，雖然對這道料理又愛又不愛，下次卻還想煮。",
+    "{name}打算下次煮的時候再挑戰一次。",
+    "{name}喜歡這道料理，打算下次再挑戰。",
+    "{name}雖然不喜歡，卻打算下次再挑戰。",
+    "{name}對這道料理又愛又不愛，但打算下次再挑戰。",
+    "{name}已經成功了，打算下次再挑戰一次。",
+    "{name}成功做出了喜歡的料理，打算下次再挑戰一次。",
+    "{name}成功了，雖然不喜歡，卻打算下次再挑戰。",
+    "{name}成功了，雖然既喜歡又不喜歡，卻還是打算下次再挑戰。",
+    "{name}覺得太難了，但還是想留到下次煮。",
+    "{name}喜歡這道料理，雖然覺得太難，還是想下次煮。",
+    "{name}不喜歡，也覺得太難了，卻還是想下次煮。",
+    "{name}既喜歡又不喜歡，也覺得太難，卻還是想下次煮。",
+    "{name}成功了，雖然覺得太難，下次還是想煮。",
+    "{name}喜歡這道料理，也成功了，雖然覺得太難，下次還想煮。",
+    "{name}成功了，但不喜歡，也覺得太難，下次卻還想煮。",
+    "{name}對這道料理又愛又不愛，雖然覺得太難，最後還是成功了，下次也還想煮。",
+    "{name}覺得太難了，但打算留到下次再挑戰。",
+    "{name}喜歡這道料理，雖然覺得太難，仍打算下次再挑戰。",
+    "{name}不喜歡，也覺得太難了，卻仍打算下次再挑戰。",
+    "{name}既喜歡又不喜歡，明明覺得太難，卻還是打算下次再挑戰。",
+    "{name}雖然覺得太難，最後還是成功了，而且打算下次再挑戰。",
+    "{name}喜歡這道料理，雖然覺得太難，卻成功了，而且還想下次再挑戰。",
+    "{name}不喜歡，也覺得太難，雖然已經成功了，卻還是打算下次再挑戰。",
+    "{name}對這道料理又愛又不愛，明明覺得太難，也已經成功了，卻還是想下次再挑戰。"
+  ];
+  function reactionDescription(mask, name){
+    if (!Number.isInteger(mask) || mask < 0 || mask > 63) return "";
+    return (REACTION_DESCRIPTIONS[mask] || "").split("{name}").join(String(name));
+  }
   function identity(){ return localStorage.getItem("recipeApp.identity") || ""; }
   function ownProfile(){
     try { var p = JSON.parse(localStorage.getItem("recipeApp.profile") || "null"); return sanitizeProfile(p); } catch(e){ return null; }
@@ -1189,7 +1260,7 @@
   function markTotal(recipeId){ return MARK_DEFS.reduce(function(n,m){ return n + markCount(recipeId,m.key); },0); }
   function ownMarkKeys(recipeId){ return MARK_DEFS.filter(function(m){ return ownMarkOn(recipeId,m.key); }); }
   function fmtMarkCount(n){ return n > 99 ? "99+" : String(n); }
-  // 反應：微笑不加外框、稍微放大，與留言同一系列（短按／長按浮出標記列滑選，行為同前）；已加上的反應包在一個保留外框的藥丸裡（有反應才出現），不加數字、逐顆列出（兩個人給讚就兩個讚），依數量排序、同數量依原順序，最多六顆，超過六顆時去掉重複（每種一顆）。反應 icon 不單獨點擊／長按，整體藥丸點擊開置底介面：料理名稱、六顆反應按鈕（點按增減）、點過反應的人列表（Google 帳號圖＋名字＋表示 XXX，一人可多列、自己排前面，列表捲動）。只要總數超過六顆、重複 icon 被合併去掉，就在藥丸尾端放「⋯」提示還有更多；寬度不夠時後面 icon 也收藏進「⋯」。
+  // 反應：微笑不加外框、稍微放大，與留言同一系列（短按／長按浮出標記列滑選，行為同前）；已加上的反應包在一個保留外框的藥丸裡（有反應才出現），不加數字、逐顆列出（兩個人給讚就兩個讚），依數量排序、同數量依原順序，最多六顆，超過六顆時去掉重複（每種一顆）。反應 icon 不單獨點擊／長按，整體藥丸點擊開置底介面：料理名稱、六顆反應按鈕（點按增減）、點過反應的人列表（Google 帳號圖＋一人一條固定描述文案、自己排前面，列表捲動、文案自然換行）。只要總數超過六顆、重複 icon 被合併去掉，就在藥丸尾端放「⋯」提示還有更多；寬度不夠時後面 icon 也收藏進「⋯」。
   // 已存菜單只有「喜歡」一種：點直接加一／減一，長按列出喜歡的人。
   function attachMarkGesture(btn, card, options, onPick, gestureOpts){
     var tapOnly = !!(gestureOpts && gestureOpts.tapOnly); // 藥丸只短按開群組，長按滑選只綁最左的微笑，右滑順序才穩定；藥丸上也可上下捲頁
@@ -1450,22 +1521,19 @@
     }
     return icons.slice(0, 6);
   }
-  // 點過反應的人：一人可多列（每種反應一列），自己排前面，其餘依名字，同人依標記原順序
+  // 點過反應的人：一人一條，自己排前面，其餘依名字；同人全部反應合成 bitmask 查固定描述文案
   function allMarkEntries(recipeId){
     var d = loadMarks(), me = identity(), out = [];
     Object.keys(d.people).forEach(function(p){
-      var rec = d.people[p].recipes[recipeId] || {};
-      MARK_DEFS.forEach(function(m, i){
-        var e = rec[m.key];
-        if (e && e.on) out.push({ person:p, profile:sanitizeProfile(d.people[p].profile), m:m, idx:i, isMe: !!me && p === me });
-      });
+      var rec = d.people[p].recipes[recipeId] || {}, mask = 0;
+      MARK_DEFS.forEach(function(m){ var e = rec[m.key]; if (e && e.on) mask |= m.bit; });
+      if (mask) out.push({ person:p, profile:sanitizeProfile(d.people[p].profile), mask:mask, isMe: !!me && p === me });
     });
     out.sort(function(a, b){
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
       var an = personDisplayName(a), bn = personDisplayName(b);
       if (an !== bn) return an < bn ? -1 : 1;
-      if (a.person !== b.person) return a.person < b.person ? -1 : 1;
-      return a.idx - b.idx;
+      return a.person < b.person ? -1 : (a.person > b.person ? 1 : 0);
     });
     return out;
   }
@@ -1503,8 +1571,7 @@
       entries.forEach(function(x){
         var row = $('<div class="mark-person"></div>');
         row.innerHTML = personAvatarHtml(x)
-          + "<span class='mark-person-text'>" + esc(personDisplayName(x)) + " 表示 " + esc(x.m.label) + "</span>"
-          + "<span class='mark-person-icon' aria-hidden='true'>" + btnIcon(x.m.icon) + "</span>";
+          + "<span class='mark-person-text'>" + esc(reactionDescription(x.mask, personDisplayName(x))) + "</span>";
         list.appendChild(row);
       });
       requestAnimationFrame(layoutNotifyStack); // 名單增減後重量通知條（面板固定高度，位置應不跳）
@@ -3528,7 +3595,7 @@
       aboutSection("菜單與採買",
         "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖與名字，表示哪種反應，自己排前面）。留言圖示在反應右邊、會被反應往右推（目前是假按鈕，點了會提示尚未開放），加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，點一次加一或減一、長按看誰喜歡，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推（目前是假按鈕，點了會提示尚未開放），加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，點一次加一或減一、長按看誰喜歡，上方篩選可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -3705,7 +3772,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v256</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v257</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
