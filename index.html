@@ -872,7 +872,7 @@
   // 排隊中的自動消失通知暫停計時，輪到顯示才開始倒數。
   var notifySeq = 0;
   var autoNotify = {};
-  function layoutNotifyStack(sheetHOverride){
+  function layoutNotifyStack(sheetHOverride, sheetTopOverride){
     var stack = document.getElementById("notify-stack");
     if (!stack) return;
     var sheet = typeof sheetHOverride === "number" ? null : document.querySelector(".overlay:not(.closing) .sheet");
@@ -890,7 +890,7 @@
       // 面板被鍵盤往上推多少、它就自然跟著往上多少；推到畫面頂部（可見區頂 +12px）就停住頂在那裡，
       // 不重新定位、不縮寬、不刪節。面板頂邊 = vv.offsetTop + vv.height - 面板高（鍵盤中面板高 = 可見高，頂邊即畫面頂）。
       var vv2 = window.visualViewport;
-      var sheetTop = (vv2 ? vv2.offsetTop + vv2.height : window.innerHeight) - sheetH;
+      var sheetTop = typeof sheetTopOverride === "number" ? sheetTopOverride : (vv2 ? vv2.offsetTop + vv2.height : window.innerHeight) - sheetH; // 滑動中傳入面板實際頂邊，訊息條跟著滑、不先跳定位
       lift = window.innerHeight - stack._notifyBase - (sheetTop - 8);
       var rowH = 35;
       Array.prototype.forEach.call(stack.children, function(el){ rowH = Math.max(rowH, el._notifyH || 0); });
@@ -2589,6 +2589,14 @@
     // 幾何更新不自行排下一幀。
     var raf = 0, followUntil = 0, closed = false;
     var editing = false, recovering = false, pendingScrollBottom = false, lastGeom = "", widthChanged = false;
+    // 鍵盤滑動：iOS 常一次把 visualViewport 高度跳到最終值，面板跟著跳定位。
+    // 顯示幾何 disp 與目標幾何分開：目標大跳變時用一段 320ms 滑動追上（與面板入場同曲線），
+    // 目標逐幀小步移動（瀏覽器自己有動畫）時直接跟隨，不再疊一層落後。
+    var disp = vv ? { top: vv.offsetTop, left: vv.offsetLeft, w: vv.width, h: vv.height } : null;
+    var geomAnim = null;
+    function dispSheetH(){ return Math.min(restH, disp ? disp.h : restH); }
+    function dispSheetTop(){ return disp ? disp.top + disp.h - dispSheetH() : undefined; }
+    function easeSlide(t){ return 1 - Math.pow(1 - t, 3); } // easeOutCubic 近似面板 cubic-bezier(.32,.72,0,1) 的快起慢收
     function inputIsFocused(){ var ae = document.activeElement; return !!(ae && ae.classList && ae.classList.contains("comment-input")); }
     function setRestH(){ restH = Math.min(fullH * 0.78, 720); overlay.style.setProperty("--rest-h", restH + "px"); }
     function enterEditing(){ // 獨立遮蔽背景：pointerdown 當下就進不透明狀態，不等 focus／鍵盤移動
@@ -2601,7 +2609,7 @@
         overlay.classList.add("kb-open");
       }
       sheet.classList.add("settled"); // 入場未結束就點輸入框：先結束入場狀態，移除 transform 合成層
-      layoutNotifyStack(Math.min(restH, vv ? vv.height : restH)); // 進編輯狀態當下先把訊息條放到面板上方，之後逐幀跟隨
+      layoutNotifyStack(dispSheetH(), dispSheetTop()); // 進編輯狀態當下先把訊息條放到面板上方，之後逐幀跟著滑動
     }
     function exitEditing(){
       if (!editing) return;
@@ -2609,38 +2617,62 @@
       document.documentElement.classList.remove("comment-editing");
       document.body.classList.remove("comment-editing");
       overlay.classList.remove("kb-open");
-      layoutNotifyStack(closed ? undefined : Math.min(restH, vv ? vv.height : restH)); // 鍵盤收起確認後回到閱讀面板上方；關閉完成後則依無面板重排
+      layoutNotifyStack(closed ? undefined : dispSheetH(), closed ? undefined : dispSheetTop()); // 鍵盤收起確認後回到閱讀面板上方；關閉完成後則依無面板重排
       if (widthChanged && vv) { widthChanged = false; fullW = vv.width; fullH = vv.height; setRestH(); } // 旋轉後鍵盤確認收起才校正全高基準
     }
-    function updateGeometry(){ // 純幾何更新：只寫變更的 CSS 變數，不量測通知、不逐幀讀列表尺寸
+    function updateGeometry(now){ // 目標幾何來自 visualViewport；顯示幾何大跳變時滑動追上、小步直接跟隨
       if (!vv || closed) return false;
       if (Math.abs(vv.width - fullW) > 2) {
         if (!editing && !inputIsFocused()) { fullW = vv.width; fullH = vv.height; setRestH(); }
         else widthChanged = true; // 編輯中旋轉先維持不透明，收起後再校正基準
       }
       if (!editing && vv.height > fullH) { fullH = vv.height; setRestH(); }
-      var geom = [vv.offsetTop, vv.offsetLeft, vv.width, vv.height].map(function(n){ return Math.round(n * 2) / 2; }).join(",");
+      var target = { top: vv.offsetTop, left: vv.offsetLeft, w: vv.width, h: vv.height };
+      var maxDiff = Math.max(Math.abs(target.top - disp.top), Math.abs(target.left - disp.left), Math.abs(target.w - disp.w), Math.abs(target.h - disp.h));
+      var slide = (editing || recovering) && !(reducedMotion && reducedMotion.matches) && typeof now === "number";
+      if (!slide) { disp = target; geomAnim = null; }
+      else if (geomAnim) {
+        var retarget = Math.max(Math.abs(target.top - geomAnim.to.top), Math.abs(target.h - geomAnim.to.h));
+        if (retarget > 40) geomAnim = { from: { top: disp.top, left: disp.left, w: disp.w, h: disp.h }, to: target, start: now, dur: 240 }; // 鍵盤中途再大變（換鍵盤高度）：由目前位置重新滑
+        else geomAnim.to = target; // 小修正只改終點，不重啟計時
+        var t = Math.min(1, (now - geomAnim.start) / geomAnim.dur), e = easeSlide(t);
+        disp = { top: geomAnim.from.top + (geomAnim.to.top - geomAnim.from.top) * e,
+                 left: geomAnim.from.left + (geomAnim.to.left - geomAnim.from.left) * e,
+                 w: geomAnim.from.w + (geomAnim.to.w - geomAnim.from.w) * e,
+                 h: geomAnim.from.h + (geomAnim.to.h - geomAnim.from.h) * e };
+        if (t >= 1) { disp = geomAnim.to; geomAnim = null; }
+      }
+      else if (maxDiff > 24) { // 一次跳到定位：改滑動，第一幀只走一小步
+        geomAnim = { from: { top: disp.top, left: disp.left, w: disp.w, h: disp.h }, to: target, start: now, dur: 320 };
+        var t0 = Math.min(1, 16 / 320), e0 = easeSlide(t0);
+        disp = { top: geomAnim.from.top + (target.top - geomAnim.from.top) * e0,
+                 left: geomAnim.from.left + (target.left - geomAnim.from.left) * e0,
+                 w: geomAnim.from.w + (target.w - geomAnim.from.w) * e0,
+                 h: geomAnim.from.h + (target.h - geomAnim.from.h) * e0 };
+      }
+      else disp = target; // 逐幀小步：瀏覽器已在動畫，直接跟隨不落後
+      var geom = [disp.top, disp.left, disp.w, disp.h].map(function(n){ return Math.round(n * 2) / 2; }).join(",");
       var geomChanged = geom !== lastGeom;
       if (geomChanged) {
         lastGeom = geom;
-        overlay.style.setProperty("--vv-top", vv.offsetTop + "px");
-        overlay.style.setProperty("--vv-left", vv.offsetLeft + "px");
-        overlay.style.setProperty("--vv-w", vv.width + "px");
-        overlay.style.setProperty("--vv-h", vv.height + "px");
+        overlay.style.setProperty("--vv-top", disp.top + "px");
+        overlay.style.setProperty("--vv-left", disp.left + "px");
+        overlay.style.setProperty("--vv-w", disp.w + "px");
+        overlay.style.setProperty("--vv-h", disp.h + "px");
       }
       if (pendingScrollBottom && vv.height < fullH - 40) { // 鍵盤開始縮小可見區後捲到底一次，不逐幀強拉
         pendingScrollBottom = false;
         var list = sheet.querySelector(".comments-list");
         if (list) list.scrollTop = list.scrollHeight;
       }
-      if (recovering && !inputIsFocused() && vv.height >= fullH - 40) exitEditing(); // 以實際尺寸確認鍵盤收起，不用固定時間當鍵盤狀態
-      return geomChanged;
+      if (recovering && !inputIsFocused() && !geomAnim && vv.height >= fullH - 40) exitEditing(); // 滑回定位後才退出編輯狀態，不用固定時間當鍵盤狀態
+      return geomChanged || !!geomAnim;
     }
     function frame(now){
       raf = 0;
       if (closed || document.hidden) return;
-      if (updateGeometry()) layoutNotifyStack(Math.min(restH, vv.height)); // 面板跟鍵盤上移時訊息條同步上移；傳入已知面板高，不逐幀量測
-      if (now < followUntil) schedule();
+      if (updateGeometry(now)) layoutNotifyStack(dispSheetH(), dispSheetTop()); // 面板滑動上移時訊息條同步滑動；傳入已知面板高與頂邊，不逐幀量測
+      if (now < followUntil || geomAnim) schedule(); // 滑動未完成就繼續逐幀，不靠固定跟隨時間
       else if (recovering && !inputIsFocused()) exitEditing(); // 跟隨期結束仍未確認恢復時的保底退出
     }
     function schedule(){
@@ -2679,9 +2711,9 @@
     function onFocusOut(){ recovering = true; follow(900); } // 具名 handler，不把事件物件當毫秒
     function onVisible(){
       if (document.hidden) { cancelFollow(); if (editing || inputIsFocused()) enterEditing(); } // 背景快照維持不透明
-      else { lastGeom = ""; follow(900); } // 切回只走同一排程器；背景已隱藏，第一幀舊幾何也不露列表
+      else { lastGeom = ""; geomAnim = null; if (vv) disp = { top: vv.offsetTop, left: vv.offsetLeft, w: vv.width, h: vv.height }; follow(900); } // 切回直接對齊目前幾何不滑動；背景已隱藏，第一幀舊幾何也不露列表
     }
-    function onResume(){ lastGeom = ""; follow(900); } // pageshow／window focus 與 visibilitychange 合併成同一次恢復排程
+    function onResume(){ lastGeom = ""; geomAnim = null; if (vv) disp = { top: vv.offsetTop, left: vv.offsetLeft, w: vv.width, h: vv.height }; follow(900); } // pageshow／window focus 與 visibilitychange 合併成同一次恢復排程
     function onSheetTransitionEnd(e){ if (e.propertyName === "transform" && !closed) sheet.classList.add("settled"); }
     function closeOverlay(){
       if (closed) return;
@@ -4703,7 +4735,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v291</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v292</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
