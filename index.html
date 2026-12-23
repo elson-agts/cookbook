@@ -104,7 +104,8 @@
   .mark-sheet-btn.on{color:var(--ink);font-weight:700;background:var(--chip)}
   .mark-sheet-btn.on .mark-sheet-count{background:var(--card);color:var(--ink)}
   .mark-sheet-btn:active{opacity:.65}
-  .mark-sheet-list{height:133px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain} /* 固定預留 2.5 條名單（每條 53px，一人一條後減少空白、露出半條暗示下面還有項目），增減反應面板高度不變、通知條位置不跳 */
+  .mark-sheet-list{height:155px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent)} /* 固定預留 2.5 條名單（小 icon 一行後每條約 62px，露出半條暗示下面還有項目）；最下方 30px 漸層淡出邊界，增減反應面板高度不變、通知條位置不跳 */
+  .mark-sheet-list::after{content:"";flex:none;height:30px} /* 名單末尾留白等於淡出高度：滑到底時最後一條停在淡出區上方，不被漸層遮住 */
   .mark-person .mark-person-main{flex:1;min-width:0;display:flex;flex-direction:column}
   .mark-person .mark-person-text{padding-top:4px;overflow-wrap:anywhere}
   .mark-person .mark-person-icons{align-self:flex-start;display:flex;gap:2px;margin-top:3px;color:var(--muted)} /* 左邊與名字對齊的小排已點反應，往下留間距不與敘述黏在一起 */
@@ -3771,7 +3772,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v261</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v262</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
