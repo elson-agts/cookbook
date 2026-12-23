@@ -75,7 +75,8 @@
   .mark-btn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 8px;min-height:34px;min-width:42px;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .mark-btn svg{width:17px;height:17px;flex:none}
   .mark-btn:active{opacity:.65}
-  .saved-like-people{display:inline-flex;align-items:center;margin-left:2px}
+  .saved-like-wrap{display:inline-flex;align-items:center;gap:6px}
+  .saved-like-people{display:inline-flex;align-items:center}
   .saved-like-people .avatar,.saved-like-people .avatar-initial{width:22px;height:22px;margin-right:0;vertical-align:0;flex:none;font-size:11px;border:2px solid var(--card);box-sizing:border-box}
   .saved-like-people>*+*{margin-left:-7px}
   .saved-like-more{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 3px;border-radius:999px;background:var(--chip);color:var(--muted);font-size:11px;font-weight:600;border:2px solid var(--card);box-sizing:border-box}
@@ -1665,11 +1666,14 @@
       + "</span>" : "";
     var names = people.map(function(x){ return personDisplayName(x); }).join("、");
     var b = $('<button type="button" class="mark-btn" title="喜歡這份已存菜單' + (names ? "（" + esc(names) + "）" : "") + '（點一次' + (on ? "取消" : "標記") + '，長按看誰喜歡）" aria-label="喜歡這份已存菜單' + (n ? "，" + n + " 人喜歡：" + esc(names) : "") + '" aria-pressed="' + on + '">'
-      + btnIcon(MARK_DEFS[0].icon) + (n ? "<span>" + fmtMarkCount(n) + "</span>" : "") + avatars + "</button>");
+      + btnIcon(MARK_DEFS[0].icon) + (n ? "<span>" + fmtMarkCount(n) + "</span>" : "") + "</button>");
     attachReactionButton(b, card,
       function(){ toggleSavedLike(entry.id); },
       function(){ openMarkPeopleSheet("喜歡・" + n + " 人", people); });
-    return b;
+    var wrap = $('<span class="saved-like-wrap"></span>'); // 按讚人頭像放在藥丸細框外面
+    wrap.appendChild(b);
+    if (avatars) wrap.appendChild($(avatars));
+    return wrap;
   }
 
   // 料理卡片（方向 B 編輯式）：名稱一行，太長先水平壓扁（高度不變），壓到 65% 還放不下才刪減號；
@@ -3788,7 +3792,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v263</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v264</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
