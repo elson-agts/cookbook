@@ -1730,7 +1730,8 @@
       grid.innerHTML = "";
       var first = new Date(viewY, viewM, 1), startDow = first.getDay();
       var days = new Date(viewY, viewM + 1, 0).getDate();
-      for (var i = 0; i < 42; i++) { // 固定六列，換月面板高度不跳
+      var cells = Math.ceil((startDow + days) / 7) * 7; // 只排該月需要的週數，不留整列空白（換月時面板高度隨週數增減）
+      for (var i = 0; i < cells; i++) {
         var dayNum = i - startDow + 1;
         if (dayNum < 1 || dayNum > days) { grid.appendChild($('<span class="cal-day blank" aria-hidden="true"></span>')); continue; }
         var ds = viewY + "-" + ("0" + (viewM+1)).slice(-2) + "-" + ("0" + dayNum).slice(-2);
@@ -3886,7 +3887,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v269</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v270</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
