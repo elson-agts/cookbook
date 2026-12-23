@@ -3796,7 +3796,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v265</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v266</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -3902,6 +3902,50 @@
           _devMarksSim = { sid: sheetId(), data: data };
           state.view = "list"; render(); window.scrollTo(0,0);
           toast("多人反應模擬中（前 3 道），不會寫入 Sheet；到設定清除模擬還原");
+        });
+        devBtn("模擬一些人對已存菜單按讚（前 3 份・只改本機畫面、不寫 Sheet）", function(){
+          devReset();
+          var entries = activeHistory().slice().sort(function(a,b){
+            var la = (a.uses||[]).reduce(function(m,u){ return u.date > m ? u.date : m; }, "");
+            var lb = (b.uses||[]).reduce(function(m,u){ return u.date > m ? u.date : m; }, "");
+            if (la !== lb) return la < lb ? 1 : -1;
+            return (a.updatedAt||"") < (b.updatedAt||"") ? 1 : -1;
+          }).slice(0, 3);
+          if (!entries.length) { toast("還沒有已存菜單，無法模擬按讚"); return; }
+          var data = loadMarks(); // 尚未啟用模擬，讀真實 marks 做副本
+          var now = new Date().toISOString();
+          function simSavedPerson(email, name){
+            data.people[email] = data.people[email] || emptyPersonMarks();
+            data.people[email].profile = { name:name, picture:"", t:now };
+            return data.people[email];
+          }
+          var people = [
+            simSavedPerson("dev-test-a@example.invalid", "測試甲"),
+            simSavedPerson("dev-test-b@example.invalid", "測試乙"),
+            simSavedPerson("dev-test-c@example.invalid", "測試丙"),
+            simSavedPerson("dev-test-d@example.invalid", "測試丁"),
+            simSavedPerson("dev-test-e@example.invalid", "測試戊"),
+            simSavedPerson("dev-test-f@example.invalid", "測試己")
+          ];
+          function simSavedLike(person, cid){ person.saved[cid] = { on:true, t:now }; }
+          var me = identity();
+          // 第一份：六位虛擬人物按讚（頭像最多顯示 5 位＋「+1」）；清掉自己這份的讚讓數量確定
+          if (me && data.people[me]) delete data.people[me].saved[entries[0].id];
+          people.forEach(function(person){ simSavedLike(person, entries[0].id); });
+          // 第二份：測試甲、乙＋自己按讚（自己頭像排前面）
+          if (entries[1]) {
+            simSavedLike(people[0], entries[1].id); simSavedLike(people[1], entries[1].id);
+            if (me) { data.people[me] = data.people[me] || emptyPersonMarks(); if (ownProfile()) data.people[me].profile = ownProfile(); simSavedLike(data.people[me], entries[1].id); }
+          }
+          // 第三份：只有測試丙按讚
+          if (entries[2]) {
+            if (me && data.people[me]) delete data.people[me].saved[entries[2].id];
+            simSavedLike(people[2], entries[2].id);
+          }
+          _devMarksSim = { sid: sheetId(), data: data };
+          state.historyFilter = ""; state.historyLikedOnly = false;
+          state.view = "history"; render(); window.scrollTo(0,0);
+          toast("已存菜單按讚模擬中（前 " + entries.length + " 份），不會寫入 Sheet；到設定清除模擬還原");
         });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
