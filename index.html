@@ -148,7 +148,7 @@
   body.comment-scroll-lock{position:fixed;left:0;right:0;width:100%} /* top 由 JS 設為開啟當下的 -scrollY，背景停在原位；關閉時還原並捲回 */
   .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(78dvh,720px)}
   .overlay.comment-overlay{inset:auto;left:0;top:0;width:100%;height:100dvh} /* JS 以 visualViewport 同步 top/height，鍵盤彈出時貼齊可見範圍、背景不露出 */
-  .comment-sheet.kb-open{padding-bottom:100px;border-radius:0} /* 面板填滿到鍵盤頂、背景不露出；底部留 Safari 浮動工具列＋表單 accessory 的高度，輸入框坐在工具列上方不被遮 */
+  .comment-sheet.kb-open{padding-bottom:24px;border-radius:0} /* 面板填滿到鍵盤頂、背景不露出；底部只留小間距，Safari 工具列在 visualViewport 外不再預留大空白 */
   .comment-sheet h3{flex:none;padding-right:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .comments-box{display:flex;flex-direction:column;min-height:0}
   .comment-sheet .comments-box{flex:1}
@@ -4579,7 +4579,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v282</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v283</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
