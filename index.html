@@ -146,8 +146,10 @@
   .comment-btn svg{width:19px;height:19px;flex:none}.comment-btn:active{opacity:.65}
   html.comment-scroll-lock,body.comment-scroll-lock{overflow:hidden;overscroll-behavior:none} /* iOS 只設 overflow:hidden 擋不住鍵盤把文件往上捲，背景列表會被推走 */
   body.comment-scroll-lock{position:fixed;left:0;right:0;width:100%} /* top 由 JS 設為開啟當下的 -scrollY，背景停在原位；關閉時還原並捲回 */
-  .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(78dvh,720px)}
+  .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(78dvh,720px);box-shadow:0 240px 0 var(--bg);transition:transform .32s cubic-bezier(.32,.72,0,1),padding-bottom .25s ease,border-radius .25s ease} /* 下方同色延伸：切換 App 回來 viewport 暫時對不齊時，輸入框下方不穿透看見背景卡片 */
   .overlay.comment-overlay{inset:auto;left:0;top:0;width:100%;height:100dvh} /* JS 以 visualViewport 同步 top/height，鍵盤彈出時貼齊可見範圍、背景不露出 */
+  .overlay.comment-overlay.kb-open{background:var(--bg)} /* 鍵盤開啟時整層不透明，不靠 backdrop blur 遮背景，避免開啟瞬間背景閃現 */
+  .overlay.comment-overlay.kb-open::before{opacity:0;transition:none} /* 鍵盤動畫中停用模糊遮罩重繪，減少閃爍 */
   .comment-sheet.kb-open{padding-bottom:24px;border-radius:0} /* 面板填滿到鍵盤頂、背景不露出；底部只留小間距，Safari 工具列在 visualViewport 外不再預留大空白 */
   .comment-sheet h3{flex:none;padding-right:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .comments-box{display:flex;flex-direction:column;min-height:0}
@@ -2550,31 +2552,53 @@
     document.body.style.top = (-lockScrollY) + "px";
     var vv = window.visualViewport;
     var fullH = vv ? vv.height : window.innerHeight; // 開啟當下（鍵盤未開）的可見全高
-    function syncViewport(){
+    var fullW = vv ? vv.width : window.innerWidth;
+    var syncRaf = 0, syncUntil = 0, lastGeom = "";
+    function applyViewport(){
+      syncRaf = 0;
       if (!vv) return;
       // iOS 鍵盤彈出時 innerHeight 也會跟著縮小（v280 用 innerHeight 比對偵測不到鍵盤，
       // 面板只佔 78% 高、輸入框與鍵盤間露出背景）。改跟開啟時記錄的全高比對。
-      if (vv.height > fullH) fullH = vv.height;
-      overlay.style.top = vv.offsetTop + "px";
-      overlay.style.left = vv.offsetLeft + "px";
-      overlay.style.width = vv.width + "px";
-      overlay.style.height = vv.height + "px";
       var ae0 = document.activeElement;
       var inputFocused = !!(ae0 && ae0.classList && ae0.classList.contains("comment-input"));
+      if (Math.abs(vv.width - fullW) > 2 && !inputFocused) { fullW = vv.width; fullH = vv.height; } // 旋轉後重設基準
+      if (vv.height > fullH) fullH = vv.height;
       var kbOpen = vv.height < fullH - 80 || (inputFocused && vv.height < fullH - 40);
-      sheet.classList.toggle("kb-open", kbOpen);
-      sheet.style.height = (kbOpen ? vv.height : Math.min(vv.height * 0.78, 720)) + "px";
-      sheet.style.maxHeight = vv.height + "px";
-      var list = sheet.querySelector(".comments-list");
-      var ae = document.activeElement;
-      if (list && ae && ae.classList && ae.classList.contains("comment-input"))
-        requestAnimationFrame(function(){ list.scrollTop = list.scrollHeight; });
-      layoutNotifyStack();
+      // 面板高度連續跟隨可見高度：鍵盤動畫中 vv 逐漸縮小，面板由 78% 平順縮到填滿，
+      // 不在門檻瞬間由 78% 跳到 vv.height（舊版跳變即開啟鍵盤時的閃爍）。
+      var sheetH = Math.min(fullH * 0.78, 720, vv.height);
+      var geom = [vv.offsetTop, vv.offsetLeft, vv.width, vv.height, sheetH, kbOpen ? 1 : 0]
+        .map(function(n){ return Math.round(n * 2) / 2; }).join(",");
+      if (geom !== lastGeom) {
+        lastGeom = geom;
+        overlay.style.top = vv.offsetTop + "px";
+        overlay.style.left = vv.offsetLeft + "px";
+        overlay.style.width = vv.width + "px";
+        overlay.style.height = vv.height + "px";
+        overlay.classList.toggle("kb-open", kbOpen);
+        sheet.classList.toggle("kb-open", kbOpen);
+        sheet.style.height = sheetH + "px";
+        sheet.style.maxHeight = vv.height + "px";
+        var list = sheet.querySelector(".comments-list");
+        if (list && inputFocused) list.scrollTop = list.scrollHeight;
+        layoutNotifyStack();
+      }
+      if (Date.now() < syncUntil) syncRaf = requestAnimationFrame(applyViewport);
     }
-    function syncSoon(){ syncViewport(); setTimeout(syncViewport, 60); setTimeout(syncViewport, 320); } // 鍵盤動畫中 viewport 分段變化，補幾次同步
+    function syncViewport(){ if (!syncRaf) syncRaf = requestAnimationFrame(applyViewport); } // 事件合併到下一幀，不逐事件寫版面
+    function syncSoon(){ // 鍵盤動畫／切回 App 後 viewport 分段恢復：短時間逐幀跟隨，結束自動停
+      syncUntil = Date.now() + 600;
+      if (!syncRaf) syncRaf = requestAnimationFrame(applyViewport);
+    }
+    function onVisible(){ if (!document.hidden) syncSoon(); } // 切換 App 回來不一定有 resize，靠此重同步，避免輸入框下方穿透
     function closeOverlay(){
+      syncUntil = 0;
+      if (syncRaf) cancelAnimationFrame(syncRaf);
       if (vv) { vv.removeEventListener("resize", syncViewport); vv.removeEventListener("scroll", syncViewport); }
       window.removeEventListener("resize", syncViewport);
+      window.removeEventListener("pageshow", syncSoon);
+      window.removeEventListener("focus", syncSoon);
+      document.removeEventListener("visibilitychange", onVisible);
       sheet.removeEventListener("focusin", syncSoon);
       sheet.removeEventListener("focusout", syncSoon);
       closeOverlayAnimated(overlay, function(){
@@ -2593,9 +2617,12 @@
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
-    syncViewport();
+    applyViewport();
     if (vv) { vv.addEventListener("resize", syncViewport); vv.addEventListener("scroll", syncViewport); }
     window.addEventListener("resize", syncViewport);
+    window.addEventListener("pageshow", syncSoon);
+    window.addEventListener("focus", syncSoon);
+    document.addEventListener("visibilitychange", onVisible);
     sheet.addEventListener("focusin", syncSoon);
     sheet.addEventListener("focusout", syncSoon);
     requestAnimationFrame(function(){ var l = sheet.querySelector(".comments-list"); if (l) l.scrollTop = l.scrollHeight; }); // 對話開啟捲到最新
@@ -4579,7 +4606,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v283</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v284</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
