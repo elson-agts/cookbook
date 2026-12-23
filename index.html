@@ -2312,7 +2312,7 @@
       context.style.display = "";
       context.innerHTML = "<span>" + esc(editing ? "編輯留言" : "引用 " + commentAuthorName(replyTo) + "：" + replyTo.body) + "</span>";
       var cancel = $('<button type="button">取消</button>');
-      cancel.addEventListener("click", function(){ replyTo = null; editing = null; input.value = ""; syncSend(); setContext(); input.focus(); });
+      cancel.addEventListener("click", function(){ replyTo = null; editing = null; input.value = ""; syncSend(); setContext(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
       context.appendChild(cancel);
     }
     function syncSend(){ send.disabled = !input.value.trim(); send.textContent = editing ? "儲存" : "送出"; }
@@ -2365,9 +2365,9 @@
         btn.addEventListener("click", function(e){ e.stopPropagation(); closeCommentMenu(); fn(); });
         menu.appendChild(btn);
       }
-      addAction("引用回覆", false, function(){ replyTo = c; editing = null; setContext(); syncSend(); input.focus(); });
+      addAction("引用回覆", false, function(){ replyTo = c; editing = null; setContext(); syncSend(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
       if (own) {
-        addAction("編輯", false, function(){ editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); input.focus(); });
+        addAction("編輯", false, function(){ editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
         addAction("刪除", true, function(){
           openConfirmSheet({ title:"刪除這則留言？", body:"刪除後這則留言會完全消失；引用它的回覆會顯示「原留言已刪除」。", confirmLabel:"刪除", danger:true,
             onConfirm:function(){
@@ -2636,6 +2636,14 @@
         var list = sheet.querySelector(".comments-list");
         pendingScrollBottom = !!(list && list.scrollHeight - list.clientHeight - list.scrollTop < 120); // 原本在最新附近才跟隨到底
         enterEditing();
+        if (document.activeElement !== e.target) {
+          // 攔下原生聚焦的自動捲動：Safari 會把 visual viewport 推過頭去露出輸入框，
+          // 整個面板先被往上推很多、幾何同步後又掉下來。改在手勢內手動以
+          // preventScroll 聚焦，面板只跟著 visualViewport 高度縮小、底部貼齊鍵盤上方。
+          // 已聚焦時不攔截，保留點按移動游標／選字。
+          e.preventDefault();
+          try { e.target.focus({ preventScroll:true }); } catch(err){ e.target.focus(); }
+        }
         follow(800);
       }
     }
@@ -4671,7 +4679,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v286</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v287</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
