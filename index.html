@@ -148,10 +148,7 @@
   body.comment-scroll-lock{position:fixed;left:0;right:0;width:100%} /* top 由 JS 設為開啟當下的 -scrollY，背景停在原位；關閉時還原並捲回 */
   body.comment-editing>header,body.comment-editing>#pull-sync,body.comment-editing>#app{visibility:hidden} /* 編輯期間背景節點不參與繪製：遮蔽不依賴跟著鍵盤移動的遮罩幾何，面板錯位一幀也不露食譜卡（dot 診斷）；visibility 保留版面尺寸與捲動位置 */
   html.comment-editing,body.comment-editing{background:var(--bg)}
-  body.comment-editing #notify-stack{transition:none;left:auto;right:44px;align-items:flex-end;max-width:min(60vw,340px)} /* 鍵盤期間訊息條在標題同一列右側、關閉鈕左邊（Yeh 圈起位置）；不另跑 transform transition 與面板打架 */
-  body.comment-editing #notify-stack .notify{max-width:min(60vw,340px)}
-  body.comment-editing #notify-stack .notify-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* 同列空間有限，長訊息單行刪節，不壓標題 */
-  body.comment-editing .comment-sheet h3{max-width:36%} /* 標題讓出同列右側給訊息條，長標題刪節 */
+  body.comment-editing #notify-stack{transition:none} /* 訊息條維持置中獨立浮動、原寬原樣，只隨面板逐幀自然上推；不另跑 transition 落後鍵盤 */
   .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(var(--rest-h,78dvh),100%);max-height:100%;min-height:0;box-shadow:none} /* 高度交給 CSS：外層 overlay 是唯一跟隨 visualViewport 的元素，內層只取 min(正常高,容器高)，JS 不再同時決定兩層尺寸／圓角／padding */
   .overlay.show .comment-sheet.settled{transform:none;will-change:auto;backface-visibility:visible;transition:none} /* 入場結束後移除雙層 transform／合成層，輸入欄祖先不長期處於 compositing 層 */
   .overlay.comment-overlay{inset:auto;top:var(--vv-top,0px);left:var(--vv-left,0px);width:var(--vv-w,100%);height:var(--vv-h,100dvh)} /* 幾何只寫 CSS 變數；不保留 translate3d、不淡變背景色 */
@@ -884,26 +881,29 @@
     var ae = document.activeElement;
     if (window.visualViewport && ae && ae.classList && (ae.classList.contains("notify-edit") || ae.classList.contains("comment-input")))
       kb = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
-    if (document.body.classList.contains("comment-editing")) {
-      // 鍵盤開啟時面板填滿可見區，訊息條錨在標題同一列右側（Yeh 圈起位置，
-      // 面板頂 padding 18px、標題高約 23px，35px 高的訊息條置中於該列），
-      // 不再用 bottom 推算——iOS fixed 座標與鍵盤位移不一致，曾落到輸入框下方。
-      var vvTop = window.visualViewport ? window.visualViewport.offsetTop : 0;
-      stack.style.top = (vvTop + 12) + "px";
-      stack.style.bottom = "auto";
-      stack.style.transform = "none";
+    stack.style.top = "";
+    stack.style.bottom = "";
+    if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12;
+    var lift;
+    if (sheetH) {
+      // 訊息條是獨立浮在 layout 上的置中藥丸：底邊貼著面板頂邊上方 8px，
+      // 面板被鍵盤往上推多少、它就自然跟著往上多少；推到畫面頂部（可見區頂 +12px）就停住頂在那裡，
+      // 不重新定位、不縮寬、不刪節。面板頂邊 = vv.offsetTop + vv.height - 面板高（鍵盤中面板高 = 可見高，頂邊即畫面頂）。
+      var vv2 = window.visualViewport;
+      var sheetTop = (vv2 ? vv2.offsetTop + vv2.height : window.innerHeight) - sheetH;
+      lift = window.innerHeight - stack._notifyBase - (sheetTop - 8);
+      var rowH = 35;
+      Array.prototype.forEach.call(stack.children, function(el){ rowH = Math.max(rowH, el._notifyH || 0); });
+      var maxLift = window.innerHeight - stack._notifyBase - ((vv2 ? vv2.offsetTop : 0) + 12 + rowH); // 頂在畫面頂部的上限
+      lift = Math.max(0, Math.min(lift, maxLift));
     } else {
-      stack.style.top = "";
-      stack.style.bottom = "";
-      var bottom = Math.max(sheetH ? sheetH + 8 : 0, kb > 40 ? kb + 12 : 0);
-      if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12;
-      var lift = Math.max(0, bottom - stack._notifyBase);
-      stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
+      lift = Math.max(0, (kb > 40 ? kb + 12 : 0) - stack._notifyBase);
     }
+    stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
     var rows = Array.prototype.slice.call(stack.children);
     rows.forEach(function(el){ if (!el._notifyH && el.offsetHeight) el._notifyH = el.offsetHeight; });
     var total = rows.reduce(function(a, el){ return a + (el._notifyH || 35); }, 0) + Math.max(0, rows.length - 1) * 6;
-    var avail = document.body.classList.contains("comment-editing") ? 0 : (sheetH ? (window.visualViewport ? window.visualViewport.height : window.innerHeight) - sheetH - 20 : Infinity); // 編輯中錨在面板上方內側，只顯示一條、其餘排隊
+    var avail = document.body.classList.contains("comment-editing") ? 0 : (sheetH ? (window.visualViewport ? window.visualViewport.height : window.innerHeight) - sheetH - 20 : Infinity); // 編輯中頂在畫面頂部浮動，只顯示一條、其餘排隊
     var visible = {};
     if (!sheetH || total <= avail) rows.forEach(function(el){ visible[rows.indexOf(el)] = true; });
     else if (rows.length) {
@@ -4703,7 +4703,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v290</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v291</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
