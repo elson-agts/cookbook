@@ -881,15 +881,25 @@
     var ae = document.activeElement;
     if (window.visualViewport && ae && ae.classList && (ae.classList.contains("notify-edit") || ae.classList.contains("comment-input")))
       kb = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
-    var bottom = Math.max(sheetH ? sheetH + 8 : 0, kb > 40 ? kb + 12 : 0);
-    if (window.visualViewport) bottom = Math.min(bottom, Math.max(12, window.visualViewport.height - 64)); // 面板填滿可見高度（鍵盤開啟）時通知改疊在面板上緣內，不推出畫面外
-    if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12;
-    var lift = Math.max(0, bottom - stack._notifyBase);
-    stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
+    if (document.body.classList.contains("comment-editing")) {
+      // 鍵盤開啟時面板填滿可見區，訊息條改錨在面板上方內側（標題下方），
+      // 不再用 bottom 推算——iOS fixed 座標與鍵盤位移不一致，曾落到輸入框下方。
+      var vvTop = window.visualViewport ? window.visualViewport.offsetTop : 0;
+      stack.style.top = (vvTop + 64) + "px";
+      stack.style.bottom = "auto";
+      stack.style.transform = "translate3d(-50%,0,0)";
+    } else {
+      stack.style.top = "";
+      stack.style.bottom = "";
+      var bottom = Math.max(sheetH ? sheetH + 8 : 0, kb > 40 ? kb + 12 : 0);
+      if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12;
+      var lift = Math.max(0, bottom - stack._notifyBase);
+      stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
+    }
     var rows = Array.prototype.slice.call(stack.children);
     rows.forEach(function(el){ if (!el._notifyH && el.offsetHeight) el._notifyH = el.offsetHeight; });
     var total = rows.reduce(function(a, el){ return a + (el._notifyH || 35); }, 0) + Math.max(0, rows.length - 1) * 6;
-    var avail = sheetH ? (window.visualViewport ? window.visualViewport.height : window.innerHeight) - sheetH - 20 : Infinity; // 可用空間以目前可見高度計，鍵盤開啟面板填滿時只顯示一條
+    var avail = document.body.classList.contains("comment-editing") ? 0 : (sheetH ? (window.visualViewport ? window.visualViewport.height : window.innerHeight) - sheetH - 20 : Infinity); // 編輯中錨在面板上方內側，只顯示一條、其餘排隊
     var visible = {};
     if (!sheetH || total <= avail) rows.forEach(function(el){ visible[rows.indexOf(el)] = true; });
     else if (rows.length) {
@@ -4689,7 +4699,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v288</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v289</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
