@@ -119,8 +119,10 @@
   .cal-nav{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);width:38px;height:38px;border-radius:999px;font-size:18px;cursor:pointer}
   .cal-nav:active{opacity:.65}
   .cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
-  .cal-viewport{overflow:hidden} /* 左右拖動切月時日期格跟手滑動，超出面板寬度的部分裁掉 */
-  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(6,46px);gap:2px;height:286px;touch-action:pan-y;will-change:transform;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none} /* 固定六列高度（6×46＋5×2 gap）：5 列月份空白列也佔高，換月面板不跳；pan-y 讓水平拖動交給切月手勢 */
+  .cal-viewport{overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none} /* 裁切相鄰月份；pan-y 讓水平拖動交給切月手勢 */
+  .cal-track{display:flex;width:300%;transform:translate3d(-33.3333%,0,0);will-change:transform;backface-visibility:hidden} /* 上月／本月／下月並排成一條連續軌道，拖動與切月都是同一條軌道同步接續移動，不先移出再移入 */
+  .cal-pane{flex:0 0 33.3333%;min-width:0} /* 每個月份含自己的星期列，星期幾跟著月份一起滑 */
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(6,46px);gap:2px;height:286px} /* 固定六列高度（6×46＋5×2 gap）：5 列月份空白列也佔高，換月面板不跳 */
   .cal-week span{text-align:center;font-size:12px;color:var(--muted);padding:2px 0 6px}
   .cal-day{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;height:46px;border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;position:relative}
   .cal-day .cal-num{font-size:15px;line-height:1.15;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px}
@@ -1712,14 +1714,13 @@
     var titleEl = $('<div class="cal-title"></div>');
     var nextBtn = $('<button type="button" class="cal-nav" aria-label="下個月">›</button>');
     head.appendChild(prevBtn); head.appendChild(titleEl); head.appendChild(nextBtn);
-    var week = $('<div class="cal-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>');
-    var grid = $('<div class="cal-grid"></div>');
-    var viewport = $('<div class="cal-viewport"></div>'); viewport.appendChild(grid);
+    var track = $('<div class="cal-track"></div>');
+    var viewport = $('<div class="cal-viewport"></div>'); viewport.appendChild(track);
     var foot = $('<div class="cal-foot"></div>');
     foot.innerHTML = "<span class='cal-legend'><i></i>有已存菜單</span>";
     var footBtns = $('<span style="display:inline-flex;gap:8px"></span>');
-    var todayBtn = $('<button type="button" class="icon-btn">回到今天</button>'); // 只在目前看到的月份不含今天時顯示（見 fill）
-    todayBtn.addEventListener("click", function(){ var t = new Date(); viewY = t.getFullYear(); viewM = t.getMonth(); fill(); });
+    var todayBtn = $('<button type="button" class="icon-btn">回到今天</button>'); // 只在目前看到的月份不含今天時顯示（見 renderPanes）
+    todayBtn.addEventListener("click", function(){ var t = new Date(); viewY = t.getFullYear(); viewM = t.getMonth(); renderPanes(); });
     footBtns.appendChild(todayBtn);
     if (selected) {
       var clearBtn = $('<button type="button" class="icon-btn">全部日期</button>');
@@ -1727,89 +1728,120 @@
       footBtns.appendChild(clearBtn);
     }
     foot.appendChild(footBtns);
-    sheet.appendChild(head); sheet.appendChild(week); sheet.appendChild(viewport); sheet.appendChild(foot);
-    function fill(){
+    sheet.appendChild(head); sheet.appendChild(viewport); sheet.appendChild(foot);
+    function normMonth(y, m){ while (m < 0) { m += 12; y--; } while (m > 11) { m -= 12; y++; } return [y, m]; }
+    function paneHtml(y, m){
+      var first = new Date(y, m, 1), startDow = first.getDay();
+      var days = new Date(y, m + 1, 0).getDate();
+      var html = '<div class="cal-pane" aria-hidden="' + (y === viewY && m === viewM ? "false" : "true") + '">'
+        + '<div class="cal-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="cal-grid">';
+      for (var i = 0; i < 42; i++) { // 固定六列：5 列月份空白列也佔高，換月面板不跳
+        var dayNum = i - startDow + 1;
+        if (dayNum < 1 || dayNum > days) { html += '<span class="cal-day blank" aria-hidden="true"></span>'; continue; }
+        var ds = y + "-" + ("0" + (m+1)).slice(-2) + "-" + ("0" + dayNum).slice(-2);
+        var n = counts[ds] || 0;
+        var curPane = (y === viewY && m === viewM);
+        html += '<button type="button" class="cal-day' + (n ? " has" : "") + (ds === todayStr ? " today" : "") + (ds === selected ? " on" : "") + '"'
+          + (n ? ' data-date="' + ds + '"' : ' aria-disabled="true"') + (curPane && n ? "" : ' tabindex="-1"')
+          + ' aria-label="' + y + " 年 " + (m+1) + " 月 " + dayNum + " 日" + (n ? "，" + n + " 份已存菜單，點按只看這一天" + (state.historyLikedOnly ? "，並取消喜歡篩選" : "") : "，沒有已存菜單")
+          + '"><span class="cal-num">' + dayNum + '</span><span class="cal-dot"></span></button>';
+      }
+      return html + "</div></div>";
+    }
+    // 三個月一次預先排好在軌道上：拖動與動畫期間不重建 DOM，只移動 transform，避免卡頓
+    function renderPanes(){
       var t = new Date();
       todayStr = t.getFullYear() + "-" + ("0" + (t.getMonth()+1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
       todayBtn.style.display = (viewY === t.getFullYear() && viewM === t.getMonth()) ? "none" : ""; // 目前看到的月份含今天就不顯示「回到今天」
       titleEl.textContent = viewY + " 年 " + (viewM + 1) + " 月";
-      grid.innerHTML = "";
-      var first = new Date(viewY, viewM, 1), startDow = first.getDay();
-      var days = new Date(viewY, viewM + 1, 0).getDate();
-      var cells = 42; // 固定六列：撤回拿掉空白列，換月時面板高度不變、‹ › 不跳
-      for (var i = 0; i < cells; i++) {
-        var dayNum = i - startDow + 1;
-        if (dayNum < 1 || dayNum > days) { grid.appendChild($('<span class="cal-day blank" aria-hidden="true"></span>')); continue; }
-        var ds = viewY + "-" + ("0" + (viewM+1)).slice(-2) + "-" + ("0" + dayNum).slice(-2);
-        var n = counts[ds] || 0;
-        var b = $('<button type="button" class="cal-day' + (n ? " has" : "") + (ds === todayStr ? " today" : "") + (ds === selected ? " on" : "") + '"' + (n ? "" : ' aria-disabled="true" tabindex="-1"') + ' aria-label="' + viewY + " 年 " + (viewM+1) + " 月 " + dayNum + " 日" + (n ? "，" + n + " 份已存菜單，點按只看這一天" + (state.historyLikedOnly ? "，並取消喜歡篩選" : "") : "，沒有已存菜單") + '"><span class="cal-num">' + dayNum + '</span><span class="cal-dot"></span></button>');
-        if (n) b.addEventListener("click", (function(d){ return function(){ state.historyFilter = "date:" + d; state.historyLikedOnly = false; closeOverlay(); render(); }; })(ds)); // 點指定日期自動取消「喜歡」篩選：行事曆標記的是所有有菜單的日期，避免點到沒被喜歡那天變空結果
-        grid.appendChild(b);
-      }
+      var prev = normMonth(viewY, viewM - 1), next = normMonth(viewY, viewM + 1);
+      track.innerHTML = paneHtml(prev[0], prev[1]) + paneHtml(viewY, viewM) + paneHtml(next[0], next[1]);
     }
-    // 切換月份：‹ › 與在日期上左右拖動共用。左滑（往左拖）看下個月、右滑看上個月，
-    // 日期格跟著手指移動，放開超過門檻才切月，沒超過就滑回原位；拖動過就不觸發選日期。
+    // 切換月份：‹ › 與在日期（含星期列）上左右拖動共用同一條軌道。
+    // 左滑看下個月、右滑看上個月；相鄰月份已並排在旁邊，拖多少就露出多少，
+    // 放開後軌道一次接續滑到定位（不先移出、再移入），動畫期間不重建 DOM。
     var calAnimating = false;
-    function shiftMonth(delta){
-      viewM += delta;
-      while (viewM < 0) { viewM += 12; viewY--; }
-      while (viewM > 11) { viewM -= 12; viewY++; }
-      fill();
-    }
-    function animateShift(delta){
-      if (calAnimating) return;
+    var CAL_BASE = -33.3333; // 軌道置中（本月）位置，單位 %
+    function calSetX(pct, px){ track.style.transform = "translate3d(calc(" + pct + "% + " + px + "px),0,0)"; }
+    function calSlideTo(pct, fromPx, done){
       calAnimating = true;
-      var w = grid.clientWidth || 320;
-      grid.style.transition = "transform .18s ease";
-      grid.style.transform = "translateX(" + (delta > 0 ? -w : w) + "px)";
-      setTimeout(function(){
-        shiftMonth(delta);
-        grid.style.transition = "none";
-        grid.style.transform = "translateX(" + (delta > 0 ? w : -w) + "px)";
-        void grid.offsetWidth; // 強制重排，新月份從另一側滑入
-        grid.style.transition = "transform .22s ease";
-        grid.style.transform = "translateX(0)";
-        setTimeout(function(){ grid.style.transition = ""; grid.style.transform = ""; calAnimating = false; }, 240);
-      }, 190);
+      var w = viewport.clientWidth || 320;
+      var remain = Math.max(0, w - Math.abs(fromPx || 0));
+      var dur = Math.round(Math.max(160, Math.min(320, 320 * remain / w))); // 已拖得越遠，剩餘動畫越短
+      var finished = false;
+      function finish(){
+        if (finished) return; finished = true;
+        track.removeEventListener("transitionend", onEnd);
+        track.style.transition = "none";
+        if (done) done(); // 先換月份內容再歸位，同一幀完成，畫面不跳
+        calSetX(CAL_BASE, 0);
+        calAnimating = false;
+      }
+      function onEnd(e){ if (e.propertyName === "transform") finish(); }
+      track.addEventListener("transitionend", onEnd);
+      track.style.transition = "transform " + dur + "ms cubic-bezier(.32,.72,0,1)";
+      calSetX(pct, 0);
+      setTimeout(finish, dur + 80); // transitionend 萬一沒觸發的保險
     }
-    prevBtn.addEventListener("click", function(){ animateShift(-1); });
-    nextBtn.addEventListener("click", function(){ animateShift(1); });
-    var calDrag = null, calSuppressClick = false;
-    grid.addEventListener("pointerdown", function(e){
+    function animateShift(delta, fromPx){
+      if (calAnimating) return;
+      calSlideTo(delta > 0 ? -66.6667 : 0, fromPx, function(){
+        var nm = normMonth(viewY, viewM + delta); viewY = nm[0]; viewM = nm[1];
+        renderPanes();
+      });
+    }
+    prevBtn.addEventListener("click", function(){ animateShift(-1, 0); });
+    nextBtn.addEventListener("click", function(){ animateShift(1, 0); });
+    var calDrag = null, calSuppressClick = false, calRaf = 0;
+    viewport.addEventListener("pointerdown", function(e){
       if (calAnimating || calDrag || (e.pointerType === "mouse" && e.button !== 0)) return;
-      calDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, locked: false };
+      calDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, locked: false, lastX: e.clientX, lastT: e.timeStamp, vx: 0 };
     });
-    grid.addEventListener("pointermove", function(e){
+    viewport.addEventListener("pointermove", function(e){
       if (!calDrag || e.pointerId !== calDrag.id) return;
       var dx = e.clientX - calDrag.x, dy = e.clientY - calDrag.y;
       if (!calDrag.locked) {
         if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
           calDrag.locked = true;
-          try { grid.setPointerCapture(e.pointerId); } catch (err) {}
+          track.style.transition = "none";
+          try { viewport.setPointerCapture(e.pointerId); } catch (err) {}
         } else if (Math.abs(dy) > 10) { calDrag = null; return; } // 直向移動不接管
         else return;
       }
-      calDrag.dx = dx;
-      grid.style.transition = "none";
-      grid.style.transform = "translateX(" + dx + "px)"; // 跟著手指拖
+      var dt = e.timeStamp - calDrag.lastT;
+      if (dt > 0) calDrag.vx = (e.clientX - calDrag.lastX) / dt; // px/ms，放開時判斷甩動
+      calDrag.lastX = e.clientX; calDrag.lastT = e.timeStamp;
+      calDrag.dx = Math.max(-(viewport.clientWidth || 320), Math.min(viewport.clientWidth || 320, dx)); // 最多拖一個月份寬，不露出軌道外的空白
+      if (!calRaf) calRaf = requestAnimationFrame(function(){ // 每幀最多寫一次 transform
+        calRaf = 0;
+        if (calDrag && calDrag.locked) calSetX(CAL_BASE, calDrag.dx);
+      });
     });
     function calDragEnd(e, cancelled){
       if (!calDrag || e.pointerId !== calDrag.id) return;
-      var dx = calDrag.dx, locked = calDrag.locked;
-      calDrag = null;
-      if (!locked) return;
+      var drag = calDrag; calDrag = null;
+      if (calRaf) { cancelAnimationFrame(calRaf); calRaf = 0; }
+      if (!drag.locked) return;
+      var dx = cancelled ? drag.dx : e.clientX - drag.x;
+      calSetX(CAL_BASE, dx); // 先對齊放開位置，動畫從這裡接續
       calSuppressClick = true; // 拖動過，放開時不選日期
       setTimeout(function(){ calSuppressClick = false; }, 400);
-      if (!cancelled && dx <= -56) animateShift(1);       // 左滑超過門檻：下個月
-      else if (!cancelled && dx >= 56) animateShift(-1);  // 右滑超過門檻：上個月
-      else { calAnimating = true; grid.style.transition = "transform .18s ease"; grid.style.transform = "translateX(0)"; setTimeout(function(){ grid.style.transition = ""; grid.style.transform = ""; calAnimating = false; }, 200); }
+      var fling = Math.abs(dx) > 24 && Math.abs(drag.vx) > 0.45 && (dx < 0) === (drag.vx < 0);
+      if (!cancelled && (dx <= -56 || (fling && dx < 0))) animateShift(1, dx);       // 左滑：下個月
+      else if (!cancelled && (dx >= 56 || (fling && dx > 0))) animateShift(-1, dx);  // 右滑：上個月
+      else calSlideTo(CAL_BASE, dx, null); // 沒超過門檻，滑回原位
     }
-    grid.addEventListener("pointerup", function(e){ calDragEnd(e, false); });
-    grid.addEventListener("pointercancel", function(e){ calDragEnd(e, true); });
-    grid.addEventListener("click", function(e){
-      if (calSuppressClick || calAnimating) { e.preventDefault(); e.stopPropagation(); calSuppressClick = false; }
+    viewport.addEventListener("pointerup", function(e){ calDragEnd(e, false); });
+    viewport.addEventListener("pointercancel", function(e){ calDragEnd(e, true); });
+    viewport.addEventListener("click", function(e){
+      if (calSuppressClick || calAnimating) { e.preventDefault(); e.stopPropagation(); calSuppressClick = false; return; }
+      var b = e.target.closest ? e.target.closest(".cal-day[data-date]") : null;
+      if (!b) return;
+      state.historyFilter = "date:" + b.getAttribute("data-date");
+      state.historyLikedOnly = false; // 點指定日期自動取消「喜歡」篩選，避免點到沒被喜歡那天變空結果
+      closeOverlay(); render();
     }, true);
-    fill();
+    renderPanes();
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
@@ -3953,7 +3985,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v274</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v275</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
