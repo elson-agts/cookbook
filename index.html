@@ -1720,7 +1720,7 @@
     foot.innerHTML = "<span class='cal-legend'><i></i>有已存菜單</span>";
     var footBtns = $('<span style="display:inline-flex;gap:8px"></span>');
     var todayBtn = $('<button type="button" class="icon-btn">回到今天</button>'); // 只在目前看到的月份不含今天時顯示（見 renderPanes）
-    todayBtn.addEventListener("click", function(){ var t = new Date(); viewY = t.getFullYear(); viewM = t.getMonth(); renderPanes(); });
+    todayBtn.addEventListener("click", function(){ if (calAnimating) return; var t = new Date(); viewY = t.getFullYear(); viewM = t.getMonth(); renderPanes(); });
     footBtns.appendChild(todayBtn);
     if (selected) {
       var clearBtn = $('<button type="button" class="icon-btn">全部日期</button>');
@@ -1733,7 +1733,8 @@
     function paneHtml(y, m){
       var first = new Date(y, m, 1), startDow = first.getDay();
       var days = new Date(y, m + 1, 0).getDate();
-      var html = '<div class="cal-pane" aria-hidden="' + (y === viewY && m === viewM ? "false" : "true") + '">'
+      var curPane0 = (y === viewY && m === viewM);
+      var html = '<div class="cal-pane"' + (curPane0 ? "" : " inert") + ' aria-hidden="' + (curPane0 ? "false" : "true") + '">'
         + '<div class="cal-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div class="cal-grid">';
       for (var i = 0; i < 42; i++) { // 固定六列：5 列月份空白列也佔高，換月面板不跳
         var dayNum = i - startDow + 1;
@@ -1749,11 +1750,15 @@
       return html + "</div></div>";
     }
     // 三個月一次預先排好在軌道上：拖動與動畫期間不重建 DOM，只移動 transform，避免卡頓
+    function updateCalHead(y, m){ // 標題與「回到今天」：判定切月的那一刻就換，不等滑動動畫結束才跳
+      var t = new Date();
+      todayBtn.style.display = (y === t.getFullYear() && m === t.getMonth()) ? "none" : ""; // 目前看到的月份含今天就不顯示「回到今天」
+      titleEl.textContent = y + " 年 " + (m + 1) + " 月";
+    }
     function renderPanes(){
       var t = new Date();
       todayStr = t.getFullYear() + "-" + ("0" + (t.getMonth()+1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
-      todayBtn.style.display = (viewY === t.getFullYear() && viewM === t.getMonth()) ? "none" : ""; // 目前看到的月份含今天就不顯示「回到今天」
-      titleEl.textContent = viewY + " 年 " + (viewM + 1) + " 月";
+      updateCalHead(viewY, viewM);
       var prev = normMonth(viewY, viewM - 1), next = normMonth(viewY, viewM + 1);
       track.innerHTML = paneHtml(prev[0], prev[1]) + paneHtml(viewY, viewM) + paneHtml(next[0], next[1]);
     }
@@ -1785,8 +1790,10 @@
     }
     function animateShift(delta, fromPx){
       if (calAnimating) return;
+      var nm = normMonth(viewY, viewM + delta);
+      updateCalHead(nm[0], nm[1]); // 放開判定切月（或點 ‹ ›）當下先換標題與「回到今天」，日期照常滑完
       calSlideTo(delta > 0 ? -66.6667 : 0, fromPx, function(){
-        var nm = normMonth(viewY, viewM + delta); viewY = nm[0]; viewM = nm[1];
+        viewY = nm[0]; viewM = nm[1];
         renderPanes();
       });
     }
@@ -1822,11 +1829,12 @@
       var drag = calDrag; calDrag = null;
       if (calRaf) { cancelAnimationFrame(calRaf); calRaf = 0; }
       if (!drag.locked) return;
-      var dx = cancelled ? drag.dx : e.clientX - drag.x;
+      var calW = viewport.clientWidth || 320;
+      var dx = Math.max(-calW, Math.min(calW, cancelled ? drag.dx : e.clientX - drag.x)); // 放開位置也夾在一個月份寬內，不拖過頭露空白
       calSetX(CAL_BASE, dx); // 先對齊放開位置，動畫從這裡接續
       calSuppressClick = true; // 拖動過，放開時不選日期
       setTimeout(function(){ calSuppressClick = false; }, 400);
-      var fling = Math.abs(dx) > 24 && Math.abs(drag.vx) > 0.45 && (dx < 0) === (drag.vx < 0);
+      var fling = (e.timeStamp - drag.lastT <= 100) && Math.abs(dx) > 24 && Math.abs(drag.vx) > 0.45 && (dx < 0) === (drag.vx < 0); // 停住超過約 0.1 秒速度歸零，只看 56px 位移門檻
       if (!cancelled && (dx <= -56 || (fling && dx < 0))) animateShift(1, dx);       // 左滑：下個月
       else if (!cancelled && (dx >= 56 || (fling && dx > 0))) animateShift(-1, dx);  // 右滑：上個月
       else calSlideTo(CAL_BASE, dx, null); // 沒超過門檻，滑回原位
@@ -3985,7 +3993,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v275</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v276</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
