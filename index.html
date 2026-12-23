@@ -147,10 +147,19 @@
   .comments-box{display:flex;flex-direction:column;min-height:0}
   .comments-list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 2px 10px;min-height:120px}
   .comment-btn[aria-expanded="true"]{color:var(--accent)}
-  .card-comments{margin-top:8px;border-top:1px solid var(--line);padding:10px 0 8px;cursor:default;text-align:left}
-  .card-comments .comments-list{max-height:min(46dvh,420px);min-height:0;overscroll-behavior:auto}
-  .comments-page .card-comments .comments-list{max-height:min(58dvh,560px)} /* 專屬留言頁只有一張卡，對話區可比列表展開時高一點，仍有限度內捲 */ /* 卡片變大但有限度：對話區限高、內部捲動，輸入框留在卡片底部；內層捲到頂／底後接續外層頁面捲動（scroll chaining），不 contain 擋住 */
-  .card-comments .comment-composer{background:transparent}
+  /* 留言整頁（實驗）：不是卡片——無卡片底色／邊框／圓角／陰影，頁面撐滿 header 以下的可見高度，
+     食譜資訊是頁首、對話區佔滿中間剩餘高度內部捲動、輸入框貼頁面底部。負 margin 抵銷 main 的內距，
+     讓整頁貼齊畫面左右與底部；高度扣掉 sticky header（safe-area＋約 58px）與 main 上內距。 */
+  .comments-page{display:flex;flex-direction:column;height:calc(100dvh - env(safe-area-inset-top) - 72px);min-height:420px;margin:-14px -16px calc(-168px - env(safe-area-inset-bottom))}
+  .comments-page-top{flex:none;padding:12px 16px 0}
+  .comments-page-head{flex:none;padding:10px 16px 12px;border-bottom:1px solid var(--line);cursor:default}
+  .comments-page-head.card{background:transparent;border:0;border-radius:0;box-shadow:none;margin:0}
+  .comments-page-head.card.recipe-card{padding:10px 16px 10px}
+  .page-comments{flex:1;min-height:0;display:flex;flex-direction:column;cursor:default;text-align:left}
+  .page-comments .comments-box{flex:1;min-height:0}
+  .page-comments .comments-list{flex:1;min-height:0;max-height:none;overscroll-behavior:auto;padding:4px 16px 12px}
+  .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px)}
+  .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
   .chat-date{display:flex;justify-content:center;margin:14px 0 4px}
   .chat-date span{color:var(--muted);font-size:11px;background:var(--chip);border-radius:999px;padding:2px 10px}
   .chat-row{display:flex;gap:8px;margin-top:12px;align-items:flex-start;-webkit-touch-callout:none}
@@ -1099,7 +1108,7 @@
     card._swipeClose = function(){ open=0; card._swipeOpen=0; card.style.transform=""; if (_openSwipeCard===card) _openSwipeCard=null; };
     function closeOthers(){ if (_openSwipeCard && _openSwipeCard!==card && _openSwipeCard._swipeClose) _openSwipeCard._swipeClose(); }
     card.addEventListener("touchstart", function(e){
-      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette,.mark-group,.card-icon-btn,.card-menu-btn,.comment-btn,.card-comments")) { sx=-9999; return; }
+      if (e.target && e.target.closest && e.target.closest(".mark-btn,.mark-palette,.mark-group,.card-icon-btn,.card-menu-btn,.comment-btn,.page-comments")) { sx=-9999; return; }
       if (e.touches[0].clientX < 24) { sx=-9999; return; }
       sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; swiping=false;
     }, {passive:true});
@@ -2072,8 +2081,8 @@
   }
 
   // ===== 留言（comments 分頁一則一列）=====
-  // 實驗版：料理與已存菜單點留言 icon 跳到專屬留言頁（只有該卡、無搜尋篩選），保留卡片展開留言樣式；
-  // 卡片變大但對話區限高內部捲動、輸入框留在卡片底部。對話模式：舊到新、最新在下、
+  // 實驗版：料理與已存菜單點留言 icon 跳到專屬留言頁（只有該食譜、無搜尋篩選），整頁呈現不是卡片：
+  // 食譜資訊為頁首、對話區撐滿中間高度內部捲動、輸入框貼頁面底部。對話模式：舊到新、最新在下、
   // 開啟捲到最新；自己與別人一樣靠左（自己氣泡淡色底區分），同人 5 分鐘內連續合併頭像名字、跨天日期分隔。
   // 長按留言出選單：引用回覆（接在最新後面、氣泡內引用塊可跳回原留言）、自己的另有編輯／刪除；
   // 刪除真刪除（完全消失，引用它的回覆顯示「原留言已刪除」）。parent_id 指向被引用留言 id。
@@ -2310,7 +2319,7 @@
     inputRow.appendChild(input); inputRow.appendChild(send);
     composer.appendChild(context); composer.appendChild(inputRow);
     box.appendChild(list); box.appendChild(composer);
-    // 卡片內留言不觸發卡片點按（進詳細頁）與左右滑（封存／分享）
+    // 留言區點按不觸發外層卡片點按（進詳細頁）與左右滑（封存／分享）
     ["click","touchstart","touchmove","touchend","touchcancel"].forEach(function(ev){
       box.addEventListener(ev, function(e){ e.stopPropagation(); }, { passive:true });
     });
@@ -4323,7 +4332,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，卡片展開留言、沒有搜尋與篩選，對話區有高度上限、裡面捲動，按返回回到原來的頁面；料理頁下方也有留言區。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。長按留言可引用回覆（接在最新後面，點引用塊可跳回原留言），長按自己的留言另有「編輯」（會標示已編輯）與「刪除」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方也有留言區。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。長按留言可引用回覆（接在最新後面，點引用塊可跳回原留言），長按自己的留言另有「編輯」（會標示已編輯）與「刪除」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -4500,7 +4509,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v299</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v300</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4659,15 +4668,17 @@
     }
 
     if (state.view === "comments") {
-      var backC = $('<button class="icon-btn" style="margin-bottom:12px">← 返回</button>');
-      backC.addEventListener("click", function(){ state.view = state.commentFrom || "list"; render(); window.scrollTo(0,0); });
-      app.appendChild(backC);
       var cwrap = $('<div class="comments-page"></div>');
+      var ctop = $('<div class="comments-page-top"></div>');
+      var backC = $('<button class="icon-btn">← 返回</button>');
+      backC.addEventListener("click", function(){ state.view = state.commentFrom || "list"; render(); window.scrollTo(0,0); });
+      ctop.appendChild(backC);
+      cwrap.appendChild(ctop);
       var ccard = null;
       if (state.commentTargetType === "saved_menu") {
         var entry = activeHistory().filter(function(e){ return e.id === state.commentTargetId; })[0];
         if (!entry) { state.view = "history"; render(); return; }
-        ccard = $('<div class="card" style="display:block"></div>');
+        ccard = $('<div class="comments-page-head" style="display:block"></div>');
         var tRow = $('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"></div>');
         tRow.innerHTML = "<h2 class='hist-title'>" + esc(historyUsesTitle(entry)) + "</h2><span class='sub' style='flex:none'>" + entry.ids.length + " 道</span>";
         ccard.appendChild(tRow);
@@ -4690,11 +4701,12 @@
         var cr = state.recipes.filter(function(x){ return x.id === state.commentTargetId; })[0];
         if (!cr) { state.view = "list"; render(); return; }
         ccard = recipeCard(cr);
+        ccard.classList.add("comments-page-head"); /* 整頁頁首：拿掉卡片底色／邊框／圓角／陰影（CSS 覆寫），資訊與底列不變 */
       }
-      var csec = $('<section class="card-comments" aria-label="' + esc(state.commentTitle || "") + '的留言"></section>');
+      var csec = $('<section class="page-comments" aria-label="' + esc(state.commentTitle || "") + '的留言"></section>');
       csec.appendChild(buildCommentsBox(state.commentTargetType, state.commentTargetId, state.commentTitle));
-      ccard.appendChild(csec);
       cwrap.appendChild(ccard);
+      cwrap.appendChild(csec);
       app.appendChild(cwrap);
       if (token()) fetchComments();
       return;
