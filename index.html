@@ -146,15 +146,20 @@
   .comment-btn svg{width:19px;height:19px;flex:none}.comment-btn:active{opacity:.65}
   html.comment-scroll-lock,body.comment-scroll-lock{overflow:hidden;overscroll-behavior:none} /* iOS 只設 overflow:hidden 擋不住鍵盤把文件往上捲，背景列表會被推走 */
   body.comment-scroll-lock{position:fixed;left:0;right:0;width:100%} /* top 由 JS 設為開啟當下的 -scrollY，背景停在原位；關閉時還原並捲回 */
-  .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(78dvh,720px);box-shadow:0 240px 0 var(--bg);transition:transform .32s cubic-bezier(.32,.72,0,1)} /* 下方同色延伸防穿透；padding／圓角由 JS 依鍵盤進度逐幀內插，不再用 CSS transition 跟逐幀高度打架造成閃爍 */
-  .overlay.comment-overlay{inset:auto;left:0;top:0;width:100%;height:100dvh;transform:translate3d(0,0,0);transition:background-color .22s ease} /* JS 以 visualViewport 同步；背景色淡入不透明，鍵盤動畫前先預置，避免 blur 遮罩逐幀重繪閃爍 */
-  .overlay.comment-overlay.kb-open{background:var(--bg)} /* 鍵盤開啟時整層不透明，不靠 backdrop blur 遮背景，避免開啟瞬間背景閃現 */
-  .overlay.comment-overlay.kb-open::before{opacity:0;transition:opacity .22s ease} /* focus 當下先淡出模糊遮罩，鍵盤開始移動時已不靠 backdrop blur 遮背景 */
+  body.comment-editing>header,body.comment-editing>#pull-sync,body.comment-editing>#app{visibility:hidden} /* 編輯期間背景節點不參與繪製：遮蔽不依賴跟著鍵盤移動的遮罩幾何，面板錯位一幀也不露食譜卡（dot 診斷）；visibility 保留版面尺寸與捲動位置 */
+  html.comment-editing,body.comment-editing{background:var(--bg)}
+  body.comment-editing #notify-stack{transition:none} /* 鍵盤期間通知條不另跑 transform transition 與面板打架 */
+  .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(var(--rest-h,78dvh),100%);max-height:100%;min-height:0;box-shadow:none} /* 高度交給 CSS：外層 overlay 是唯一跟隨 visualViewport 的元素，內層只取 min(正常高,容器高)，JS 不再同時決定兩層尺寸／圓角／padding */
+  .overlay.show .comment-sheet.settled{transform:none;will-change:auto;backface-visibility:visible;transition:none} /* 入場結束後移除雙層 transform／合成層，輸入欄祖先不長期處於 compositing 層 */
+  .overlay.comment-overlay{inset:auto;top:var(--vv-top,0px);left:var(--vv-left,0px);width:var(--vv-w,100%);height:var(--vv-h,100dvh)} /* 幾何只寫 CSS 變數；不保留 translate3d、不淡變背景色 */
+  .overlay.comment-overlay.kb-open{background:var(--bg);transition:none} /* 編輯狀態立即不透明，不淡入 */
+  .overlay.comment-overlay.kb-open::before{display:none;-webkit-backdrop-filter:none;backdrop-filter:none;transition:none} /* 編輯期間直接移除 blur 層，不淡出、不靠陰影補洞 */
+  .overlay.comment-overlay.kb-open .comment-sheet{border-radius:0;padding-bottom:24px;box-shadow:none}
   .comment-sheet h3{flex:none;padding-right:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .comments-box{display:flex;flex-direction:column;min-height:0}
   .comment-sheet .comments-box{flex:1}
   .comments-list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 2px 10px;min-height:120px}
-  .comment-sheet .comments-list{flex:1}
+  .comment-sheet .comments-list{flex:1;min-height:0} /* 橫向鍵盤下不把 composer 擠出可視區 */
   .comment-date{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:16px 4px 10px}
   .comment-date::before,.comment-date::after{content:"";height:1px;background:var(--line);flex:1}
   .comment{display:flex;align-items:flex-end;gap:7px;margin:10px 0}
@@ -2552,94 +2557,139 @@
     var vv = window.visualViewport;
     var fullH = vv ? vv.height : window.innerHeight; // 開啟當下（鍵盤未開）的可見全高
     var fullW = vv ? vv.width : window.innerWidth;
-    var syncRaf = 0, syncUntil = 0, lastGeom = "", kbArmUntil = 0, basePad = null; // kbArmUntil：focus／切回 App 當下先預置不透明遮罩的期限
-    function applyViewport(){
-      syncRaf = 0;
-      if (!vv) return;
-      // iOS 鍵盤彈出時 innerHeight 也會跟著縮小（v280 用 innerHeight 比對偵測不到鍵盤，
-      // 面板只佔 78% 高、輸入框與鍵盤間露出背景）。改跟開啟時記錄的全高比對。
-      var ae0 = document.activeElement;
-      var inputFocused = !!(ae0 && ae0.classList && ae0.classList.contains("comment-input"));
-      if (Math.abs(vv.width - fullW) > 2 && !inputFocused) { fullW = vv.width; fullH = vv.height; } // 旋轉後重設基準
-      if (vv.height > fullH) fullH = vv.height;
-      var kbOpen = Date.now() < kbArmUntil || vv.height < fullH - 80 || (inputFocused && vv.height < fullH - 40); // 預置期內先不透明，不等高度縮過門檻才切換（切換瞬間正是閃爍點）
-      // 面板高度連續跟隨可見高度：鍵盤動畫中 vv 逐漸縮小，面板由 78% 平順縮到填滿，
-      // 不在門檻瞬間由 78% 跳到 vv.height（舊版跳變即開啟鍵盤時的閃爍）。
-      var sheetH = Math.min(fullH * 0.78, 720, vv.height);
-      if (basePad === null) basePad = parseFloat(getComputedStyle(sheet).paddingBottom) || 24; // 鍵盤未開時的底部 padding（含 safe-area）
-      var fillT = Math.max(0, Math.min(1, ((vv.height ? sheetH / vv.height : 1) - 0.78) / 0.22)); // 面板填滿可見高度的進度 0→1
-      var geom = [vv.offsetTop, vv.offsetLeft, vv.width, vv.height, sheetH, kbOpen ? 1 : 0, fillT * 100]
-        .map(function(n){ return Math.round(n * 2) / 2; }).join(",");
+    overlay.style.setProperty("--rest-h", Math.min(fullH * 0.78, 720) + "px"); // 正常閱讀高度只算一次，旋轉／鍵盤確認收起後重設
+    var sheet = $('<div class="sheet comment-sheet" role="dialog" aria-modal="true"></div>');
+    sheet.style.position = "relative";
+    sheet.setAttribute("aria-label", title + "的留言");
+    sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3>" + esc(title) + "</h3>";
+    sheet.appendChild(buildCommentsBox(targetType, targetId, title));
+    overlay.appendChild(sheet);
+    // dot 診斷後重寫：單一 rAF 排程器。舊版直接呼叫幾何更新會遺失未執行的 rAF handle、
+    // 兩個追蹤迴圈重疊，focusout 還把事件物件當毫秒。現在所有事件只呼叫 follow()/schedule()，
+    // 幾何更新不自行排下一幀。
+    var raf = 0, followUntil = 0, closed = false;
+    var editing = false, recovering = false, pendingScrollBottom = false, lastGeom = "", widthChanged = false;
+    function inputIsFocused(){ var ae = document.activeElement; return !!(ae && ae.classList && ae.classList.contains("comment-input")); }
+    function setRestH(){ overlay.style.setProperty("--rest-h", Math.min(fullH * 0.78, 720) + "px"); }
+    function enterEditing(){ // 獨立遮蔽背景：pointerdown 當下就進不透明狀態，不等 focus／鍵盤移動
+      if (closed) return;
+      recovering = false;
+      if (!editing) {
+        editing = true;
+        document.documentElement.classList.add("comment-editing");
+        document.body.classList.add("comment-editing");
+        overlay.classList.add("kb-open");
+      }
+      sheet.classList.add("settled"); // 入場未結束就點輸入框：先結束入場狀態，移除 transform 合成層
+    }
+    function exitEditing(){
+      if (!editing) return;
+      editing = false; recovering = false;
+      document.documentElement.classList.remove("comment-editing");
+      document.body.classList.remove("comment-editing");
+      overlay.classList.remove("kb-open");
+      if (widthChanged && vv) { widthChanged = false; fullW = vv.width; fullH = vv.height; setRestH(); } // 旋轉後鍵盤確認收起才校正全高基準
+    }
+    function updateGeometry(){ // 純幾何更新：只寫變更的 CSS 變數，不量測通知、不逐幀讀列表尺寸
+      if (!vv || closed) return;
+      if (Math.abs(vv.width - fullW) > 2) {
+        if (!editing && !inputIsFocused()) { fullW = vv.width; fullH = vv.height; setRestH(); }
+        else widthChanged = true; // 編輯中旋轉先維持不透明，收起後再校正基準
+      }
+      if (!editing && vv.height > fullH) { fullH = vv.height; setRestH(); }
+      var geom = [vv.offsetTop, vv.offsetLeft, vv.width, vv.height].map(function(n){ return Math.round(n * 2) / 2; }).join(",");
       if (geom !== lastGeom) {
         lastGeom = geom;
-        overlay.style.top = vv.offsetTop + "px";
-        overlay.style.left = vv.offsetLeft + "px";
-        overlay.style.width = vv.width + "px";
-        overlay.style.height = vv.height + "px";
-        overlay.classList.toggle("kb-open", kbOpen);
-        sheet.style.height = sheetH + "px";
-        sheet.style.maxHeight = vv.height + "px";
-        var radius = 20 * (1 - fillT);
-        sheet.style.borderRadius = radius + "px " + radius + "px 0 0"; // 與高度同一幀內插，不另跑 CSS transition
-        sheet.style.paddingBottom = (basePad + (24 - basePad) * fillT) + "px"; // 填滿時底部只留 24px 小間距
-        var list = sheet.querySelector(".comments-list");
-        if (list && inputFocused) { var maxTop = list.scrollHeight - list.clientHeight; if (list.scrollTop < maxTop - 2) list.scrollTop = maxTop; } // 已在底部就不重寫 scrollTop，避免逐幀捲動重繪
-        var stack = document.getElementById("notify-stack");
-        if (stack && stack.children.length) layoutNotifyStack(); // 沒有通知時不逐幀量測版面（offsetHeight 強制重排是閃爍來源之一）
+        overlay.style.setProperty("--vv-top", vv.offsetTop + "px");
+        overlay.style.setProperty("--vv-left", vv.offsetLeft + "px");
+        overlay.style.setProperty("--vv-w", vv.width + "px");
+        overlay.style.setProperty("--vv-h", vv.height + "px");
       }
-      if (Date.now() < syncUntil) syncRaf = requestAnimationFrame(applyViewport);
+      if (pendingScrollBottom && vv.height < fullH - 40) { // 鍵盤開始縮小可見區後捲到底一次，不逐幀強拉
+        pendingScrollBottom = false;
+        var list = sheet.querySelector(".comments-list");
+        if (list) list.scrollTop = list.scrollHeight;
+      }
+      if (recovering && !inputIsFocused() && vv.height >= fullH - 40) exitEditing(); // 以實際尺寸確認鍵盤收起，不用固定時間當鍵盤狀態
     }
-    function syncViewport(){ if (!syncRaf) syncRaf = requestAnimationFrame(applyViewport); } // 事件合併到下一幀，不逐事件寫版面
-    function syncSoon(ms){ // 鍵盤動畫／切回 App 後 viewport 分段恢復：短時間逐幀跟隨，結束自動停
-      syncUntil = Date.now() + (ms || 600);
-      if (!syncRaf) syncRaf = requestAnimationFrame(applyViewport);
+    function frame(now){
+      raf = 0;
+      if (closed || document.hidden) return;
+      updateGeometry();
+      if (now < followUntil) schedule();
+      else if (recovering && !inputIsFocused()) exitEditing(); // 跟隨期結束仍未確認恢復時的保底退出
     }
-    function armKb(ms){ // 在鍵盤開始移動／畫面恢復的第一幀之前，先把遮罩預置為不透明
-      kbArmUntil = Date.now() + ms;
-      overlay.classList.add("kb-open");
-      applyViewport(); // 同步修正幾何，不等下一幀 rAF（等 rAF 會先畫一幀舊位置＝切回閃爍）
+    function schedule(){
+      if (!closed && !document.hidden && !raf) raf = requestAnimationFrame(frame);
     }
-    function inputIsFocused(){ var ae = document.activeElement; return !!(ae && ae.classList && ae.classList.contains("comment-input")); }
+    function follow(ms){
+      followUntil = Math.max(followUntil, performance.now() + (ms || 800));
+      schedule();
+    }
+    function cancelFollow(){
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0; followUntil = 0;
+    }
+    function onViewportEvent(){ schedule(); } // resize／scroll 只排程，合併到同一迴圈
+    function onPointerDown(e){
+      if (e.target && e.target.classList && e.target.classList.contains("comment-input")) {
+        var list = sheet.querySelector(".comments-list");
+        pendingScrollBottom = !!(list && list.scrollHeight - list.clientHeight - list.scrollTop < 120); // 原本在最新附近才跟隨到底
+        enterEditing();
+        follow(800);
+      }
+    }
+    function onPointerCancel(){ if (!inputIsFocused()) { recovering = true; follow(400); } } // 手勢取消未聚焦：恢復閱讀狀態
+    function onFocusIn(e){
+      if (e.target && e.target.classList && e.target.classList.contains("comment-input")) { enterEditing(); follow(800); }
+      else schedule();
+    }
+    function onFocusOut(){ recovering = true; follow(900); } // 具名 handler，不把事件物件當毫秒
     function onVisible(){
-      if (document.hidden) { if (inputIsFocused()) { kbArmUntil = Date.now() + 1500; overlay.classList.add("kb-open"); } } // 背景快照先不透明，切回第一幀不露背景
-      else { if (inputIsFocused()) armKb(900); syncSoon(900); }
+      if (document.hidden) { cancelFollow(); if (editing || inputIsFocused()) enterEditing(); } // 背景快照維持不透明
+      else { lastGeom = ""; follow(900); } // 切回只走同一排程器；背景已隱藏，第一幀舊幾何也不露列表
     }
-    function onResume(){ if (inputIsFocused()) armKb(900); syncSoon(900); } // pageshow／window focus：同步修正後再逐幀跟隨恢復動畫
-    function onFocusIn(e){ if (e.target && e.target.classList && e.target.classList.contains("comment-input")) { armKb(700); syncSoon(800); } else syncSoon(); } // 跟隨期略長於預置期，鍵盤沒開時遮罩會自動退回模糊
+    function onResume(){ lastGeom = ""; follow(900); } // pageshow／window focus 與 visibilitychange 合併成同一次恢復排程
+    function onSheetTransitionEnd(e){ if (e.propertyName === "transform" && !closed) sheet.classList.add("settled"); }
     function closeOverlay(){
-      syncUntil = 0;
-      if (syncRaf) cancelAnimationFrame(syncRaf);
-      if (vv) { vv.removeEventListener("resize", syncViewport); vv.removeEventListener("scroll", syncViewport); }
-      window.removeEventListener("resize", syncViewport);
+      if (closed) return;
+      closed = true;
+      cancelFollow();
+      if (vv) { vv.removeEventListener("resize", onViewportEvent); vv.removeEventListener("scroll", onViewportEvent); }
+      window.removeEventListener("resize", onViewportEvent);
       window.removeEventListener("pageshow", onResume);
       window.removeEventListener("focus", onResume);
       document.removeEventListener("visibilitychange", onVisible);
+      sheet.removeEventListener("pointerdown", onPointerDown, true);
+      sheet.removeEventListener("pointercancel", onPointerCancel, true);
       sheet.removeEventListener("focusin", onFocusIn);
-      sheet.removeEventListener("focusout", syncSoon);
+      sheet.removeEventListener("focusout", onFocusOut);
+      sheet.removeEventListener("transitionend", onSheetTransitionEnd);
+      sheet.classList.remove("settled"); // 恢復退場動畫；編輯遮蔽維持到關閉完成，鍵盤收起期間不露背景
+      void sheet.offsetHeight;
       closeOverlayAnimated(overlay, function(){
+        exitEditing();
         document.documentElement.classList.remove("comment-scroll-lock");
         document.body.classList.remove("comment-scroll-lock");
         document.body.style.top = prevBodyTop;
         window.scrollTo(0, lockScrollY); // 解鎖後捲回開啟面板前的位置
       });
     }
-    var sheet = $('<div class="sheet comment-sheet" role="dialog" aria-modal="true"></div>');
-    sheet.style.position = "relative";
-    sheet.setAttribute("aria-label", title + "的留言");
-    sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3>" + esc(title) + "</h3>";
     sheet.querySelector("button").addEventListener("click", closeOverlay);
-    sheet.appendChild(buildCommentsBox(targetType, targetId, title));
-    overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
-    applyViewport();
-    if (vv) { vv.addEventListener("resize", syncViewport); vv.addEventListener("scroll", syncViewport); }
-    window.addEventListener("resize", syncViewport);
+    updateGeometry(); // 開啟當下同步寫入可見矩形，之後全走排程器
+    if (vv) { vv.addEventListener("resize", onViewportEvent); vv.addEventListener("scroll", onViewportEvent); }
+    window.addEventListener("resize", onViewportEvent);
     window.addEventListener("pageshow", onResume);
     window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onVisible);
+    sheet.addEventListener("pointerdown", onPointerDown, true);
+    sheet.addEventListener("pointercancel", onPointerCancel, true);
     sheet.addEventListener("focusin", onFocusIn);
-    sheet.addEventListener("focusout", syncSoon);
+    sheet.addEventListener("focusout", onFocusOut);
+    sheet.addEventListener("transitionend", onSheetTransitionEnd);
+    setTimeout(function(){ if (!closed) sheet.classList.add("settled"); }, 400); // transitionend 未觸發的保底
     requestAnimationFrame(function(){ var l = sheet.querySelector(".comments-list"); if (l) l.scrollTop = l.scrollHeight; }); // 對話開啟捲到最新
     if (token()) fetchComments();
   }
@@ -4621,7 +4671,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v285</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v286</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
