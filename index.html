@@ -102,7 +102,7 @@
   .mark-person .avatar,.mark-person .avatar-initial{width:32px;height:32px;margin-right:0;vertical-align:0;flex:none;font-size:14px}
   .sheet.mark-sheet{display:flex;flex-direction:column;overflow:hidden}
   .mark-sheet h3{padding-right:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
-  .mark-sheet-actions{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:14px 0 8px;flex:none}
+  .mark-sheet-actions{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:14px 0 8px;flex:none;height:60px} /* 固定高度，人名清單面板據此與反應者面板同高 */
   .mark-sheet-btn{position:relative;appearance:none;border:0;background:transparent;color:var(--muted);border-radius:16px;padding:10px 1px 8px;font:inherit;font-size:12.5px;line-height:1.25;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .mark-sheet-btn svg{width:22px;height:22px;flex:none}
   .mark-sheet-count{position:absolute;top:1px;right:4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--chip);color:var(--muted);font-size:11px;line-height:1;font-weight:600;display:inline-flex;align-items:center;justify-content:center}
@@ -112,7 +112,7 @@
   .mark-sheet-list{height:155px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent)} /* 固定預留 2.5 條名單（小 icon 一行後每條約 62px，露出半條暗示下面還有項目）；最下方 30px 漸層淡出邊界，增減反應面板高度不變、通知條位置不跳 */
   .mark-sheet-list::after{content:"";flex:none;height:30px} /* 名單末尾留白等於淡出高度：滑到底時最後一條停在淡出區上方，不被漸層遮住 */
   .sheet.people-sheet{display:flex;flex-direction:column;overflow:hidden}
-  .people-sheet-list{max-height:155px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent)} /* 人名清單與反應者清單一樣限高捲動、最底下 30px 漸層淡出 */
+  .people-sheet-list{height:237px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent)} /* 人名清單固定高度：反應者清單 155px＋反應按鈕列（上距 14＋高 60＋下距 8），面板與反應者面板一樣高；捲動、最底下 30px 漸層淡出 */
   .people-sheet-list::after{content:"";flex:none;height:30px} /* 末尾留白等於淡出高度：滑到底最後一人停在淡出區上方、不在模糊範圍 */
   .cal-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
   .cal-title{font-size:17px;font-weight:700}
@@ -123,7 +123,6 @@
   .cal-day{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;height:46px;border-radius:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0}
   .cal-day .cal-num{font-size:15px;line-height:1.15;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px}
   .cal-day.has{color:var(--ink);font-weight:700}
-  .cal-day.has .cal-num{background:var(--chip)}
   .cal-day .cal-dot{width:5px;height:5px;border-radius:999px;background:var(--accent);visibility:hidden}
   .cal-day.has .cal-dot{visibility:visible}
   .cal-day.today .cal-num{box-shadow:inset 0 0 0 1.5px var(--accent)}
@@ -3887,7 +3886,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v267</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v268</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
