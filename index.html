@@ -145,6 +145,8 @@
   .comment-btn{appearance:none;border:0;background:transparent;color:var(--muted);min-height:34px;padding:3px 4px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none;font-size:13px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .comment-btn svg{width:19px;height:19px;flex:none}.comment-btn:active{opacity:.65}
   .sheet.comment-sheet{display:flex;flex-direction:column;overflow:hidden;height:min(78dvh,720px)}
+  .overlay.comment-overlay{inset:auto;left:0;top:0;width:100%;height:100dvh} /* JS 以 visualViewport 同步 top/height，鍵盤彈出時貼齊可見範圍、背景不露出 */
+  .comment-sheet.kb-open{padding-bottom:12px;border-radius:0} /* 鍵盤上方不再留 safe-area 空隙，面板填滿可見高度 */
   .comment-sheet h3{flex:none;padding-right:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .comments-box{display:flex;flex-direction:column;min-height:0}
   .comment-sheet .comments-box{flex:1}
@@ -869,9 +871,10 @@
     var sheetH = sheet ? sheet.offsetHeight : 0;
     var kb = 0;
     var ae = document.activeElement;
-    if (window.visualViewport && ae && ae.classList && ae.classList.contains("notify-edit"))
+    if (window.visualViewport && ae && ae.classList && (ae.classList.contains("notify-edit") || ae.classList.contains("comment-input")))
       kb = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
     var bottom = Math.max(sheetH ? sheetH + 8 : 0, kb > 40 ? kb + 12 : 0);
+    if (window.visualViewport) bottom = Math.min(bottom, Math.max(12, window.visualViewport.height - 64)); // 面板填滿可見高度（鍵盤開啟）時通知改疊在面板上緣內，不推出畫面外
     if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12;
     var lift = Math.max(0, bottom - stack._notifyBase);
     stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
@@ -2534,10 +2537,32 @@
     return btn;
   }
   function openCommentsSheet(targetType, targetId, title){
-    var overlay = $('<div class="overlay"></div>');
+    var overlay = $('<div class="overlay comment-overlay"></div>');
     var prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    function closeOverlay(){ closeOverlayAnimated(overlay, function(){ document.body.style.overflow = prevOverflow; }); }
+    var vv = window.visualViewport;
+    function syncViewport(){
+      if (!vv) return;
+      // iOS 鍵盤彈出時 layout viewport 不縮、visual viewport 被推上，fixed inset:0 的面板會錯位露出背景。
+      // 把 overlay 貼齊 visual viewport；鍵盤開啟（可見高度明顯變小）時面板填滿鍵盤上方，輸入框貼鍵盤、背景不露出。
+      overlay.style.top = vv.offsetTop + "px";
+      overlay.style.left = vv.offsetLeft + "px";
+      overlay.style.width = vv.width + "px";
+      overlay.style.height = vv.height + "px";
+      var kbOpen = vv.height < window.innerHeight - 80;
+      sheet.classList.toggle("kb-open", kbOpen);
+      sheet.style.height = (kbOpen ? vv.height : Math.min(vv.height * 0.78, 720)) + "px";
+      sheet.style.maxHeight = vv.height + "px";
+      var list = sheet.querySelector(".comments-list");
+      var ae = document.activeElement;
+      if (list && ae && ae.classList && ae.classList.contains("comment-input"))
+        requestAnimationFrame(function(){ list.scrollTop = list.scrollHeight; });
+      layoutNotifyStack();
+    }
+    function closeOverlay(){
+      if (vv) { vv.removeEventListener("resize", syncViewport); vv.removeEventListener("scroll", syncViewport); }
+      closeOverlayAnimated(overlay, function(){ document.body.style.overflow = prevOverflow; });
+    }
     var sheet = $('<div class="sheet comment-sheet" role="dialog" aria-modal="true"></div>');
     sheet.style.position = "relative";
     sheet.setAttribute("aria-label", title + "的留言");
@@ -2547,6 +2572,8 @@
     overlay.appendChild(sheet);
     overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
+    syncViewport();
+    if (vv) { vv.addEventListener("resize", syncViewport); vv.addEventListener("scroll", syncViewport); }
     requestAnimationFrame(function(){ var l = sheet.querySelector(".comments-list"); if (l) l.scrollTop = l.scrollHeight; }); // 對話開啟捲到最新
     if (token()) fetchComments();
   }
@@ -4528,7 +4555,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v279</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v280</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
