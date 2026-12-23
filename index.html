@@ -160,36 +160,27 @@
   .comment-sheet .comments-box{flex:1}
   .comments-list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 2px 10px;min-height:120px}
   .comment-sheet .comments-list{flex:1;min-height:0} /* 橫向鍵盤下不把 composer 擠出可視區 */
-  .comment-date{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:16px 4px 10px}
-  .comment-date::before,.comment-date::after{content:"";height:1px;background:var(--line);flex:1}
-  .comment{display:flex;align-items:flex-end;gap:7px;margin:10px 0}
-  .comment.grouped{margin-top:3px}
-  .comment.own{flex-direction:row-reverse}
-  .comment-avatar{width:28px;flex:none;align-self:flex-start}
-  .comment-avatar .avatar,.comment-avatar .avatar-initial{width:28px;height:28px;margin:0;vertical-align:0;font-size:12px}
-  .comment-main{max-width:min(84%,560px);min-width:0;display:flex;flex-direction:column;align-items:flex-start}
-  .comment.own .comment-main{align-items:flex-end}
-  .comment-author{font-weight:700;font-size:13px;color:var(--muted);margin:0 4px 3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .comment-bubble-row{display:flex;align-items:flex-end;gap:5px;max-width:100%;min-width:0}
-  .comment.own .comment-bubble-row{flex-direction:row-reverse}
-  .comment-bubble{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:18px;border-bottom-left-radius:6px;padding:9px 12px;box-shadow:var(--shadow);touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .16s ease}
-  .comment.pressing .comment-bubble{transform:scale(.98)}
-  .comment-bubble:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .comment.own .comment-bubble{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);border-bottom-left-radius:18px;border-bottom-right-radius:6px}
-  .comment-quote{display:block;width:100%;box-sizing:border-box;text-align:left;appearance:none;border:0;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);color:inherit;font:inherit;font-size:13px;line-height:1.45;border-radius:8px;padding:6px 8px;margin-bottom:7px;cursor:pointer;overflow-wrap:anywhere}
-  .comment.own .comment-quote{border-left-color:var(--accent-ink);background:rgba(255,255,255,.18)}
-  .comment-quote b{display:block;font-size:12px;margin-bottom:1px}
-  .comment-quote.deleted{cursor:default;font-style:italic;opacity:.78}
-  .comment-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:15px}
-  .comment-meta{flex:none;color:var(--muted);font-size:10px;line-height:1.35;padding-bottom:2px;white-space:nowrap}
-  .comment-meta span{display:block}
-  .comment.own .comment-meta{text-align:right}
+  .comment-thread{padding:14px 2px 12px;border-bottom:1px solid var(--line)}
+  .comment-thread:last-child{border-bottom:0}
+  .comment{display:flex;gap:9px;margin:0}
+  .comment-avatar{width:32px;flex:none}
+  .comment-avatar .avatar,.comment-avatar .avatar-initial{width:32px;height:32px;margin:0;vertical-align:0;font-size:13px}
+  .comment-main{flex:1;min-width:0}
+  .comment-head{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:2px}
+  .comment-author{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+  .comment-meta{color:var(--muted);font-size:11px;white-space:nowrap}
+  .comment-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:15px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border-radius:8px;transition:background .16s ease}
+  .comment.pressing .comment-body{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+  .comment-body:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .comment.deleted .comment-body{color:var(--muted);font-style:italic}
+  .comment-replies{margin:10px 0 0 16px;padding-left:14px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:12px}
+  .comment-replies .comment-avatar{width:26px}
+  .comment-replies .comment-avatar .avatar,.comment-replies .comment-avatar .avatar-initial{width:26px;height:26px;font-size:11px}
   .comment-menu-backdrop{position:fixed;inset:0;z-index:70;background:rgba(20,12,6,.18);touch-action:none}
   .comment-menu{position:fixed;min-width:176px;max-width:calc(100vw - 16px);padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 12px 32px rgba(0,0,0,.35)}
   .comment-menu button{display:block;width:100%;appearance:none;border:0;background:transparent;color:inherit;font:inherit;font-size:15px;text-align:left;padding:11px 12px;border-radius:10px;cursor:pointer}
   .comment-menu button:active{background:color-mix(in srgb,var(--accent) 12%,transparent)}
   .comment-menu button.danger{color:#c0392b}
-  .comment.flash .comment-bubble{outline:2px solid var(--accent);outline-offset:2px}
   .comments-empty{color:var(--muted);text-align:center;padding:34px 12px}
   .comment-composer{flex:none;border-top:1px solid var(--line);padding-top:10px;background:var(--bg)}
   .comment-context{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-bottom:7px}
@@ -2094,9 +2085,10 @@
   }
 
   // ===== 留言（comments 分頁一則一列）=====
-  // 料理與已存菜單共用對話模式：依時間由舊到新、新訊息在下方，自己靠右、別人靠左。
-  // parent_id 是引用回覆指向的原留言 id，回覆仍接在最新訊息後。刪除在畫面完全消失並清空 body；
-  // status=deleted 列只作同步墓碑，讓其他裝置也移除，引用它時顯示「原留言已刪除」。
+  // 料理與已存菜單共用傳統留言板：單層回覆、主留言最新在上（回覆在主留言下依時間由舊到新），
+  // 置底面板開啟停在最舊（列表底部）。parent_id 指向主留言 id；舊對話模式指向回覆的 parent
+  // 顯示與再回覆時一律歸到其主留言，不改遠端資料。刪除清空 body 並留 status=deleted 同步墓碑：
+  // 回覆與無回覆的主留言完全消失；有回覆的主留言顯示「留言已刪除」，回覆都刪除後才消失。
   // 離線先存本機 pending，同步時依 id 對照遠端：已有列就覆寫該列、沒有才 append，
   // client_mutation_id 與 id 一起去重，重送不會變兩則。讀取以 1000 列分段連續讀，不在 1000 列截斷。
   var COMMENTS_HEADER = ["id","target_type","target_id","parent_id","author_email","author_name","author_avatar","body","created_at","updated_at","deleted_at","status","client_mutation_id"];
@@ -2304,7 +2296,9 @@
   function commentTimeLabel(c){
     var d = new Date(c.createdAt);
     if (isNaN(d)) return "";
-    return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+    var hhmm = String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
+    var date = commentDateLabel(c);
+    return date === "今天" ? hhmm : date + " " + hhmm;
   }
   function commentDateLabel(c){
     var d = new Date(c.createdAt);
@@ -2329,7 +2323,7 @@
     function setContext(){
       if (!replyTo && !editing) { context.style.display = "none"; context.innerHTML = ""; return; }
       context.style.display = "";
-      context.innerHTML = "<span>" + esc(editing ? "編輯留言" : "引用 " + commentAuthorName(replyTo) + "：" + replyTo.body) + "</span>";
+      context.innerHTML = "<span>" + esc(editing ? "編輯留言" : "回覆 " + commentAuthorName(replyTo) + "：" + replyTo.body) + "</span>";
       var cancel = $('<button type="button">取消</button>');
       cancel.addEventListener("click", function(){ replyTo = null; editing = null; input.value = ""; syncSend(); setContext(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
       context.appendChild(cancel);
@@ -2355,7 +2349,7 @@
         return;
       }
       var comment = sanitizeComment({
-        id:newCommentId(), targetType:targetType, targetId:targetId, parentId:replyTo ? replyTo.id : "",
+        id:newCommentId(), targetType:targetType, targetId:targetId, parentId:replyTo ? (replyTo._rootId || replyTo.id) : "",
         authorEmail:me, authorName:prof.name || "", authorAvatar:prof.picture || "", body:body,
         createdAt:now, updatedAt:now, status:"active", pending:true, synced:false
       });
@@ -2363,20 +2357,24 @@
       replyTo = null; input.value = ""; syncSend(); setContext();
       upsertLocalComment(comment);
       toast(token() && navigator.onLine !== false ? "留言已送出" : "留言已存在這台裝置，待同步");
-      setTimeout(function(){ list.scrollTop = list.scrollHeight; }, 30);
+      setTimeout(function(){ // 新主留言在最上、回覆在該串下方，捲到剛送出的那則
+        var el = list.querySelector('[data-comment-id="' + CSS.escape(comment.id) + '"]');
+        if (el && box.closest(".comment-sheet")) el.scrollIntoView({ block:"nearest" });
+        else if (box.closest(".comment-sheet")) list.scrollTop = 0;
+      }, 30);
     }
     send.addEventListener("click", submit);
     function closeCommentMenu(){
       var old = document.querySelector(".comment-menu-backdrop");
       if (old) old.remove();
     }
-    function openCommentMenu(c, own, bubble){
+    function openCommentMenu(c, own, bubble, hasReplies){
       var existing = document.querySelector(".comment-menu-backdrop");
       if (existing && existing.getAttribute("data-comment-id") === c.id) return;
       closeCommentMenu();
       var backdrop = $('<div class="comment-menu-backdrop"></div>');
       backdrop.setAttribute("data-comment-id", c.id);
-      var menu = $('<div class="comment-menu" role="menu" aria-label="訊息操作"></div>');
+      var menu = $('<div class="comment-menu" role="menu" aria-label="留言操作"></div>');
       var openedAt = Date.now();
       function addAction(label, danger, fn){
         var btn = $('<button type="button" role="menuitem"' + (danger ? ' class="danger"' : "") + "></button>");
@@ -2384,11 +2382,11 @@
         btn.addEventListener("click", function(e){ e.stopPropagation(); closeCommentMenu(); fn(); });
         menu.appendChild(btn);
       }
-      addAction("引用回覆", false, function(){ replyTo = c; editing = null; setContext(); syncSend(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
+      addAction("回覆", false, function(){ replyTo = c; editing = null; setContext(); syncSend(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
       if (own) {
         addAction("編輯", false, function(){ editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); try { input.focus({ preventScroll:!!input.closest('.comment-sheet') }); } catch(err){ input.focus(); } });
         addAction("刪除", true, function(){
-          openConfirmSheet({ title:"刪除這則留言？", body:"刪除後這則留言會完全消失；引用它的回覆會顯示「原留言已刪除」。", confirmLabel:"刪除", danger:true,
+          openConfirmSheet({ title:"刪除這則留言？", body:hasReplies ? "這則留言下面還有回覆，刪除後會顯示「留言已刪除」，等回覆都刪除後才會完全消失。" : "刪除後這則留言會完全消失。", confirmLabel:"刪除", danger:true,
             onConfirm:function(){
               var now = new Date().toISOString();
               if (!c.synced && c.pending) {
@@ -2407,7 +2405,7 @@
       backdrop.addEventListener("contextmenu", function(e){ e.preventDefault(); });
       document.body.appendChild(backdrop);
       var rect = bubble.getBoundingClientRect(), menuW = menu.offsetWidth, menuH = menu.offsetHeight;
-      var left = own ? rect.right - menuW : rect.left;
+      var left = rect.left;
       left = Math.max(8, Math.min(left, window.innerWidth - menuW - 8));
       var top = rect.top - menuH - 8;
       if (top < 8) top = rect.bottom + 8;
@@ -2418,7 +2416,7 @@
       if (first) { try { first.focus({ preventScroll:true }); } catch(e){ first.focus(); } }
       if (navigator.vibrate) navigator.vibrate(10);
     }
-    function attachCommentLongPress(el, bubble, c, own){
+    function attachCommentLongPress(el, bubble, c, own, hasReplies){
       var timer = null, startX = 0, startY = 0, suppressClickUntil = 0;
       function cancel(){
         if (timer) { clearTimeout(timer); timer = null; }
@@ -2432,7 +2430,7 @@
           timer = null;
           suppressClickUntil = Date.now() + 700;
           el.classList.add("pressing");
-          openCommentMenu(c, own, bubble);
+          openCommentMenu(c, own, bubble, hasReplies);
         }, 400);
       });
       bubble.addEventListener("pointermove", function(e){
@@ -2446,100 +2444,94 @@
       bubble.addEventListener("contextmenu", function(e){
         e.preventDefault();
         suppressClickUntil = Date.now() + 700;
-        openCommentMenu(c, own, bubble);
+        openCommentMenu(c, own, bubble, hasReplies);
       });
       bubble.addEventListener("keydown", function(e){
         if (e.target !== bubble) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCommentMenu(c, own, bubble); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCommentMenu(c, own, bubble, hasReplies); }
       });
     }
     if (!document._commentMenuEsc) {
       document._commentMenuEsc = true;
       document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeCommentMenu(); });
     }
-    function commentEl(c, allById, grouped){
+    function commentEl(c, opts){
+      opts = opts || {};
       var own = !!(identity() && c.authorEmail === identity());
-      var el = $('<div class="comment' + (own ? " own" : "") + (grouped ? " grouped" : "") + '"></div>');
+      var deleted = c.status === "deleted";
+      var el = $('<div class="comment' + (deleted ? " deleted" : "") + '"></div>');
       el.setAttribute("data-comment-id", c.id);
-      if (!own) {
-        var av = $('<div class="comment-avatar"></div>');
-        if (!grouped) av.innerHTML = commentAvatarHtml(c);
-        el.appendChild(av);
-      }
+      var av = $('<div class="comment-avatar"></div>');
+      if (!deleted) av.innerHTML = commentAvatarHtml(c);
+      el.appendChild(av);
       var main = $('<div class="comment-main"></div>');
-      if (!own && !grouped) {
-        var author = $('<div class="comment-author"></div>');
+      if (!deleted) {
+        var head = $('<div class="comment-head"></div>');
+        var author = $('<span class="comment-author"></span>');
         author.textContent = commentAuthorName(c);
-        main.appendChild(author);
-      }
-      var bubble = $('<div class="comment-bubble"></div>');
-      if (c.parentId) {
-        var quoted = allById[c.parentId];
-        if (quoted && quoted.status !== "deleted") {
-          var quote = $('<button type="button" class="comment-quote"></button>');
-          quote.innerHTML = "<b>" + esc(commentAuthorName(quoted)) + "</b>" + esc(quoted.body);
-          quote.setAttribute("aria-label", "跳到引用的原留言");
-          quote.addEventListener("click", function(){
-            var target = list.querySelector('[data-comment-id="' + CSS.escape(quoted.id) + '"]');
-            if (!target) return;
-            target.scrollIntoView({ block:"center", behavior:"smooth" });
-            target.classList.add("flash");
-            setTimeout(function(){ target.classList.remove("flash"); }, 1400);
-          });
-          bubble.appendChild(quote);
-        } else {
-          var gone = $('<div class="comment-quote deleted">原留言已刪除</div>');
-          bubble.appendChild(gone);
-        }
+        head.appendChild(author);
+        var edited = c.updatedAt && c.updatedAt !== c.createdAt;
+        var meta = $('<span class="comment-meta"></span>');
+        meta.textContent = [commentTimeLabel(c), edited ? "已編輯" : "", c.pending ? "待同步" : ""].filter(Boolean).join("・");
+        head.appendChild(meta);
+        main.appendChild(head);
       }
       var body = $('<div class="comment-body"></div>');
-      body.textContent = c.body;
-      bubble.appendChild(body);
-      bubble.setAttribute("tabindex", "0");
-      bubble.setAttribute("aria-haspopup", "menu");
-      bubble.setAttribute("aria-label", commentAuthorName(c) + "的訊息，" + commentTimeLabel(c) + "，長按開啟操作");
-      var bubbleRow = $('<div class="comment-bubble-row"></div>');
-      bubbleRow.appendChild(bubble);
-      var edited = c.updatedAt && c.updatedAt !== c.createdAt;
-      var meta = $('<div class="comment-meta"></div>');
-      [commentTimeLabel(c), edited ? "已編輯" : "", c.pending ? "待同步" : ""].filter(Boolean).forEach(function(text){
-        var line = document.createElement("span"); line.textContent = text; meta.appendChild(line);
-      });
-      bubbleRow.appendChild(meta);
-      main.appendChild(bubbleRow);
-      attachCommentLongPress(el, bubble, c, own);
+      body.textContent = deleted ? "留言已刪除" : c.body;
+      if (!deleted) {
+        body.setAttribute("tabindex", "0");
+        body.setAttribute("aria-haspopup", "menu");
+        body.setAttribute("aria-label", commentAuthorName(c) + "的留言，" + commentTimeLabel(c) + "，長按開啟操作");
+        attachCommentLongPress(el, body, c, own, !!opts.hasReplies);
+      }
+      main.appendChild(body);
       el.appendChild(main);
       return el;
     }
     var _commentsFirstRefresh = true;
     function refresh(){
-      closeCommentMenu(); // 同步重畫後不留指向舊氣泡位置的選單
-      var all = commentsFor(targetType, targetId);
+      closeCommentMenu(); // 同步重畫後不留指向舊留言位置的選單
+      var all = commentsFor(targetType, targetId); // 由舊到新
       var allById = {};
       all.forEach(function(c){ allById[c.id] = c; });
-      var visible = all.filter(function(c){ return c.status !== "deleted"; });
+      // 歸串：parent 指向回覆（舊對話模式引用）時往上找到主留言；parent 不存在則自己當主留言
+      function rootOf(c){
+        var seen = {}, cur = c;
+        while (cur.parentId && allById[cur.parentId] && !seen[cur.id]) { seen[cur.id] = true; cur = allById[cur.parentId]; }
+        return cur;
+      }
+      var threads = {}, roots = [];
+      all.forEach(function(c){
+        var root = rootOf(c);
+        if (!threads[root.id]) { threads[root.id] = { root:root, replies:[] }; roots.push(threads[root.id]); }
+        if (c.id !== root.id) { c._rootId = root.id; threads[root.id].replies.push(c); }
+        else c._rootId = root.id;
+      });
+      // 只留看得到的串：主留言未刪，或主留言已刪但還有未刪回覆（顯示「留言已刪除」占位）
+      var visibleThreads = roots.filter(function(t){
+        t.replies = t.replies.filter(function(r){ return r.status !== "deleted"; });
+        return t.root.status !== "deleted" || t.replies.length > 0;
+      });
+      visibleThreads.sort(function(a,b){ // 主留言最新在上
+        return a.root.createdAt > b.root.createdAt ? -1 : a.root.createdAt < b.root.createdAt ? 1 : (a.root.id > b.root.id ? -1 : 1);
+      });
       var inSheet = !!box.closest(".comment-sheet");
-      var nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 90;
       var oldTop = list.scrollTop;
       list.innerHTML = "";
-      if (!visible.length) list.innerHTML = "<div class='comments-empty'>還沒有對話，寫下第一則吧</div>";
-      var lastDate = "", prev = null;
-      visible.forEach(function(c){
-        var dateLabel = commentDateLabel(c);
-        if (dateLabel && dateLabel !== lastDate) {
-          var sep = $('<div class="comment-date"></div>');
-          sep.textContent = dateLabel;
-          list.appendChild(sep);
-          lastDate = dateLabel; prev = null;
+      if (!visibleThreads.length) list.innerHTML = "<div class='comments-empty'>還沒有留言，寫下第一則吧</div>";
+      visibleThreads.forEach(function(t){
+        var thread = $('<div class="comment-thread"></div>');
+        thread.appendChild(commentEl(t.root, { hasReplies:t.replies.length > 0 }));
+        if (t.replies.length) {
+          var replies = $('<div class="comment-replies"></div>');
+          t.replies.forEach(function(r){ replies.appendChild(commentEl(r)); }); // 回覆由舊到新
+          thread.appendChild(replies);
         }
-        var grouped = !!(prev && prev.authorEmail === c.authorEmail &&
-          Math.abs(new Date(c.createdAt) - new Date(prev.createdAt)) <= 5 * 60 * 1000);
-        list.appendChild(commentEl(c, allById, grouped));
-        prev = c;
+        list.appendChild(thread);
       });
       if (inSheet) {
-        if (_commentsFirstRefresh || nearBottom) {
-          requestAnimationFrame(function(){ list.scrollTop = list.scrollHeight; });
+        if (_commentsFirstRefresh) {
+          requestAnimationFrame(function(){ list.scrollTop = list.scrollHeight; }); // 開啟停在最舊（最新在上，最舊在底部）
         } else {
           list.scrollTop = oldTop; // 編輯／刪除／同步重畫保留原本位置
         }
@@ -2754,7 +2746,7 @@
     sheet.addEventListener("focusout", onFocusOut);
     sheet.addEventListener("transitionend", onSheetTransitionEnd);
     setTimeout(function(){ if (!closed) sheet.classList.add("settled"); }, 400); // transitionend 未觸發的保底
-    requestAnimationFrame(function(){ var l = sheet.querySelector(".comments-list"); if (l) l.scrollTop = l.scrollHeight; }); // 對話開啟捲到最新
+    requestAnimationFrame(function(){ var l = sheet.querySelector(".comments-list"); if (l) l.scrollTop = l.scrollHeight; }); // 留言板開啟停在最舊（最新在上）
     if (token()) fetchComments();
   }
 
@@ -4558,7 +4550,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能對話：點卡片底列的留言圖示會打開置底面板，料理頁下方也有對話區。訊息依時間由舊到新排列、新的在下方，開啟時捲到最新；自己的訊息靠右、別人的靠左。長按訊息可以引用回覆，引用會指向原留言，但新訊息仍接在最新訊息後面；長按自己的留言可以編輯（會標示已編輯）或刪除；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示會打開置底面板，料理頁下方也有留言區。主留言最新在上、開啟面板時停在最舊；長按留言可以回覆，回覆接在該則主留言下方（單層，不再往下分層）。長按自己的留言可以編輯（會標示已編輯）或刪除；回覆與沒有回覆的主留言刪除後完全消失，有回覆的主留言刪除後會顯示「留言已刪除」，等回覆都刪除後才消失。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -4735,7 +4727,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v292</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v293</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4942,7 +4934,7 @@
       shareBtn.addEventListener("click", function(){ shareRecipe(r); });
 
       var commentsSec = $('<section class="detail-comments"></section>');
-      commentsSec.innerHTML = "<h3>對話</h3>";
+      commentsSec.innerHTML = "<h3>留言</h3>";
       commentsSec.appendChild(buildCommentsBox("recipe", r.id, r.title));
       d.appendChild(commentsSec);
       app.appendChild(d);
