@@ -170,10 +170,16 @@
   .comment-author{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
   .comment-meta{color:var(--muted);font-size:11px;white-space:nowrap}
   .comment-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:15px}
-  .comment-actions{display:flex;gap:2px;margin-top:3px;margin-left:-8px}
-  .comment-actions button{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;padding:5px 8px;border-radius:999px;cursor:pointer;min-height:30px}
+  .comment-actions{display:flex;align-items:center;gap:2px;margin-top:1px;margin-left:-7px}
+  .comment-actions>button,.comment-more-wrap>button{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;padding:5px 7px;border-radius:999px;cursor:pointer;min-width:38px;min-height:32px;display:inline-flex;align-items:center;justify-content:center}
+  .comment-actions button svg{width:18px;height:18px;flex:none}
   .comment-actions button:active{opacity:.6}
-  .comment-actions button.danger{color:#c0392b}
+  .comment-more-wrap{position:relative;display:inline-flex}
+  .comment-menu{position:absolute;left:0;top:calc(100% + 2px);z-index:30;min-width:132px;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.28)}
+  .comment-menu.up{top:auto;bottom:calc(100% + 2px)}
+  .comment-menu button{appearance:none;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;width:100%;padding:9px 11px;border-radius:9px;cursor:pointer;text-align:left;min-height:38px}
+  .comment-menu button:active{background:var(--line)}
+  .comment-menu button.danger{color:#c0392b}
   .comment.deleted .comment-body{color:var(--muted);font-style:italic}
   .comment-replies{margin:10px 0 0 16px;padding-left:14px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:12px}
   .comment-replies .comment-avatar{width:26px}
@@ -1084,6 +1090,8 @@
   var TRASH_ICON = btnIcon('<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/>');
   var SMILE_ICON = btnIcon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.8 1.1 2 1.7 3.5 1.7s2.7-.6 3.5-1.7"/><circle cx="9" cy="10" r=".6" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".6" fill="currentColor" stroke="none"/>');
   var COMMENT_ICON = btnIcon('<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/>');
+  var REPLY_ICON = btnIcon('<path d="m9 14-5-5 5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>');
+  var MORE_ICON = btnIcon('<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>');
   var MENU_BOOK_ICON = btnIcon('<path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/>');
   var LOGOUT_ICON = btnIcon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>');
   function setMenuItem(id, active, keepUndo){
@@ -2083,7 +2091,7 @@
 
   // ===== 留言（comments 分頁一則一列）=====
   // 料理與已存菜單共用傳統留言板：單層回覆、主留言最新在上（回覆在主留言下依時間由舊到新），
-  // 置底面板開啟停在頂部、最新先出現；回覆／編輯／刪除為留言下方常駐小按鈕。parent_id 指向主留言 id；舊對話模式指向回覆的 parent
+  // 置底面板開啟停在頂部、最新先出現；回覆為留言下方 icon，自己的編輯／刪除收進「⋯」選單。parent_id 指向主留言 id；舊對話模式指向回覆的 parent
   // 顯示與再回覆時一律歸到其主留言，不改遠端資料。刪除清空 body 並留 status=deleted 同步墓碑：
   // 回覆與無回覆的主留言完全消失；有回覆的主留言顯示「留言已刪除」，回覆都刪除後才消失。
   // 離線先存本機 pending，同步時依 id 對照遠端：已有列就覆寫該列、沒有才 append，
@@ -2401,17 +2409,49 @@
       main.appendChild(body);
       if (!deleted) {
         var actions = $('<div class="comment-actions"></div>');
-        function addBtn(label, danger, fn){
-          var b = $('<button type="button"' + (danger ? ' class="danger"' : "") + "></button>");
-          b.textContent = label;
-          b.setAttribute("aria-label", label + "：" + commentAuthorName(c) + "的留言");
-          b.addEventListener("click", fn);
-          actions.appendChild(b);
-        }
-        addBtn("回覆", false, function(){ startReply(c); });
+        var replyBtn = $('<button type="button" title="回覆"></button>');
+        replyBtn.innerHTML = REPLY_ICON;
+        replyBtn.setAttribute("aria-label", "回覆：" + commentAuthorName(c) + "的留言");
+        replyBtn.addEventListener("click", function(){ startReply(c); });
+        actions.appendChild(replyBtn);
         if (own) {
-          addBtn("編輯", false, function(){ startEdit(c); });
-          addBtn("刪除", true, function(){ startDelete(c, !!opts.hasReplies); });
+          var wrap = $('<span class="comment-more-wrap"></span>');
+          var moreBtn = $('<button type="button" title="更多" aria-haspopup="menu" aria-expanded="false"></button>');
+          moreBtn.innerHTML = MORE_ICON;
+          moreBtn.setAttribute("aria-label", "更多操作：自己的留言");
+          var menu = $('<div class="comment-menu" role="menu" style="display:none"></div>');
+          function closeMenu(){
+            menu.style.display = "none";
+            moreBtn.setAttribute("aria-expanded", "false");
+            document.removeEventListener("pointerdown", onOutside, true);
+            document.removeEventListener("keydown", onEsc, true);
+          }
+          function onOutside(e){ if (!wrap.contains(e.target)) closeMenu(); }
+          function onEsc(e){ if (e.key === "Escape") closeMenu(); }
+          function addItem(label, danger, fn){
+            var b = $('<button type="button" role="menuitem"' + (danger ? ' class="danger"' : "") + "></button>");
+            b.textContent = label;
+            b.addEventListener("click", function(){ closeMenu(); fn(); });
+            menu.appendChild(b);
+          }
+          addItem("編輯", false, function(){ startEdit(c); });
+          addItem("刪除", true, function(){ startDelete(c, !!opts.hasReplies); });
+          moreBtn.addEventListener("click", function(e){
+            e.stopPropagation();
+            var opening = menu.style.display === "none";
+            document.querySelectorAll(".comment-menu").forEach(function(m){ m.style.display = "none"; });
+            document.querySelectorAll(".comment-more-wrap>button").forEach(function(b){ b.setAttribute("aria-expanded", "false"); });
+            if (!opening) { closeMenu(); return; }
+            var r = moreBtn.getBoundingClientRect();
+            menu.classList.toggle("up", r.bottom + 112 > window.innerHeight && r.top > 112);
+            menu.style.display = "";
+            moreBtn.setAttribute("aria-expanded", "true");
+            document.addEventListener("pointerdown", onOutside, true);
+            document.addEventListener("keydown", onEsc, true);
+          });
+          wrap.appendChild(moreBtn);
+          wrap.appendChild(menu);
+          actions.appendChild(wrap);
         }
         main.appendChild(actions);
       }
@@ -4479,7 +4519,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示會打開置底面板，料理頁下方也有留言區。主留言最新在上、開啟面板時最新先出現；每則留言下方有「回覆」小按鈕，回覆接在該則主留言下方（單層，不再往下分層）。自己的留言下方另有「編輯」（會標示已編輯）與「刪除」小按鈕；回覆與沒有回覆的主留言刪除後完全消失，有回覆的主留言刪除後會顯示「留言已刪除」，等回覆都刪除後才消失。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示會打開置底面板，料理頁下方也有留言區。主留言最新在上、開啟面板時最新先出現；每則留言下方有回覆圖示，回覆接在該則主留言下方（單層，不再往下分層）。自己的留言下方另有「⋯」選單，裡面是「編輯」（會標示已編輯）與「刪除」；回覆與沒有回覆的主留言刪除後完全消失，有回覆的主留言刪除後會顯示「留言已刪除」，等回覆都刪除後才消失。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -4656,7 +4696,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v294</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v295</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
