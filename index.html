@@ -111,6 +111,28 @@
   .mark-sheet-btn:active{opacity:.65}
   .mark-sheet-list{height:155px;flex:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent)} /* 固定預留 2.5 條名單（小 icon 一行後每條約 62px，露出半條暗示下面還有項目）；最下方 30px 漸層淡出邊界，增減反應面板高度不變、通知條位置不跳 */
   .mark-sheet-list::after{content:"";flex:none;height:30px} /* 名單末尾留白等於淡出高度：滑到底時最後一條停在淡出區上方，不被漸層遮住 */
+  .sheet.people-sheet{display:flex;flex-direction:column;overflow:hidden}
+  .people-sheet-list{max-height:155px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent)} /* 人名清單與反應者清單一樣限高捲動、最底下 30px 漸層淡出 */
+  .people-sheet-list::after{content:"";flex:none;height:30px} /* 末尾留白等於淡出高度：滑到底最後一人停在淡出區上方、不在模糊範圍 */
+  .cal-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+  .cal-title{font-size:17px;font-weight:700}
+  .cal-nav{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);width:38px;height:38px;border-radius:999px;font-size:18px;cursor:pointer}
+  .cal-nav:active{opacity:.65}
+  .cal-week,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cal-week span{text-align:center;font-size:12px;color:var(--muted);padding:2px 0 6px}
+  .cal-day{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;height:46px;border-radius:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0}
+  .cal-day .cal-num{font-size:15px;line-height:1.15;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px}
+  .cal-day.has{color:var(--ink);font-weight:700}
+  .cal-day.has .cal-num{background:var(--chip)}
+  .cal-day .cal-dot{width:5px;height:5px;border-radius:999px;background:var(--accent);visibility:hidden}
+  .cal-day.has .cal-dot{visibility:visible}
+  .cal-day.today .cal-num{box-shadow:inset 0 0 0 1.5px var(--accent)}
+  .cal-day.on .cal-num{background:var(--accent);color:var(--accent-ink)}
+  .cal-day:disabled{cursor:default;opacity:.55}
+  .cal-day.blank{visibility:hidden}
+  .cal-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+  .cal-legend{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+  .cal-legend i{width:6px;height:6px;border-radius:999px;background:var(--accent);display:inline-block}
   .mark-person .mark-person-main{flex:1;min-width:0;display:flex;flex-direction:column}
   .mark-person .mark-person-text{padding-top:4px;overflow-wrap:anywhere}
   .mark-person .mark-person-icons{align-self:flex-start;display:flex;gap:2px;margin-top:3px;color:var(--muted)} /* 左邊與名字對齊的小排已點反應，往下留間距不與敘述黏在一起 */
@@ -705,6 +727,7 @@
   }
   function timeMatch(dateStr, range){
     if (!range) return true;
+    if (range.indexOf("date:") === 0) return String(dateStr || "").slice(0,10) === range.slice(5); // 指定日期：使用日期剛好是那一天
     var dm = String(dateStr || "").match(/^\d{4}-\d{2}-\d{2}/);
     var d = dm ? new Date(dm[0] + "T00:00:00") : new Date(dateStr);
     if (isNaN(d)) return false;
@@ -1471,12 +1494,12 @@
     var prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function closeOverlay(){ closeOverlayAnimated(overlay, function(){ document.body.style.overflow = prevOverflow; }); }
-    var sheet = $('<div class="sheet" role="dialog" aria-modal="true"></div>');
+    var sheet = $('<div class="sheet people-sheet" role="dialog" aria-modal="true"></div>');
     sheet.style.position = "relative";
     sheet.setAttribute("aria-label", title);
-    sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3>" + esc(title) + "</h3>";
+    sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3 style='flex:none;padding-right:36px'>" + esc(title) + "</h3>";
     sheet.querySelector("button").addEventListener("click", closeOverlay);
-    var list = $('<div class="mark-people-list"></div>');
+    var list = $('<div class="mark-people-list people-sheet-list"></div>'); // 限高捲動＋底部漸層，與反應者清單一樣
     if (!people.length) list.innerHTML = "<div class='hint'>目前沒有人</div>";
     people.forEach(function(x){
       var row = $('<div class="mark-person"></div>');
@@ -1656,6 +1679,74 @@
     btns.forEach(function(b, i){ if (i >= show) b.style.display = "none"; });
     row._hiddenMarks = (row._presentMarks || []).slice(show);
     if (!row._hiddenMarks.length && !row._mergedMarks && ellipsis) ellipsis.style.display = "none";
+  }
+
+  // 指定日期行事曆：標記有已存菜單（使用日期）的日子，點該日篩選；沒菜單的日期不可選
+  function openHistoryCalendar(){
+    var counts = {}; // YYYY-MM-DD -> 幾份已存菜單在那天使用
+    activeHistory().forEach(function(e){
+      var seen = {};
+      (e.uses || []).forEach(function(u){
+        var d = String(u.date || "").slice(0,10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && !seen[d]) { seen[d] = 1; counts[d] = (counts[d] || 0) + 1; }
+      });
+    });
+    var selected = state.historyFilter.indexOf("date:") === 0 ? state.historyFilter.slice(5) : "";
+    var dates = Object.keys(counts).sort();
+    var anchor = selected || dates[dates.length - 1] || "";
+    var now = new Date();
+    var viewY = anchor ? +anchor.slice(0,4) : now.getFullYear();
+    var viewM = anchor ? +anchor.slice(5,7) - 1 : now.getMonth();
+    var todayStr = now.getFullYear() + "-" + ("0" + (now.getMonth()+1)).slice(-2) + "-" + ("0" + now.getDate()).slice(-2);
+    var overlay = $('<div class="overlay"></div>');
+    var prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function closeOverlay(){ closeOverlayAnimated(overlay, function(){ document.body.style.overflow = prevOverflow; }); }
+    var sheet = $('<div class="sheet" role="dialog" aria-modal="true" aria-label="指定日期"></div>');
+    sheet.style.position = "relative";
+    sheet.innerHTML = "<button aria-label='關閉' style='position:absolute;top:10px;right:12px;border:0;background:transparent;color:inherit;font-size:22px;line-height:1'>×</button><h3>指定日期</h3>";
+    sheet.querySelector("button").addEventListener("click", closeOverlay);
+    var head = $('<div class="cal-head"></div>');
+    var prevBtn = $('<button type="button" class="cal-nav" aria-label="上個月">‹</button>');
+    var titleEl = $('<div class="cal-title"></div>');
+    var nextBtn = $('<button type="button" class="cal-nav" aria-label="下個月">›</button>');
+    head.appendChild(prevBtn); head.appendChild(titleEl); head.appendChild(nextBtn);
+    var week = $('<div class="cal-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>');
+    var grid = $('<div class="cal-grid"></div>');
+    var foot = $('<div class="cal-foot"></div>');
+    foot.innerHTML = "<span class='cal-legend'><i></i>有已存菜單</span>";
+    var footBtns = $('<span style="display:inline-flex;gap:8px"></span>');
+    var todayBtn = $('<button type="button" class="icon-btn">今天</button>');
+    todayBtn.addEventListener("click", function(){ viewY = now.getFullYear(); viewM = now.getMonth(); fill(); });
+    footBtns.appendChild(todayBtn);
+    if (selected) {
+      var clearBtn = $('<button type="button" class="icon-btn">全部日期</button>');
+      clearBtn.addEventListener("click", function(){ state.historyFilter = ""; closeOverlay(); render(); });
+      footBtns.appendChild(clearBtn);
+    }
+    foot.appendChild(footBtns);
+    sheet.appendChild(head); sheet.appendChild(week); sheet.appendChild(grid); sheet.appendChild(foot);
+    function fill(){
+      titleEl.textContent = viewY + " 年 " + (viewM + 1) + " 月";
+      grid.innerHTML = "";
+      var first = new Date(viewY, viewM, 1), startDow = first.getDay();
+      var days = new Date(viewY, viewM + 1, 0).getDate();
+      for (var i = 0; i < 42; i++) { // 固定六列，換月面板高度不跳
+        var dayNum = i - startDow + 1;
+        if (dayNum < 1 || dayNum > days) { grid.appendChild($('<span class="cal-day blank" aria-hidden="true"></span>')); continue; }
+        var ds = viewY + "-" + ("0" + (viewM+1)).slice(-2) + "-" + ("0" + dayNum).slice(-2);
+        var n = counts[ds] || 0;
+        var b = $('<button type="button" class="cal-day' + (n ? " has" : "") + (ds === todayStr ? " today" : "") + (ds === selected ? " on" : "") + '"' + (n ? "" : " disabled") + ' aria-label="' + viewY + " 年 " + (viewM+1) + " 月 " + dayNum + " 日" + (n ? "，" + n + " 份已存菜單，點按只看這一天" : "，沒有已存菜單") + '"><span class="cal-num">' + dayNum + '</span><span class="cal-dot"></span></button>');
+        if (n) b.addEventListener("click", (function(d){ return function(){ state.historyFilter = "date:" + d; closeOverlay(); render(); }; })(ds));
+        grid.appendChild(b);
+      }
+    }
+    prevBtn.addEventListener("click", function(){ viewM--; if (viewM < 0) { viewM = 11; viewY--; } fill(); });
+    nextBtn.addEventListener("click", function(){ viewM++; if (viewM > 11) { viewM = 0; viewY++; } fill(); });
+    fill();
+    overlay.appendChild(sheet);
+    overlay.addEventListener("click", function(e){ if (e.target === overlay) closeOverlay(); });
+    document.body.appendChild(overlay);
   }
   function savedLikeBtn(entry, card){
     var people = savedLikePeople(entry.id), n = people.length, on = ownSavedLikeOn(entry.id);
@@ -3619,7 +3710,7 @@
       aboutSection("菜單與採買",
         "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。搭配不錯的菜單按「儲存」存進已存菜單，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推（目前是假按鈕，點了會提示尚未開放），加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期可同時選）可只看被喜歡的已存菜單。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推（目前是假按鈕，點了會提示尚未開放），加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -3796,7 +3887,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v266</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v267</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4099,10 +4190,17 @@
       likeFb.addEventListener("click", function(){ state.historyLikedOnly = !state.historyLikedOnly; render(); });
       filterBar.appendChild(likeFb); // 「喜歡」放篩選第一項，與日期是兩組可同時生效的條件，分隔線＋讚圖示區分
       filterBar.appendChild($('<span class="hist-filter-sep" aria-hidden="true"></span>'));
-      [["全部日期",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].forEach(function(pr){
+      var isSpecificDate = state.historyFilter.indexOf("date:") === 0;
+      [["全部日期",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].forEach(function(pr, idx){
         var fb = $('<button class="tag' + (state.historyFilter === pr[1] ? " on" : "") + '">' + pr[0] + "</button>");
         fb.addEventListener("click", function(){ state.historyFilter = pr[1]; render(); });
         filterBar.appendChild(fb);
+        if (idx === 0) { // 「指定日期」放在全部日期後面，點開行事曆標記有菜單的日期
+          var calLabel = isSpecificDate ? "指定日期・" + (+state.historyFilter.slice(10,12)) + "/" + (+state.historyFilter.slice(13,15)) : "指定日期";
+          var calFb = $('<button class="tag' + (isSpecificDate ? " on" : "") + '" aria-haspopup="dialog">' + calLabel + "</button>");
+          calFb.addEventListener("click", function(){ openHistoryCalendar(); });
+          filterBar.appendChild(calFb);
+        }
       });
       app.appendChild(filterBar);
       var entries = activeHistory().filter(function(e){
@@ -4115,7 +4213,7 @@
         if (la !== lb) return la < lb ? 1 : -1;
         return (a.updatedAt||"") < (b.updatedAt||"") ? 1 : -1;
       });
-      if (!entries.length) app.appendChild($('<div class="empty">' + (state.historyLikedOnly ? (state.historyFilter ? "這個區間沒有被喜歡的已存菜單。" : "還沒有被喜歡的已存菜單。") : state.historyFilter ? "這個區間沒有已存菜單。" : "還沒有已存菜單。在菜單頁按「儲存」。") + "</div>"));
+      if (!entries.length) app.appendChild($('<div class="empty">' + (state.historyLikedOnly ? (state.historyFilter ? (isSpecificDate ? "這一天沒有被喜歡的已存菜單。" : "這個區間沒有被喜歡的已存菜單。") : "還沒有被喜歡的已存菜單。") : state.historyFilter ? (isSpecificDate ? "這一天沒有已存菜單。" : "這個區間沒有已存菜單。") : "還沒有已存菜單。在菜單頁按「儲存」。") + "</div>"));
       entries.forEach(function(entry){
         var card = $('<div class="card" style="display:block"></div>');
         var titleRow = $('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"></div>');
