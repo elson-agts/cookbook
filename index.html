@@ -120,10 +120,10 @@
   .cal-nav:active{opacity:.65}
   .cal-week,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
   .cal-week span{text-align:center;font-size:12px;color:var(--muted);padding:2px 0 6px}
-  .cal-day{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;height:46px;border-radius:12px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0}
+  .cal-day{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;height:46px;border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;position:relative}
   .cal-day .cal-num{font-size:15px;line-height:1.15;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px}
   .cal-day.has{color:var(--ink);font-weight:700}
-  .cal-day .cal-dot{width:5px;height:5px;border-radius:999px;background:var(--accent);visibility:hidden}
+  .cal-day .cal-dot{width:6px;height:6px;border-radius:999px;background:var(--accent);visibility:hidden;position:absolute;top:5px;left:calc(50% + 11px)}
   .cal-day.has .cal-dot{visibility:visible}
   .cal-day.today .cal-num{box-shadow:inset 0 0 0 1.5px var(--accent)}
   .cal-day.on .cal-num{background:var(--accent);color:var(--accent-ink)}
@@ -1733,7 +1733,7 @@
       grid.innerHTML = "";
       var first = new Date(viewY, viewM, 1), startDow = first.getDay();
       var days = new Date(viewY, viewM + 1, 0).getDate();
-      var cells = Math.ceil((startDow + days) / 7) * 7; // 只排該月需要的週數，不留整列空白（換月時面板高度隨週數增減）
+      var cells = 42; // 固定六列：撤回拿掉空白列，換月時面板高度不變、‹ › 不跳
       for (var i = 0; i < cells; i++) {
         var dayNum = i - startDow + 1;
         if (dayNum < 1 || dayNum > days) { grid.appendChild($('<span class="cal-day blank" aria-hidden="true"></span>')); continue; }
@@ -3890,7 +3890,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v271</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v272</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
