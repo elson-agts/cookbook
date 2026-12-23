@@ -61,7 +61,7 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 ## comments 分頁（留言）
 
-- 表頭：`id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id`。網站同步留言用，一則留言一列：料理（`target_type=recipe`）與已存菜單（`saved_menu`）共用，`parent_id` 只指向主留言（單層回覆）。刪除是 `status=deleted` 占位列（body 清空、回覆保留），不是刪列。agent 不要手動改動、不要刪列；舊 Sheet 沒有這個分頁是正常的，網站需要時會自己建立，讀取以 1000 列分段連續讀。
+- 表頭：`id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id`。網站同步留言用，一則留言一列：料理（`target_type=recipe`）與已存菜單（`saved_menu`）共用，`parent_id` 是引用回覆指向的原留言 id，回覆本身依時間接在最新訊息後。刪除是 `status=deleted` 同步墓碑（body 清空、畫面完全消失，引用它的回覆顯示原留言已刪除），不是刪列。agent 不要手動改動、不要刪列；舊 Sheet 沒有這個分頁是正常的，網站需要時會自己建立，讀取以 1000 列分段連續讀。
 
 ## 工作流程
 
