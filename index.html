@@ -170,7 +170,7 @@
   @keyframes comments-slide-in{from{transform:translate3d(100%,0,0)}to{transform:translate3d(0,0,0)}}
   @media (prefers-reduced-motion:reduce){.comments-page.enter{animation:none}}
   body:has(.comments-page.enter){overflow-x:hidden} /* 滑入期間裁掉右側溢出，不出現橫向捲動 */
-  .comments-page-top{flex:none;padding:12px 16px 0}
+  .comments-page-top{flex:none;padding:14px 16px 0} /* 與其他頁 main 上內距 14px 對齊：返回按鈕位置全站一致，點擊返回不跳 */
   .comments-page-head{flex:none;padding:10px 16px 12px;border-bottom:1px solid var(--line);cursor:default}
   .comments-page-head.card{background:transparent;border:0;border-radius:0;box-shadow:none;margin:0}
   .comments-page-head.card.recipe-card{padding:10px 16px 10px}
@@ -5396,7 +5396,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v342</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v343</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5631,9 +5631,20 @@
           var st = historyRecipeStatus(id);
           var t = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
           var lab = st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "";
-          var chip = $('<span class="hist-dish' + (st === "deleted" ? " deleted" : st === "archived" ? " archived" : "") + '"></span>');
-          chip.innerHTML = "<span class='hist-dish-inner'>" + esc(t) + (lab ? "<span class='hist-dish-state'>" + lab + "</span>" : "") + "</span>";
-          dBox.appendChild(chip);
+          if (st === "deleted") {
+            var chip = $('<span class="hist-dish deleted"></span>');
+            chip.innerHTML = "<span class='hist-dish-inner'>" + esc(t) + "<span class='hist-dish-state'>" + lab + "</span></span>";
+            dBox.appendChild(chip);
+          } else {
+            // 與已存菜單頁相同：料理名可點進詳細頁（已封存也可點），返回回留言頁
+            var dishBtn = $('<button type="button" class="hist-dish' + (st === "archived" ? " archived" : "") + '"></button>');
+            dishBtn.innerHTML = "<span class='hist-dish-inner'>" + esc(t) + (lab ? "<span class='hist-dish-state'>" + lab + "</span>" : "") + "</span>";
+            dishBtn.addEventListener("click", function(){
+              state.currentId = id; state.detailFrom = state.commentFrom || "history";
+              state.view = "detail"; render(); window.scrollTo(0,0);
+            });
+            dBox.appendChild(dishBtn);
+          }
         });
         ccard.appendChild(dBox);
         var likeRowC = $('<div class="marks-row"></div>');
