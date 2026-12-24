@@ -158,7 +158,8 @@
   .page-comments{flex:1;min-height:0;display:flex;flex-direction:column;cursor:default;text-align:left}
   .page-comments .comments-box{flex:1;min-height:0}
   .page-comments .comments-list{flex:1;min-height:0;max-height:none;overscroll-behavior:contain;padding:4px 16px 12px} /* 整頁留言：內層捲到底不接續外層（鍵盤開啟時外層微捲的來源之一） */
-  .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px)}
+  .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);touch-action:none} /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
+  .page-comments .comment-input{touch-action:pan-y;overscroll-behavior:contain}
   .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
   .chat-date{display:flex;justify-content:center;margin:14px 0 4px}
   .chat-date span{color:var(--muted);font-size:11px;background:var(--chip);border-radius:999px;padding:2px 10px}
@@ -992,10 +993,32 @@
       requestAnimationFrame(function(){ _kbLock.restoring = false; });
     }
   }, { passive:true });
+  // 輸入框附近是上一版漏網處：輸入框／訊息條原本整區放行，垂直拖動就鏈到外層；
+  // 留言區在內容不夠捲（或已捲到頂／底）時放行也一樣。改為只放行「真的能往該方向內捲」的拖動，
+  // 訊息條只放行橫滑關閉，其餘（輸入列、送出鈕、選單、頁首空白）一律攔截。
+  var _kbTouch = { id:null, x:0, y:0 };
+  document.addEventListener("touchstart", function(e){
+    if (!_kbLock.active || !e.touches.length) return;
+    _kbTouch.id = e.touches[0].identifier; _kbTouch.x = e.touches[0].clientX; _kbTouch.y = e.touches[0].clientY;
+  }, { passive:true, capture:true });
   document.addEventListener("touchmove", function(e){
     if (!_kbLock.active) return;
-    var t = e.target;
-    if (t && t.closest && (t.closest(".page-comments .comments-list") || t.closest(".comment-input") || t.closest("#notify-stack") || t.closest(".comment-menu"))) return;
+    var t = e.target, touch = e.touches[0];
+    var dx = touch ? touch.clientX - _kbTouch.x : 0, dy = touch ? touch.clientY - _kbTouch.y : 0;
+    if (touch) { _kbTouch.x = touch.clientX; _kbTouch.y = touch.clientY; }
+    function canScroll(el){
+      if (!el || el.scrollHeight <= el.clientHeight + 1) return false;
+      if (dy < 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1; // 手指上滑、內容往下捲
+      if (dy > 0) return el.scrollTop > 1; // 手指下滑、內容往上捲
+      return true;
+    }
+    if (t && t.closest) {
+      var list = t.closest(".page-comments .comments-list");
+      if (list && canScroll(list)) return;
+      var input = t.closest(".page-comments .comment-input");
+      if (input && canScroll(input)) return;
+      if (t.closest("#notify-stack") && Math.abs(dx) > Math.abs(dy)) return; // 訊息條橫滑關閉照常，垂直拖動攔截
+    }
     if (e.cancelable) e.preventDefault();
   }, { passive:false, capture:true });
   window.addEventListener("resize", layoutNotifyStack);
@@ -4558,7 +4581,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v303</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v304</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
