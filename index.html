@@ -897,18 +897,20 @@
       // 以它當下的實際位置（rect）推算，訊息條跟著一起上推；不另外加鍵盤高度（會重複計算、推過頭）。
       var composer = document.querySelector(".page-comments .comment-composer");
       if (composer) {
-        var rectTop = composer.getBoundingClientRect().top;
         var vvOff = window.visualViewport ? window.visualViewport.offsetTop : 0;
-        // getBoundingClientRect 以 visual viewport 為原點：鍵盤開啟後 Safari 把可見區往下 pan
-        // （offsetTop>0），rect.top 會少掉 pan 的量。lift 以 layout viewport（innerHeight）推算，
-        // 必須把 offsetTop 加回來換成 layout 座標，否則輸入第一個字觸發重排時
-        // lift 多算整個 pan 量、訊息條跳到頁面頂部（真機實測，v309 起每次輸入都重排才現形）。
-        var cTop = rectTop + vvOff;
+        // 不量 composer 的 rect：iOS 鍵盤開啟後 rect.top 已扣掉 visual viewport 的 pan，
+        // 但輸入第一個字當下 offsetTop 卻回報 0，兩者不一致，v310 加回 offsetTop 仍算錯、
+        // 訊息條跳到頁面頂部（真機影片）。改用幾何推算：整頁高度由 visualViewport.height
+        // 決定（.comments-page 高 = vv 高 - header 高、貼在 header 下），輸入列底邊在
+        // layout 座標正好是 vv 高，頂邊 = vv 高 - 輸入列高。輸入列高含引用列與
+        // 自動變高的輸入框，offsetHeight 不受 pan／座標系影響。
+        var vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        var cTop = vvH - composer.offsetHeight;
         lift = Math.max(0, (window.innerHeight - stack._notifyBase) - (cTop - 8));
         var rowH2 = 35;
         Array.prototype.forEach.call(stack.children, function(el){ rowH2 = Math.max(rowH2, el._notifyH || 0); });
         lift = Math.min(lift, Math.max(0, window.innerHeight - stack._notifyBase - (vvOff + 12 + rowH2))); // 不跳出可見區頂部
-        stack._notifyAvail = rectTop - 24; // 輸入列上方（可見區內）放不下整疊時只顯示一條、其餘排隊
+        stack._notifyAvail = cTop - 24; // 輸入列上方放不下整疊時只顯示一條、其餘排隊
       } else {
         stack._notifyAvail = Infinity;
         lift = Math.max(0, (kb > 40 ? kb + 12 : 0) - stack._notifyBase);
@@ -4664,7 +4666,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v310</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v311</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
