@@ -978,10 +978,16 @@
     if (_commentsVvRaf) return;
     _commentsVvRaf = requestAnimationFrame(function(){
       _commentsVvRaf = 0;
-      var h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-      if (Math.abs(h - _commentsVvH) > 0.5) {
-        _commentsVvH = h;
-        document.documentElement.style.setProperty("--comments-vv-h", h.toFixed(2) + "px");
+      // 只在輸入框聚焦（鍵盤開啟）時才用 visualViewport 高度；未聚焦一律清掉變數回到 100dvh。
+      // 否則上一輪鍵盤的矮高度會殘留，剛打開整頁就只剩上半截、下方一大片空白。
+      if (!kbLockInput(document.activeElement)) {
+        if (_commentsVvH) { _commentsVvH = 0; document.documentElement.style.removeProperty("--comments-vv-h"); }
+      } else {
+        var h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        if (Math.abs(h - _commentsVvH) > 0.5) {
+          _commentsVvH = h;
+          document.documentElement.style.setProperty("--comments-vv-h", h.toFixed(2) + "px");
+        }
       }
       layoutNotifyStack();
     });
@@ -1008,7 +1014,7 @@
     if (!kbLockInput(e.target)) return;
     clearTimeout(_kbLock.releaseTimer);
     _kbLock.releaseTimer = setTimeout(function(){
-      if (!kbLockInput(document.activeElement)) _kbLock.active = false;
+      if (!kbLockInput(document.activeElement)) { _kbLock.active = false; syncCommentsViewport(); }
     }, 400);
   });
   window.addEventListener("scroll", function(){
@@ -4613,7 +4619,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v305</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v306</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5267,6 +5273,7 @@
       // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期下拉顯示 401 通知條。
       if (!hasLoggedInBefore()) { pulling=false; armed=false; return; }
       if (!token()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展時能立即開登入
+      if (state.view === "comments") { pulling=false; armed=false; return; } // 整頁留言往回捲看舊留言，不觸發下拉同步
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
       if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-panel,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
