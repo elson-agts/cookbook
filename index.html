@@ -893,14 +893,19 @@
       var composer = document.querySelector(".page-comments .comment-composer");
       if (composer) {
         var cTop = composer.getBoundingClientRect().top;
-        var vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-        lift = Math.max(0, (vvH - stack._notifyBase) - (cTop - 8));
-        stack._notifyAvail = cTop - 24; // 輸入列上方放不下整疊時只顯示一條、其餘排隊
+        // fixed 底邊以 layout viewport（innerHeight）為基準，lift 必須用 innerHeight 推算；
+        // 用 visualViewport.height 會少算整個鍵盤高度，訊息條留在原地被鍵盤蓋住（真機實測）。
+        lift = Math.max(0, (window.innerHeight - stack._notifyBase) - (cTop - 8));
+        stack._notifyAvail = cTop - (window.visualViewport ? window.visualViewport.offsetTop : 0) - 24; // 輸入列上方放不下整疊時只顯示一條、其餘排隊
       } else {
         stack._notifyAvail = Infinity;
         lift = Math.max(0, (kb > 40 ? kb + 12 : 0) - stack._notifyBase);
       }
     }
+    // 鍵盤開收期間幾何逐幀變，訊息條直接跟隨、不走 .32s transition：
+    // transition 逐幀重定目標會落後又追上，收鍵盤時看起來來回跳一下。
+    var kbMoving = typeof _kbLock !== "undefined" && _kbLock && (_kbLock.active || _kbLock.settling);
+    stack.style.transition = kbMoving ? "none" : "";
     stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
     var rows = Array.prototype.slice.call(stack.children);
     rows.forEach(function(el){ if (!el._notifyH && el.offsetHeight) el._notifyH = el.offsetHeight; });
@@ -979,9 +984,10 @@
     if (_commentsVvRaf) return;
     _commentsVvRaf = requestAnimationFrame(function(){
       _commentsVvRaf = 0;
-      // 只在輸入框聚焦（鍵盤開啟）時才用 visualViewport 高度；未聚焦一律清掉變數回到 100dvh。
-      // 否則上一輪鍵盤的矮高度會殘留，剛打開整頁就只剩上半截、下方一大片空白。
-      if (!kbLockInput(document.activeElement)) {
+      // 聚焦或收鍵盤過渡期（_kbLock 尚未解除）跟隨 visualViewport；完全收好才清掉變數回到 100dvh。
+      // 失焦當下就清會讓整頁在鍵盤還沒降完時先撐回全高，訊息條跟著跳；
+      // 但完全未聚焦時不可殘留上一輪鍵盤的矮高度，否則剛打開整頁只剩上半截。
+      if (!kbLockInput(document.activeElement) && !_kbLock.active) {
         if (_commentsVvH) { _commentsVvH = 0; document.documentElement.style.removeProperty("--comments-vv-h"); }
       } else {
         var h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -1014,9 +1020,23 @@
   document.addEventListener("focusout", function(e){
     if (!kbLockInput(e.target)) return;
     clearTimeout(_kbLock.releaseTimer);
-    _kbLock.releaseTimer = setTimeout(function(){
-      if (!kbLockInput(document.activeElement)) { _kbLock.active = false; syncCommentsViewport(); }
-    }, 400);
+    var blurAt = Date.now();
+    (function settle(){
+      _kbLock.releaseTimer = setTimeout(function(){
+        if (kbLockInput(document.activeElement)) return; // 又聚焦回來，focusin 已接手
+        var vv = window.visualViewport;
+        // 鍵盤還沒降完（可見高明顯小於 layout 高）就繼續跟隨，等降完再解除；
+        // 最多等 1.2 秒，避免鍵盤其實沒開時卡住。
+        if (vv && vv.height < window.innerHeight - 80 && Date.now() - blurAt < 1200) { settle(); return; }
+        _kbLock.active = false; _kbLock.settling = true; // 最終定位仍不用 transition，避免恢復動畫的同一幀又滑一下
+        syncCommentsViewport();
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){
+          _kbLock.settling = false;
+          var st = document.getElementById("notify-stack");
+          if (st) st.style.transition = ""; // 只恢復動畫、不重排，位置不動
+        }); });
+      }, 90);
+    })();
   });
   window.addEventListener("scroll", function(){
     if (!_kbLock.active || _kbLock.restoring) return;
@@ -4620,7 +4640,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v307</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v308</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
