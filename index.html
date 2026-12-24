@@ -978,7 +978,7 @@
         added.forEach(function(n){ n.classList.add("show"); });
         layoutNotifyStack();
       }); });
-      else if (hit) requestAnimationFrame(layoutNotifyStack);
+      else if (hit) requestAnimationFrame(function(){ layoutNotifyStack(); }); // 不可直接傳函式：rAF 會把 timestamp 當 sheetHOverride
     }).observe(document.body, { childList: true, subtree: true });
   }
   // 整頁留言鍵盤開啟時鎖定外層：Safari 為露出輸入框把文件往上推，推完後文件比可見區高，
@@ -1086,7 +1086,7 @@
     }
     if (e.cancelable) e.preventDefault();
   }, { passive:false, capture:true });
-  window.addEventListener("resize", layoutNotifyStack);
+  window.addEventListener("resize", function(){ layoutNotifyStack(); });
   if (window.visualViewport) { // 卡片內／詳細頁留言輸入框聚焦時，鍵盤改變可見高度也要移動訊息條（浮到鍵盤上方）
     var layoutNotifyForViewport = function(){ layoutNotifyStack(); };
     window.visualViewport.addEventListener("resize", layoutNotifyForViewport);
@@ -1817,7 +1817,7 @@
           + picked.map(function(m){ return btnIcon(m.icon); }).join("") + "</span></span>";
         list.appendChild(row);
       });
-      requestAnimationFrame(layoutNotifyStack); // 名單增減後重量通知條（面板固定高度，位置應不跳）
+      requestAnimationFrame(function(){ layoutNotifyStack(); }); // 名單增減後重量通知條（不可直接傳函式，rAF timestamp 會被當 sheetHOverride）（面板固定高度，位置應不跳）
     }
     fill();
     if (token() && (!ownProfile() || !ownProfile().name)) fetchIdentity().then(function(ok){ if (ok && sheet.isConnected) fill(); }); // 補抓到名字後原地更新名單
@@ -4668,7 +4668,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v312</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v313</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
