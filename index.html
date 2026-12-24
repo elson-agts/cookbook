@@ -322,6 +322,7 @@
   .notify-edit:empty::before{content:"（點此輸入文字）";opacity:.55}
   .notify-tail{white-space:nowrap}
   .notify.auto .notify-text{white-space:nowrap;text-overflow:ellipsis;display:block}
+  .notify.auto:has(button) .notify-text{white-space:normal;text-wrap:balance}
   .notify button{appearance:none;border:none;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:4px 11px;font-size:13px;line-height:1.3;font-weight:600;cursor:pointer;flex:none;white-space:nowrap}
   .notify button.help{background:transparent;color:inherit;border:1px solid currentColor;padding:3px 8px;font-size:12.5px;line-height:1.3;font-weight:400;margin-left:6px;vertical-align:middle}
   .notify button.close{background:transparent;color:inherit;padding:3px 7px;font-size:14px;font-weight:400;line-height:1}
@@ -555,7 +556,7 @@
     localStorage.removeItem(LS.tokenExp);
     localStorage.removeItem(LS.scope); localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
     Object.keys(localStorage).forEach(function(k){
-      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0) localStorage.removeItem(k);
+      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0 || k.indexOf("recipeApp.knownRecipes.") === 0) localStorage.removeItem(k);
     });
     state.recipes = []; state.editors = {}; state.fromCache = false;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false;
@@ -640,6 +641,44 @@
     if (status === 400 && isFallback) return issueError("CB-DATA-001", "同步失敗：Sheet 格式不符", "Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu／menu_history／marks／comments），或分頁名稱、表頭與約定格式不同。");
     return issueError("CB-SYNC-500", "同步失敗：Google 服務暫時異常", "Sheets API 回 HTTP " + status + "。");
   }
+  // 同步後新內容提示（無後端推播的替代）：本機記住上次同步看過的食譜 id，
+  // 首次同步只建基準不提示；之後同步帶回新 id 才跳可點的訊息條。依 Sheet 分開存。
+  function knownRecipesKey(id){ return "recipeApp.knownRecipes." + id; }
+  function recipeKnownId(r){ return r.id || ("t:" + r.title + "|" + (r.addedDate || "") + "|" + (r.sourceUrl || "")); }
+  function loadKnownRecipeIds(id){
+    try {
+      var raw = localStorage.getItem(knownRecipesKey(id));
+      if (raw) return JSON.parse(raw);
+    } catch(e){}
+    // 升級前沒有基準：用離線快取（或畫面上現有食譜）當基準，
+    // 這樣 App 關閉期間新增的食譜這次同步仍提示得到，既有食譜不誤報。
+    var base = null;
+    try {
+      var cached = JSON.parse(localStorage.getItem(cacheKey(id)) || "null");
+      if (Array.isArray(cached) && cached.length) base = cached;
+    } catch(e2){}
+    if (!base && state.recipes.length) base = state.recipes;
+    return base ? base.map(recipeKnownId) : null;
+  }
+  function saveKnownRecipeIds(id, recipes){
+    try { localStorage.setItem(knownRecipesKey(id), JSON.stringify(recipes.map(recipeKnownId))); } catch(e){}
+  }
+  function notifyNewRecipes(id, beforeIds, recipes){
+    saveKnownRecipeIds(id, recipes);
+    if (!beforeIds) return; // 第一次同步：只建基準
+    var known = {}; beforeIds.forEach(function(k){ known[k] = true; });
+    var fresh = recipes.filter(function(r){ return !r.archived && !known[recipeKnownId(r)]; });
+    if (!fresh.length) return;
+    var first = fresh[0];
+    var msg = fresh.length === 1 ? "新食譜：〈" + first.title + "〉"
+      : "新增 " + fresh.length + " 道食譜：〈" + first.title + "〉" + (fresh[1] ? "、〈" + fresh[1].title + "〉" : "") + (fresh.length > 2 ? "等" : "");
+    toast(msg, { key:"new-recipes:" + id, actionLabel:"查看", duration:9000, onAction:function(){
+      if (id !== sheetId()) return;
+      var r = state.recipes.filter(function(x){ return recipeKnownId(x) === recipeKnownId(first); })[0];
+      if (!r) return;
+      state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+    }});
+  }
   // 不論主動（下拉／點常駐列「同步」）或背景自動同步，失敗都用可關閉通知條。
   function fetchRecipes(){
     var id = sheetId();
@@ -682,6 +721,7 @@
         notices.push({ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
       if (allRows.length > 1001)
         notices.push({ code:"CB-DATA-002", short:"食譜超過 1000 道，目前只顯示前 1000 道", detail:"食譜超過 1000 道，目前只顯示前 1000 道（共 " + (allRows.length - 1) + " 列）。" });
+      var beforeKnownIds = loadKnownRecipeIds(id);
       var beforeArchived = {};
       state.recipes.forEach(function(r){ beforeArchived[r.id || ("__row" + r.row)] = !!r.archived; });
       state.recipes = rowsToRecipes(allRows.slice(1, 1001));
@@ -757,6 +797,7 @@
       if (state.filters.channel && !state.recipes.some(function(r){ return sourceAuthor(r) === state.filters.channel; })) state.filters.channel = "";
       if (state.view === "login") state.view = "list";
       render();
+      notifyNewRecipes(id, beforeKnownIds, state.recipes);
       flushPendingArchive(id);
       flushPendingHistory(id);
       if (!identity() || !ownProfile() || !ownProfile().name) fetchIdentity(); // 身分已存但缺名字／帳號圖時，登入有效就自動補抓寫回 marks
@@ -1217,18 +1258,31 @@
     window.visualViewport.addEventListener("scroll", layoutNotifyForViewport);
   }
   // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
-  function toast(msg){
-    msg = String(msg);
-    var ex = autoNotify[msg];
+  function toast(msg, opts){
+    msg = String(msg); opts = opts || {};
+    var key = opts.key || msg;
+    var ex = autoNotify[key];
     if (!ex) {
-      var el = $('<div class="notify auto no-btn"><span class="notify-text">' + esc(msg) + "</span></div>");
+      var el = $('<div class="notify auto"><span class="notify-text"></span></div>');
       el._notifyPri = 3; el._notifySeq = ++notifySeq; el._notifyVisible = true;
       notifyEnter(el);
-      ex = autoNotify[msg] = { el: el, timer: null, remaining: 0, startedAt: 0 };
+      ex = autoNotify[key] = { el: el, timer: null, remaining: 0, startedAt: 0 };
       var stack = document.getElementById("notify-stack");
       if (stack) stack.insertBefore(el, stack.firstChild);
     }
-    ex.remaining = Math.min(4500, Math.max(2200, 1400 + msg.length * 90));
+    ex.el.querySelector(".notify-text").textContent = msg;
+    var oldBtn = ex.el.querySelector("button"); if (oldBtn) oldBtn.remove();
+    ex.el.classList.toggle("no-btn", !opts.actionLabel);
+    if (opts.actionLabel) {
+      var btn = document.createElement("button"); btn.type = "button"; btn.textContent = opts.actionLabel;
+      btn.addEventListener("click", function(){
+        if (ex.timer) clearTimeout(ex.timer);
+        ex.el.remove(); delete autoNotify[key]; layoutNotifyStack();
+        if (opts.onAction) opts.onAction();
+      });
+      ex.el.appendChild(btn);
+    }
+    ex.remaining = opts.duration || Math.min(4500, Math.max(2200, 1400 + msg.length * 90));
     if (ex.timer) { clearTimeout(ex.timer); ex.timer = null; }
     layoutNotifyStack();
   }
@@ -2512,10 +2566,46 @@
     if (_devCommentsSim) return Promise.resolve(false); // 模擬中不讀遠端覆蓋記憶體副本
     sid = sid || sheetId();
     if (!sid || !token()) return Promise.resolve(false);
+    var hadLocalComments = false, beforeCommentIds = {};
+    try { hadLocalComments = localStorage.getItem(commentsKey(sid)) != null; } catch(e){}
+    loadComments(sid).items.forEach(function(c){ beforeCommentIds[c.id] = true; });
     return fetchCommentRows(sid).then(function(rows){
       if (sid !== sheetId()) return false;
       if (rows) mergeRemoteComments(rows.map(function(x){ return x.comment; }), sid);
       refreshCommentViews();
+      // 同步帶回別人新留言才提示：以本機原有留言 id 差異判斷，同一則不重複提示；
+      // 本機從沒存過留言（第一次同步／剛清快取）只建基準不提示。自己留言、已刪除不算，
+      // 未讀判定沿用 commentsSeen（首次啟用前的舊留言不算）。正在看的那個對話不提示。
+      if (rows && hadLocalComments) {
+        var freshByTarget = {}, freshList = [];
+        loadComments(sid).items.forEach(function(c){
+          if (beforeCommentIds[c.id] || c.status === "deleted") return;
+          var tk = c.targetType + ":" + c.targetId;
+          if (!freshByTarget[tk]) freshByTarget[tk] = unreadComments(c.targetType, c.targetId, sid);
+          if (freshByTarget[tk].some(function(u){ return u.id === c.id; })) freshList.push(c);
+        });
+        freshList = freshList.filter(function(c){
+          return !(state.view === "comments" && state.commentTargetType === c.targetType && state.commentTargetId === c.targetId);
+        });
+        if (freshList.length) {
+          var fc = freshList[0];
+          var targetTitle = "";
+          if (fc.targetType === "saved_menu") {
+            var entry = activeHistory().filter(function(e){ return e.id === fc.targetId; })[0];
+            targetTitle = entry ? historyUsesTitle(entry) : "已存菜單";
+          } else {
+            var rr = state.recipes.filter(function(x){ return x.id === fc.targetId; })[0];
+            targetTitle = rr ? rr.title : "食譜";
+          }
+          var cmsg = freshList.length === 1
+            ? commentAuthorName(fc) + " 在〈" + targetTitle + "〉留言"
+            : "有 " + freshList.length + " 則新留言，最新在〈" + targetTitle + "〉";
+          toast(cmsg, { key:"new-comments:" + sid, actionLabel:"查看", duration:9000, onAction:function(){
+            if (sid !== sheetId()) return;
+            openCommentsPage(fc.targetType, fc.targetId, targetTitle);
+          }});
+        }
+      }
       if (loadComments(sid).items.some(function(c){ return c.pending; })) flushComments(sid);
       return true;
     }).catch(function(){ return false; }); // 留言讀不到不擋食譜同步；本機快取與待同步先保留
@@ -4755,7 +4845,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -4932,7 +5022,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v328</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v329</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5119,6 +5209,19 @@
           _devCommentsSim = { sid: sheetId(), data: data };
           state.view = "list"; render(); window.scrollTo(0,0);
           toast("留言模擬中（第一道料理" + (saved ? "＋第一份已存菜單" : "") + "），不會寫入 Sheet；到設定清除模擬還原");
+        });
+        devBtn("模擬同步後新食譜＋新留言提示（只跳訊息條、不寫 Sheet）", function(){
+          devReset();
+          var pool = state.recipes.filter(function(r){ return !r.archived; });
+          if (!pool.length) { toast("目前沒有食譜，無法模擬新內容提示"); return; }
+          state.view = "list"; render(); window.scrollTo(0,0);
+          var r0 = pool[0];
+          toast("新食譜：〈" + r0.title + "〉", { key:"dev-new-recipes", actionLabel:"查看", duration:9000, onAction:function(){
+            state.currentId = r0.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+          }});
+          toast("測試甲 在〈" + r0.title + "〉留言", { key:"dev-new-comments", actionLabel:"查看", duration:9000, onAction:function(){
+            openCommentsPage("recipe", r0.id, r0.title);
+          }});
         });
         devBtn("清除模擬狀態", function(){ devReset(); render(); toast("已清除模擬狀態"); });
         wrap.appendChild(devBox);
