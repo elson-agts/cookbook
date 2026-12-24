@@ -150,7 +150,11 @@
   /* 留言整頁（實驗）：不是卡片——無卡片底色／邊框／圓角／陰影，頁面撐滿 header 以下的可見高度，
      食譜資訊是頁首、對話區佔滿中間剩餘高度內部捲動、輸入框貼頁面底部。負 margin 抵銷 main 的內距，
      讓整頁貼齊畫面左右與底部；高度扣掉 sticky header（safe-area＋約 58px）與 main 上內距。 */
-  .comments-page{display:flex;flex-direction:column;height:calc(var(--comments-vv-h,100dvh) - var(--header-h,72px));min-height:0;margin:-14px -16px calc(-168px - env(safe-area-inset-bottom))} /* 高度跟隨 visualViewport：鍵盤升起整頁縮到可見區、輸入列固定在可見區底部，不靠 Safari 把文件上推 */
+  .comments-page{display:flex;flex-direction:column;height:calc(var(--comments-vv-h,100dvh) - var(--header-h,72px));min-height:0;margin:-14px -16px calc(-168px - env(safe-area-inset-bottom));background:var(--bg)} /* 高度跟隨 visualViewport：鍵盤升起整頁縮到可見區、輸入列固定在可見區底部，不靠 Safari 把文件上推 */
+  .comments-page.enter{animation:comments-slide-in .32s cubic-bezier(.32,.72,.24,1);will-change:transform} /* 進入留言頁從右邊滑入；只在 openCommentsPage 進場時加 enter，同頁重畫不重播 */
+  @keyframes comments-slide-in{from{transform:translate3d(100%,0,0)}to{transform:translate3d(0,0,0)}}
+  @media (prefers-reduced-motion:reduce){.comments-page.enter{animation:none}}
+  body:has(.comments-page.enter){overflow-x:hidden} /* 滑入期間裁掉右側溢出，不出現橫向捲動 */
   .comments-page-top{flex:none;padding:12px 16px 0}
   .comments-page-head{flex:none;padding:10px 16px 12px;border-bottom:1px solid var(--line);cursor:default}
   .comments-page-head.card{background:transparent;border:0;border-radius:0;box-shadow:none;margin:0}
@@ -186,7 +190,7 @@
   .comment-context span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .comment-context button{appearance:none;border:0;background:transparent;color:var(--accent);font:inherit;padding:4px;cursor:pointer}
   .comment-input-row{display:flex;align-items:flex-end;gap:8px}
-  .comment-input{flex:1;min-width:0;min-height:44px;max-height:120px;resize:vertical;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;line-height:1.45;padding:10px 12px;outline:none}
+  .comment-input{flex:1;min-width:0;min-height:44px;max-height:120px;resize:none;overflow-y:auto;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:16px;line-height:1.45;padding:10px 12px;outline:none}
   .comment-input:focus{border-color:var(--accent)}
   .comment-send{appearance:none;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);border-radius:14px;min-height:44px;padding:10px 16px;font:inherit;font-size:15px;cursor:pointer;flex:none}
   .comment-send:disabled{opacity:.45;cursor:default}
@@ -2448,25 +2452,37 @@
     if (scroller) { scroller.appendChild(list); box.appendChild(composer); }
     else { box.appendChild(list); box.appendChild(composer); }
     function focusInput(){ try { input.focus({ preventScroll: !!scroller }); } catch(err) { input.focus(); } }
+    // 輸入框換行自動變高（上限 120px，超過改框內捲動）：先歸零量 scrollHeight 再套用，
+    // 否則刪字不會縮回。高度改變會移動輸入列頂邊，訊息條以它為錨，必須同步重排跟著上移／降回；
+    // 原本貼在最新留言附近時，長高後仍貼底，不讓最新留言被輸入列吃掉。
+    function resizeInput(){
+      var nearBottom = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+      input.style.height = "auto";
+      input.style.height = Math.min(120, Math.max(44, input.scrollHeight)) + "px";
+      if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+      layoutNotifyStack();
+    }
     // 留言區點按不觸發外層卡片點按（進詳細頁）與左右滑（封存／分享）
     ["click","touchstart","touchmove","touchend","touchcancel"].forEach(function(ev){
       box.addEventListener(ev, function(e){ e.stopPropagation(); }, { passive:true });
     });
     var replyTo = null, editing = null, priorDraft = "";
     function setContext(){
-      if (!replyTo && !editing) { context.style.display = "none"; context.innerHTML = ""; return; }
+      if (!replyTo && !editing) { context.style.display = "none"; context.innerHTML = ""; layoutNotifyStack(); return; }
       context.style.display = "";
       context.innerHTML = "<span>" + esc(editing ? "編輯留言" : "引用回覆 " + commentAuthorName(replyTo) + "：" + replyTo.body) + "</span>";
       var cancel = $('<button type="button">取消</button>');
       cancel.addEventListener("click", function(){
         replyTo = null; editing = null; input.value = priorDraft; priorDraft = "";
-        _commentDrafts[draftKey] = input.value; syncSend(); setContext(); focusInput();
+        _commentDrafts[draftKey] = input.value; syncSend(); setContext(); resizeInput(); focusInput();
       });
       context.appendChild(cancel);
+      layoutNotifyStack(); // 引用／編輯列出現使輸入列變高，訊息條跟著上移
     }
     function syncSend(){ send.disabled = !input.value.trim(); send.textContent = editing ? "儲存" : "送出"; }
-    input.addEventListener("input", function(){ if (!editing) _commentDrafts[draftKey] = input.value; syncSend(); });
+    input.addEventListener("input", function(){ if (!editing) _commentDrafts[draftKey] = input.value; syncSend(); resizeInput(); });
     syncSend();
+    requestAnimationFrame(resizeInput); // 草稿多行時一進來就是正確高度（build 當下尚未掛上 DOM、量不到寬度）
     function scrollListBottom(){
       requestAnimationFrame(function(){ var s = scroller || list; s.scrollTop = s.scrollHeight; });
     }
@@ -2484,7 +2500,7 @@
         var edited = sanitizeComment(Object.assign({}, editing, { body:body, updatedAt:now, pending:true,
           authorName:editing.authorName || prof.name || "", authorAvatar:editing.authorAvatar || prof.picture || "" }));
         editing = null; input.value = priorDraft; priorDraft = ""; _commentDrafts[draftKey] = input.value;
-        syncSend(); setContext();
+        syncSend(); setContext(); resizeInput();
         upsertLocalComment(edited);
         toast(token() && navigator.onLine !== false ? "留言已更新" : "留言已存在這台裝置，待同步");
         return;
@@ -2496,14 +2512,14 @@
       });
       comment.clientMutationId = comment.id;
       replyTo = null; input.value = ""; priorDraft = ""; delete _commentDrafts[draftKey];
-      syncSend(); setContext();
+      syncSend(); setContext(); resizeInput();
       upsertLocalComment(comment);
       toast(token() && navigator.onLine !== false ? "留言已送出" : "留言已存在這台裝置，待同步");
       scrollListBottom(); // 新留言接在最新後面（最下方）
     }
     send.addEventListener("click", submit);
     function startReply(c){ if (!editing && !replyTo) priorDraft = input.value; replyTo = c; editing = null; setContext(); syncSend(); focusInput(); }
-    function startEdit(c){ if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); focusInput(); }
+    function startEdit(c){ if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); resizeInput(); focusInput(); }
     function startDelete(c){
       openConfirmSheet({ title:"刪除這則留言？", body:"刪除後這則留言會完全消失；引用它的回覆會顯示「原留言已刪除」。", confirmLabel:"刪除", danger:true,
         onConfirm:function(){
@@ -2647,7 +2663,7 @@
     if (state.view === "comments" && state.commentTargetType === targetType && state.commentTargetId === targetId) return;
     state.commentFrom = state.view === "comments" ? (state.commentFrom || "list") : state.view;
     state.commentTargetType = targetType; state.commentTargetId = targetId; state.commentTitle = title || "";
-    state.view = "comments"; render(); window.scrollTo(0,0);
+    state.view = "comments"; state._commentsEnter = true; render(); window.scrollTo(0,0);
   }
   function commentButton(targetType, targetId, title, card){
     var n = commentCount(targetType, targetId);
@@ -4640,7 +4656,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v308</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v309</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4799,7 +4815,8 @@
     }
 
     if (state.view === "comments") {
-      var cwrap = $('<div class="comments-page"></div>');
+      var cwrap = $('<div class="comments-page' + (state._commentsEnter ? " enter" : "") + '"></div>');
+      var commentsEntering = !!state._commentsEnter; state._commentsEnter = false;
       var csec = $('<section class="page-comments" aria-label="' + esc(state.commentTitle || "") + '的留言"></section>');
       var cscroll = $('<div class="comments-page-scroll"></div>');
       csec.appendChild(cscroll); cwrap.appendChild(csec);
@@ -4848,10 +4865,20 @@
       if (notifyStackEl) {
         notifyStackEl.style.transition = "none";
         layoutNotifyStack();
-        requestAnimationFrame(function(){ requestAnimationFrame(function(){
-          notifyStackEl.style.transition = "";
-          layoutNotifyStack();
-        }); });
+        if (commentsEntering && !(reducedMotion && reducedMotion.matches)) {
+          // 滑入期間輸入列頂邊逐幀移動，訊息條逐幀跟隨（不走 transition），滑完移除 enter 與 will-change
+          var enterStart = performance.now();
+          (function followEnter(){
+            layoutNotifyStack();
+            if (performance.now() - enterStart < 340 && cwrap.isConnected) requestAnimationFrame(followEnter);
+            else { cwrap.classList.remove("enter"); notifyStackEl.style.transition = ""; layoutNotifyStack(); }
+          })();
+        } else {
+          requestAnimationFrame(function(){ requestAnimationFrame(function(){
+            notifyStackEl.style.transition = "";
+            layoutNotifyStack();
+          }); });
+        }
       }
       if (token()) fetchComments();
       return;
