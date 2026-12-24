@@ -209,6 +209,8 @@
   .comment-send:disabled{opacity:.45;cursor:default}
   .detail-comments{margin-top:30px;border-top:1px solid var(--line);padding-top:6px}
   .detail-comments .comments-list{overflow:visible;min-height:0;max-height:none}
+  .comments-view-all{appearance:none;border:1px solid var(--line);background:transparent;color:var(--accent);font:inherit;font-size:14px;border-radius:999px;min-height:40px;padding:8px 16px;margin:12px auto 2px;cursor:pointer;display:block}
+  .comments-view-all:active{opacity:.65}
   .hist-title{flex:1;min-width:0;margin:0;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
   .hist-dish{appearance:none;border:0;background:none;color:color-mix(in srgb,var(--accent) 82%,var(--muted));font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:baseline;max-width:100%}
@@ -2620,10 +2622,13 @@
   function buildCommentsBox(targetType, targetId, title, opts){
     opts = opts || {};
     var scroller = opts.pageScroll || null; // 整頁模式：頁首＋留言共用外層可捲區，輸入列固定在整頁底部
+    var previewLimit = opts.previewLimit || 0; // 詳細頁預覽：只顯示最近幾則，超過以「查看全部」跳整頁留言，不必捲過全部才能留言
     var draftKey = targetType + ":" + targetId;
     var box = $('<div class="comments-box"></div>');
     var list = $('<div class="comments-list"></div>');
     var composer = $('<div class="comment-composer"></div>');
+    var viewAllBtn = $('<button type="button" class="comments-view-all" style="display:none"></button>');
+    viewAllBtn.addEventListener("click", function(){ openCommentsPage(targetType, targetId, title); });
     var context = $('<div class="comment-context" style="display:none"></div>');
     var inputRow = $('<div class="comment-input-row"></div>');
     var input = $('<textarea class="comment-input" rows="1" maxlength="5000" placeholder="寫留言…" aria-label="寫留言"></textarea>');
@@ -2632,7 +2637,7 @@
     inputRow.appendChild(input); inputRow.appendChild(send);
     composer.appendChild(context); composer.appendChild(inputRow);
     if (scroller) { scroller.appendChild(list); box.appendChild(composer); }
-    else { box.appendChild(list); box.appendChild(composer); }
+    else { box.appendChild(list); box.appendChild(viewAllBtn); box.appendChild(composer); }
     function focusInput(){ try { input.focus({ preventScroll: !!scroller }); } catch(err) { input.focus(); } }
     // 輸入框換行自動變高（上限 120px，超過改框內捲動）：先歸零量 scrollHeight 再套用，
     // 否則刪字不會縮回。高度改變會移動輸入列頂邊，訊息條以它為錨，必須同步重排跟著上移／降回；
@@ -2715,7 +2720,7 @@
     }
     function jumpToComment(id){
       var el = list.querySelector('[data-comment-id="' + CSS.escape(id) + '"]');
-      if (!el) return;
+      if (!el) { if (previewLimit) openCommentsPage(targetType, targetId, title); return; } // 預覽沒顯示的原留言：跳整頁看
       if (scroller) scroller.scrollTo({ top: Math.max(0, el.offsetTop - scroller.clientHeight / 2 + el.offsetHeight / 2), behavior:"smooth" });
       else el.scrollIntoView({ block:"center", behavior:"smooth" });
       el.classList.add("flash");
@@ -2825,7 +2830,14 @@
     if (scroller) markCommentsRead(targetType, targetId); // 整頁開啟即視為看過
     else if (window.IntersectionObserver) { // 詳細頁：留言區真的捲進畫面才標記已讀，不因開詳細頁就清掉
       var _readObs = new IntersectionObserver(function(entries){
-        if (entries.some(function(en){ return en.isIntersecting; })) { markCommentsRead(targetType, targetId); _readObs.disconnect(); }
+        if (!entries.some(function(en){ return en.isIntersecting; })) return;
+        // 預覽只顯示最近幾則：未讀若被截掉、畫面上看不到，就不標已讀，等查看全部或整頁開啟
+        if (previewLimit) {
+          var vis = commentsFor(targetType, targetId).filter(function(c){ return c.status !== "deleted"; });
+          var shownIds = {}; vis.slice(-previewLimit).forEach(function(c){ shownIds[c.id] = true; });
+          if (unreadComments(targetType, targetId).some(function(c){ return !shownIds[c.id]; })) return;
+        }
+        markCommentsRead(targetType, targetId); _readObs.disconnect();
       }, { threshold:0.05 });
       requestAnimationFrame(function(){ if (list.isConnected) _readObs.observe(list); });
     }
@@ -2839,8 +2851,11 @@
       var oldTop = sEl.scrollTop;
       list.innerHTML = "";
       if (!visible.length) list.innerHTML = "<div class='comments-empty'>還沒有留言，寫下第一則吧</div>";
+      var shown = previewLimit && visible.length > previewLimit ? visible.slice(-previewLimit) : visible;
+      viewAllBtn.style.display = shown.length < visible.length ? "" : "none";
+      viewAllBtn.textContent = "查看全部 " + visible.length + " 則留言";
       var prev = null, prevDate = "";
-      visible.forEach(function(c){
+      shown.forEach(function(c){
         if (_firstUnreadId && c.id === _firstUnreadId) {
           var unreadSep = $('<div class="chat-unread"></div>');
           unreadSep.textContent = "以下未讀";
@@ -4699,7 +4714,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方也有留言區。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時點「查看全部」跳到留言頁看完整對話，輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -4876,7 +4891,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v323</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v324</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5174,7 +5189,7 @@
 
       var commentsSec = $('<section class="detail-comments"></section>');
       commentsSec.innerHTML = "<h3>留言</h3>";
-      var detailCommentsBox = buildCommentsBox("recipe", r.id, r.title);
+      var detailCommentsBox = buildCommentsBox("recipe", r.id, r.title, { previewLimit:3 }); // 詳細頁只顯示最近三則，超過查看全部跳整頁
       commentsSec.appendChild(detailCommentsBox);
       d.appendChild(commentsSec);
       // 訊息條 sticky 錨點與輸入列改為 .detail 直接子節點（issue #3 架構 B）：
