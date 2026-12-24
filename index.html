@@ -190,6 +190,11 @@
   .comments-mini .thumb-placeholder{display:flex;align-items:center;justify-content:center;background:var(--chip);font-weight:700}
   .comments-mini-title{font-size:13px;font-weight:700;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   @media (prefers-reduced-motion:reduce){.comments-mini{transition:none}}
+  .comments-to-bottom{position:absolute;right:16px;bottom:calc(100% + 12px);z-index:41;width:42px;height:42px;padding:0;border:1px solid var(--line);border-radius:50%;background:color-mix(in srgb,var(--card) 94%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.28);color:var(--accent);cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .25s ease,transform .25s ease} /* 下方還有留言時浮在輸入列上方右側；訊息條置中、z-index 55 在其上，不互搶 */
+  .comments-to-bottom.show{opacity:1;transform:none;pointer-events:auto}
+  .comments-to-bottom:active{opacity:.75}
+  .comments-to-bottom svg{width:20px;height:20px;flex:none}
+  @media (prefers-reduced-motion:reduce){.comments-to-bottom{transition:none}}
   .comments-page.swipe-back{z-index:31;box-shadow:-14px 0 34px rgba(60,35,15,.20);will-change:transform} /* 右滑返回拖動中：整頁跟手右移，左緣陰影與底下前一頁分層 */
   .comments-underlay{position:fixed;left:0;right:0;bottom:0;top:var(--header-h,72px);z-index:30;overflow:hidden;background:var(--bg);pointer-events:none} /* 拖動時露出的前一頁快照（進留言頁當下擷取，只作過渡視覺、不可點） */
   .comments-underlay-inner{max-width:760px;margin:0 auto;padding:14px 16px 0;will-change:transform}
@@ -1516,7 +1521,9 @@
     // 訊息條 absolute 錨在輸入列上，本來就隨版面跟隨；逐幀呼叫 layoutNotifyStack
     // 會在寫高度後讀 clientHeight/offsetHeight 強制重排。只在動畫結束重排一次
     // （更新可用高度與排隊顯示），中途不量測。
-    if (!more) { _commentsStick = null; layoutNotifyStack(); }
+    if (!more) { _commentsStick = null; layoutNotifyStack();
+      var tb = document.querySelector(".comments-to-bottom"); if (tb && tb._sync) tb._sync(); // 鍵盤開收改變可捲區高度，動畫結束後才量一次離底距離
+    }
     if (more) _commentsVvRaf = requestAnimationFrame(commentsVvStep);
     else _commentsVvTs = 0;
   }
@@ -3087,6 +3094,27 @@
     composer.appendChild(context); composer.appendChild(inputRow);
     if (scroller) { scroller.appendChild(list); box.appendChild(composer); }
     else { box.appendChild(viewAllBtn); box.appendChild(list); box.appendChild(composer); } // 查看全部放留言開頭，不被底部訊息條遮住
+    // 整頁留言：下方還有留言（離底超過 nearBottom 門檻）時，輸入列上方右側浮出捲到底按鈕；
+    // 貼近最新留言就收起。詳細頁留言區在頁面流裡捲動，不加這顆。
+    var hasVisibleComments = false, toBottomBtn = null, toBottomRaf = 0;
+    function syncToBottom(){
+      if (!toBottomBtn || !scroller) return;
+      var below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+      toBottomBtn.classList.toggle("show", hasVisibleComments && below > 120);
+    }
+    if (scroller) {
+      toBottomBtn = $('<button type="button" class="comments-to-bottom" title="捲到最新留言" aria-label="捲到最新留言">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l7 7 7-7"/></svg></button>');
+      toBottomBtn._sync = syncToBottom; // 鍵盤開收動畫結束時由 commentsVvStep 呼叫一次（逐幀量測會卡頓，見 issue #2）
+      toBottomBtn.addEventListener("click", function(){
+        scroller.scrollTo({ top: scroller.scrollHeight, behavior: (reducedMotion && reducedMotion.matches) ? "auto" : "smooth" });
+      });
+      composer.appendChild(toBottomBtn); // composer 是 relative，按鈕 absolute 錨輸入列上方，跟著鍵盤與輸入框長高移動
+      scroller.addEventListener("scroll", function(){
+        if (toBottomRaf) return;
+        toBottomRaf = requestAnimationFrame(function(){ toBottomRaf = 0; syncToBottom(); });
+      }, { passive:true });
+    }
     function focusInput(){ try { input.focus({ preventScroll: !!scroller }); } catch(err) { input.focus(); } }
     // 輸入框換行自動變高（上限 120px，超過改框內捲動）：先歸零量 scrollHeight 再套用，
     // 否則刪字不會縮回。高度改變會移動輸入列頂邊，訊息條以它為錨，必須同步重排跟著上移／降回；
@@ -3096,6 +3124,7 @@
       input.style.height = "auto";
       input.style.height = Math.min(120, Math.max(44, input.scrollHeight)) + "px";
       if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+      syncToBottom(); // 輸入列變高使可捲區變矮，離底距離跟著變
       layoutNotifyStack();
     }
     // 留言區點按不觸發外層卡片點按（進詳細頁）與左右滑（封存／分享）
@@ -3296,6 +3325,7 @@
       var byId = {};
       all.forEach(function(c){ byId[c.id] = c; });
       var visible = all.filter(function(c){ return c.status !== "deleted"; }); // 真刪除：完全消失
+      hasVisibleComments = visible.length > 0; // 沒留言時不顯示捲到底按鈕（下方只有空狀態）
       var sEl = scroller || list;
       var nearBottom = sEl.scrollHeight - sEl.clientHeight - sEl.scrollTop < 120;
       var oldTop = sEl.scrollTop;
@@ -3368,6 +3398,7 @@
       }
       else if (visible.length && (_commentsFirstRefresh || nearBottom)) scrollListBottom(); // 無未讀開啟捲到最新；原本在最新附近重畫跟到底
       else sEl.scrollTop = oldTop; // 編輯／刪除／同步重畫保留原本位置
+      requestAnimationFrame(syncToBottom); // 排在上面捲動 rAF 之後，依定位後的離底距離決定按鈕顯隱
       _commentsFirstRefresh = false;
     }
     refresh();
@@ -5315,7 +5346,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回或在留言頁向右滑（整頁跟著手指移動）回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）；每一頁都有獨立網址（網址列 # 後面），瀏覽器上一頁／下一頁可用，重新整理會停在原頁；分享食譜時附的連結會直接打開該料理（對方需有這張 Sheet 的權限，登入選表後停在該頁）。所有訊息也會收集在頁首鈴鐺的訊息中心（側邊選單也有入口），鈴鐺徽章顯示未讀數，進去停留約 2 秒後徽章消除，點訊息可跳到對應食譜、對話或協助頁。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回或在留言頁向右滑（整頁跟著手指移動）回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）；往回看舊留言、下方還有留言時，輸入列上方右側會出現捲到最新留言的按鈕。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）；每一頁都有獨立網址（網址列 # 後面），瀏覽器上一頁／下一頁可用，重新整理會停在原頁；分享食譜時附的連結會直接打開該料理（對方需有這張 Sheet 的權限，登入選表後停在該頁）。所有訊息也會收集在頁首鈴鐺的訊息中心（側邊選單也有入口），鈴鐺徽章顯示未讀數，進去停留約 2 秒後徽章消除，點訊息可跳到對應食譜、對話或協助頁。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = makeBackBtn("margin:40px 0 24px");
@@ -5521,7 +5552,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v347</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v348</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
