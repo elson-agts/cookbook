@@ -150,14 +150,15 @@
   /* 留言整頁（實驗）：不是卡片——無卡片底色／邊框／圓角／陰影，頁面撐滿 header 以下的可見高度，
      食譜資訊是頁首、對話區佔滿中間剩餘高度內部捲動、輸入框貼頁面底部。負 margin 抵銷 main 的內距，
      讓整頁貼齊畫面左右與底部；高度扣掉 sticky header（safe-area＋約 58px）與 main 上內距。 */
-  .comments-page{display:flex;flex-direction:column;height:calc(100dvh - env(safe-area-inset-top) - 72px);min-height:420px;margin:-14px -16px calc(-168px - env(safe-area-inset-bottom))}
+  .comments-page{display:flex;flex-direction:column;height:calc(var(--comments-vv-h,100dvh) - var(--header-h,72px));min-height:0;margin:-14px -16px calc(-168px - env(safe-area-inset-bottom))} /* 高度跟隨 visualViewport：鍵盤升起整頁縮到可見區、輸入列固定在可見區底部，不靠 Safari 把文件上推 */
   .comments-page-top{flex:none;padding:12px 16px 0}
   .comments-page-head{flex:none;padding:10px 16px 12px;border-bottom:1px solid var(--line);cursor:default}
   .comments-page-head.card{background:transparent;border:0;border-radius:0;box-shadow:none;margin:0}
   .comments-page-head.card.recipe-card{padding:10px 16px 10px}
   .page-comments{flex:1;min-height:0;display:flex;flex-direction:column;cursor:default;text-align:left}
   .page-comments .comments-box{flex:1;min-height:0}
-  .page-comments .comments-list{flex:1;min-height:0;max-height:none;overscroll-behavior:contain;padding:4px 16px 12px} /* 整頁留言：內層捲到底不接續外層（鍵盤開啟時外層微捲的來源之一） */
+  .comments-page-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative} /* 頁首＋留言同一個可捲區：鍵盤開啟時上方所有內容都能捲回看完整，不留裁切字 */
+  .page-comments .comments-list{overflow:visible;min-height:0;max-height:none;padding:4px 16px 12px}
   .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);touch-action:none} /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
   .page-comments .comment-input{touch-action:pan-y;overscroll-behavior:contain}
   .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
@@ -969,10 +970,39 @@
   // 收鍵盤（失焦）解除鎖定，讓 Safari 自然把頁面降回。
   var _kbLock = { active:false, y:0, settleUntil:0, restoring:false, releaseTimer:0 };
   function kbLockInput(el){ return !!(el && el.classList && el.classList.contains("comment-input") && el.closest && el.closest(".page-comments")); }
+  // 整頁高度跟隨 visualViewport（單一 rAF 排程、只寫有變的值）：鍵盤升起時整頁縮小、
+  // 輸入列固定在可見區底部，上方頁首＋留言在 .comments-page-scroll 內捲動；
+  // 不再讓 Safari 把整個文件上推（那會把空留言文字推到畫面外只剩裁切字、又鎖住捲不回來）。
+  var _commentsVvRaf = 0, _commentsVvH = 0;
+  function syncCommentsViewport(){
+    if (_commentsVvRaf) return;
+    _commentsVvRaf = requestAnimationFrame(function(){
+      _commentsVvRaf = 0;
+      var h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      if (Math.abs(h - _commentsVvH) > 0.5) {
+        _commentsVvH = h;
+        document.documentElement.style.setProperty("--comments-vv-h", h.toFixed(2) + "px");
+      }
+      layoutNotifyStack();
+    });
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncCommentsViewport);
+    window.visualViewport.addEventListener("scroll", syncCommentsViewport);
+  }
+  window.addEventListener("resize", syncCommentsViewport);
+  // 點輸入框先以 preventScroll 聚焦，不讓 Safari 自動捲動文件去露出輸入框；
+  // 已聚焦時不攔截，保留點按移動游標／選字。
+  document.addEventListener("pointerdown", function(e){
+    if (!kbLockInput(e.target) || document.activeElement === e.target) return;
+    e.preventDefault();
+    try { e.target.focus({ preventScroll:true }); } catch(err) { e.target.focus(); }
+  }, true);
   document.addEventListener("focusin", function(e){
     if (!kbLockInput(e.target)) return;
     clearTimeout(_kbLock.releaseTimer);
-    _kbLock.active = true; _kbLock.y = window.scrollY; _kbLock.settleUntil = Date.now() + 700;
+    _kbLock.active = true; _kbLock.y = 0; _kbLock.settleUntil = 0;
+    syncCommentsViewport();
   });
   document.addEventListener("focusout", function(e){
     if (!kbLockInput(e.target)) return;
@@ -981,13 +1011,9 @@
       if (!kbLockInput(document.activeElement)) _kbLock.active = false;
     }, 400);
   });
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", function(){
-    if (_kbLock.active) _kbLock.settleUntil = Date.now() + 350; // 鍵盤還在升降／換高度，繼續跟著 Safari 定位
-  });
   window.addEventListener("scroll", function(){
     if (!_kbLock.active || _kbLock.restoring) return;
-    if (Date.now() < _kbLock.settleUntil) { _kbLock.y = window.scrollY; return; }
-    if (Math.abs(window.scrollY - _kbLock.y) > 0.5) {
+    if (Math.abs(window.scrollY - _kbLock.y) > 0.5) { // 文件被推走就拉回頂部，整頁幾何由 visualViewport 高度決定
       _kbLock.restoring = true;
       window.scrollTo(0, _kbLock.y);
       requestAnimationFrame(function(){ _kbLock.restoring = false; });
@@ -1013,8 +1039,8 @@
       return true;
     }
     if (t && t.closest) {
-      var list = t.closest(".page-comments .comments-list");
-      if (list && canScroll(list)) return;
+      var list = t.closest(".comments-page-scroll");
+      if (list && canScroll(list)) return; // 頁首＋留言可捲區：能往該方向捲就放行
       var input = t.closest(".page-comments .comment-input");
       if (input && canScroll(input)) return;
       if (t.closest("#notify-stack") && Math.abs(dx) > Math.abs(dy)) return; // 訊息條橫滑關閉照常，垂直拖動攔截
@@ -2378,7 +2404,9 @@
     return d.getFullYear() + " 年 " + (d.getMonth()+1) + " 月 " + d.getDate() + " 日";
   }
   var _commentDrafts = {}; // 未送出草稿依 target 保存，render／收起再展開不遺失
-  function buildCommentsBox(targetType, targetId, title){
+  function buildCommentsBox(targetType, targetId, title, opts){
+    opts = opts || {};
+    var scroller = opts.pageScroll || null; // 整頁模式：頁首＋留言共用外層可捲區，輸入列固定在整頁底部
     var draftKey = targetType + ":" + targetId;
     var box = $('<div class="comments-box"></div>');
     var list = $('<div class="comments-list"></div>');
@@ -2390,7 +2418,9 @@
     input.value = _commentDrafts[draftKey] || "";
     inputRow.appendChild(input); inputRow.appendChild(send);
     composer.appendChild(context); composer.appendChild(inputRow);
-    box.appendChild(list); box.appendChild(composer);
+    if (scroller) { scroller.appendChild(list); box.appendChild(composer); }
+    else { box.appendChild(list); box.appendChild(composer); }
+    function focusInput(){ try { input.focus({ preventScroll: !!scroller }); } catch(err) { input.focus(); } }
     // 留言區點按不觸發外層卡片點按（進詳細頁）與左右滑（封存／分享）
     ["click","touchstart","touchmove","touchend","touchcancel"].forEach(function(ev){
       box.addEventListener(ev, function(e){ e.stopPropagation(); }, { passive:true });
@@ -2403,7 +2433,7 @@
       var cancel = $('<button type="button">取消</button>');
       cancel.addEventListener("click", function(){
         replyTo = null; editing = null; input.value = priorDraft; priorDraft = "";
-        _commentDrafts[draftKey] = input.value; syncSend(); setContext(); input.focus();
+        _commentDrafts[draftKey] = input.value; syncSend(); setContext(); focusInput();
       });
       context.appendChild(cancel);
     }
@@ -2411,7 +2441,7 @@
     input.addEventListener("input", function(){ if (!editing) _commentDrafts[draftKey] = input.value; syncSend(); });
     syncSend();
     function scrollListBottom(){
-      requestAnimationFrame(function(){ list.scrollTop = list.scrollHeight; });
+      requestAnimationFrame(function(){ var s = scroller || list; s.scrollTop = s.scrollHeight; });
     }
     function submit(){
       var body = input.value.trim();
@@ -2445,8 +2475,8 @@
       scrollListBottom(); // 新留言接在最新後面（最下方）
     }
     send.addEventListener("click", submit);
-    function startReply(c){ if (!editing && !replyTo) priorDraft = input.value; replyTo = c; editing = null; setContext(); syncSend(); input.focus(); }
-    function startEdit(c){ if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); input.focus(); }
+    function startReply(c){ if (!editing && !replyTo) priorDraft = input.value; replyTo = c; editing = null; setContext(); syncSend(); focusInput(); }
+    function startEdit(c){ if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); focusInput(); }
     function startDelete(c){
       openConfirmSheet({ title:"刪除這則留言？", body:"刪除後這則留言會完全消失；引用它的回覆會顯示「原留言已刪除」。", confirmLabel:"刪除", danger:true,
         onConfirm:function(){
@@ -2461,7 +2491,8 @@
     function jumpToComment(id){
       var el = list.querySelector('[data-comment-id="' + CSS.escape(id) + '"]');
       if (!el) return;
-      el.scrollIntoView({ block:"center", behavior:"smooth" });
+      if (scroller) scroller.scrollTo({ top: Math.max(0, el.offsetTop - scroller.clientHeight / 2 + el.offsetHeight / 2), behavior:"smooth" });
+      else el.scrollIntoView({ block:"center", behavior:"smooth" });
       el.classList.add("flash");
       setTimeout(function(){ el.classList.remove("flash"); }, 1400);
     }
@@ -2558,8 +2589,9 @@
       var byId = {};
       all.forEach(function(c){ byId[c.id] = c; });
       var visible = all.filter(function(c){ return c.status !== "deleted"; }); // 真刪除：完全消失
-      var nearBottom = list.scrollHeight - list.clientHeight - list.scrollTop < 120;
-      var oldTop = list.scrollTop;
+      var sEl = scroller || list;
+      var nearBottom = sEl.scrollHeight - sEl.clientHeight - sEl.scrollTop < 120;
+      var oldTop = sEl.scrollTop;
       list.innerHTML = "";
       if (!visible.length) list.innerHTML = "<div class='comments-empty'>還沒有留言，寫下第一則吧</div>";
       var prev = null, prevDate = "";
@@ -2576,8 +2608,8 @@
         list.appendChild(commentEl(c, grouped, byId));
         prev = c;
       });
-      if (_commentsFirstRefresh || nearBottom) scrollListBottom(); // 開啟捲到最新；原本在最新附近重畫跟到底
-      else list.scrollTop = oldTop; // 編輯／刪除／同步重畫保留原本位置
+      if (visible.length && (_commentsFirstRefresh || nearBottom)) scrollListBottom(); // 開啟捲到最新；原本在最新附近重畫跟到底
+      else sEl.scrollTop = oldTop; // 編輯／刪除／同步重畫保留原本位置
       _commentsFirstRefresh = false;
     }
     refresh();
@@ -4581,7 +4613,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v304</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v305</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4741,11 +4773,14 @@
 
     if (state.view === "comments") {
       var cwrap = $('<div class="comments-page"></div>');
+      var csec = $('<section class="page-comments" aria-label="' + esc(state.commentTitle || "") + '的留言"></section>');
+      var cscroll = $('<div class="comments-page-scroll"></div>');
+      csec.appendChild(cscroll); cwrap.appendChild(csec);
       var ctop = $('<div class="comments-page-top"></div>');
       var backC = $('<button class="icon-btn">← 返回</button>');
       backC.addEventListener("click", function(){ state.view = state.commentFrom || "list"; render(); window.scrollTo(0,0); });
       ctop.appendChild(backC);
-      cwrap.appendChild(ctop);
+      cscroll.appendChild(ctop);
       var ccard = null;
       if (state.commentTargetType === "saved_menu") {
         var entry = activeHistory().filter(function(e){ return e.id === state.commentTargetId; })[0];
@@ -4775,11 +4810,10 @@
         ccard = recipeCard(cr);
         ccard.classList.add("comments-page-head"); /* 整頁頁首：拿掉卡片底色／邊框／圓角／陰影（CSS 覆寫），資訊與底列不變 */
       }
-      var csec = $('<section class="page-comments" aria-label="' + esc(state.commentTitle || "") + '的留言"></section>');
-      csec.appendChild(buildCommentsBox(state.commentTargetType, state.commentTargetId, state.commentTitle));
-      cwrap.appendChild(ccard);
-      cwrap.appendChild(csec);
+      cscroll.appendChild(ccard);
+      csec.appendChild(buildCommentsBox(state.commentTargetType, state.commentTargetId, state.commentTitle, { pageScroll:cscroll }));
       app.appendChild(cwrap);
+      syncCommentsViewport();
       // 進整頁當下就把訊息條定位到輸入列上方：updateStatusPill 在重建 DOM 前跑、那時還沒有輸入列，
       // 不補這一步訊息條會先貼在畫面底部遮住輸入框，要點輸入框觸發 viewport 事件才避開。
       // 關掉位移動畫直接定位（不要從遮住的位置滑上去），下一幀恢復動畫供鍵盤開收跟隨。
