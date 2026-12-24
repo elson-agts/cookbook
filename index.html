@@ -612,7 +612,19 @@
       openHelp(t.code || "");
     } else if (t.type === "settings") {
       state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0);
+    } else if (t.type === "menu") {
+      state.view = "menu"; state.error = ""; render(); window.scrollTo(0,0);
+    } else if (t.type === "history") {
+      state.view = "history"; state.error = ""; render(); window.scrollTo(0,0);
     }
+  }
+  // 舊訊息（加 target 之前收集的）依文字推斷跳轉目標：「已加入菜單」→菜單頁、「已儲存／已更新已存菜單」→已存菜單頁。
+  function inboxTargetOf(m){
+    if (m.target) return m.target;
+    var t = m.text || "";
+    if (t.indexOf("已加入菜單") === 0) return { type:"menu" };
+    if (t.indexOf("已儲存菜單") === 0 || t.indexOf("已更新已存菜單") === 0) return { type:"history" };
+    return null;
   }
 
   function consumeSheetParam(){
@@ -2530,7 +2542,7 @@
       if (loadMenu().indexOf(r.id) === -1) {
         if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; }
         var menu = setMenuItem(r.id, true);
-        toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote());
+        toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote(), { inboxTarget:{ type:"menu" } });
         render();
       } else {
         setMenuItem(r.id, false);
@@ -3643,13 +3655,13 @@
         var uses = unionUses(existing.uses, [{ date: date, meal: meal }]);
         upsertHistory({ id: contentId, ids: existing.ids, titles: existing.titles,
           uses: uses, createdAt: existing.createdAt || now, updatedAt: now, status: "active", synced: existing.synced }, "update");
-        toast("已更新已存菜單" + menuPendingNote());
+        toast("已更新已存菜單" + menuPendingNote(), { inboxTarget:{ type:"history" } });
       } else {
         upsertHistory({ id: contentId,
           ids: recipes.map(function(r){ return r.id; }),
           titles: recipes.map(function(r){ return r.title; }),
           uses: [{ date: date, meal: meal }], createdAt: now, updatedAt: now, status: "active" }, "append");
-        toast("已儲存菜單" + menuPendingNote());
+        toast("已儲存菜單" + menuPendingNote(), { inboxTarget:{ type:"history" } });
       }
       closeOverlay(); render();
     });
@@ -5020,12 +5032,12 @@
       } else {
         items.forEach(function(m){
           var b = $('<button type="button" class="inbox-item"></button>');
-          b.innerHTML = "<span class='inbox-dot" + (m.read ? " read" : "") + "'></span><span class='inbox-body'><span class='inbox-text'>" + esc(m.text) + "</span><div class='inbox-time'>" + esc(inboxTimeLabel(m.at)) + (m.target ? "・點按查看" : "") + "</div></span>";
+          b.innerHTML = "<span class='inbox-dot" + (m.read ? " read" : "") + "'></span><span class='inbox-body'><span class='inbox-text'>" + esc(m.text) + "</span><div class='inbox-time'>" + esc(inboxTimeLabel(m.at)) + (inboxTargetOf(m) ? "・點按查看" : "") + "</div></span>";
           b.addEventListener("click", function(){
             var arr = loadInbox();
             arr.forEach(function(x){ if (x.id === m.id) x.read = true; });
             saveInbox(arr); updateInboxBadge();
-            if (m.target) openInboxTarget(m.target); else render();
+            var tgt = inboxTargetOf(m); if (tgt) openInboxTarget(tgt); else render();
           });
           ibox.appendChild(b);
         });
@@ -5201,7 +5213,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v333</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v334</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5527,7 +5539,7 @@
       refreshMenuBtn();
       menuBtn.addEventListener("click", function(){
         var menu = loadMenu(), i = menu.indexOf(r.id);
-        if (i === -1) { if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; } menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote()); }
+        if (i === -1) { if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; } menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote(), { inboxTarget:{ type:"menu" } }); }
         else { setMenuItem(r.id, false); toast("已從菜單移除" + menuPendingNote()); }
         refreshMenuBtn();
       });
