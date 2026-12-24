@@ -240,6 +240,17 @@
   .comment-input:focus{border-color:var(--accent)}
   .comment-send{appearance:none;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);border-radius:14px;min-height:44px;padding:10px 16px;font:inherit;font-size:15px;cursor:pointer;flex:none}
   .comment-send:disabled{opacity:.45;cursor:default}
+  .detail-similar{margin-top:30px;border-top:1px solid var(--line);padding-top:6px}
+  .similar-list{display:flex;flex-direction:column}
+  .similar-item{appearance:none;width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:10px 2px;color:var(--ink);cursor:pointer;font:inherit}
+  .similar-item:last-child{border-bottom:0}
+  .similar-item:active{opacity:.68}
+  .similar-thumb{width:52px;height:52px;flex:none;border-radius:12px;object-fit:cover;background:var(--chip)}
+  .similar-thumb.thumb-placeholder{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px}
+  .similar-body{flex:1;min-width:0}
+  .similar-title{display:block;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+  .similar-meta{display:block;margin-top:3px;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+  .similar-arrow{flex:none;color:var(--muted);font-size:22px;line-height:1}
   .detail-comments{margin-top:30px;border-top:1px solid var(--line);padding-top:6px}
   .detail-comments .comments-list{overflow:visible;min-height:0;max-height:none}
   .comments-view-all{appearance:none;border:1px solid var(--line);background:transparent;color:var(--accent);font:inherit;font-size:14px;border-radius:999px;min-height:40px;padding:8px 16px;margin:8px auto 4px;cursor:pointer;display:block}
@@ -1197,6 +1208,60 @@
   function tagCat(t){
     for (var i=0;i<TAG_CATS.length;i++) if (TAG_CATS[i][1].indexOf(t) !== -1) return TAG_CATS[i][0];
     return "其他";
+  }
+  // 相似料理：開啟詳細頁時即時以權重計算，不存 Sheet、不需維護關聯。
+  // 名字共同詞組最重（同菜系不同版本），主食材與烹調方式次之，其他標籤封頂避免灌水。
+  function similarTitleKey(title){
+    var key = String(title || "").toLowerCase().replace(/[\s\u3000·・,，。、:：;；!！?？\-—_~～()（）\[\]【】「」『』"'’/\\|]+/g, "");
+    ["零失敗","一鍋到底","超好吃","新手必學","簡單做","快速做","家常菜","料理","食譜","做法","作法","教學","分享","必學","簡單","快速","家常","美味","好吃","懶人","電鍋","氣炸鍋"].forEach(function(word){
+      key = key.split(word).join("");
+    });
+    return key;
+  }
+  function longestCommonTitlePart(a, b){
+    if (!a || !b) return 0;
+    var prev = [], best = 0, i, j;
+    for (j=0;j<=b.length;j++) prev[j] = 0;
+    for (i=1;i<=a.length;i++) {
+      var cur = [0];
+      for (j=1;j<=b.length;j++) {
+        cur[j] = a.charAt(i-1) === b.charAt(j-1) ? prev[j-1] + 1 : 0;
+        if (cur[j] > best) best = cur[j];
+      }
+      prev = cur;
+    }
+    return best;
+  }
+  function similarRecipeScore(current, candidate){
+    var a = similarTitleKey(current.title), b = similarTitleKey(candidate.title);
+    var common = longestCommonTitlePart(a, b);
+    var score = common >= 2 ? Math.min(75, common * 25) : 0; // 共享「雞湯」50 分；只共享「湯」不計
+    if (a && a === b) score = Math.max(score, 100);
+    var currentTags = {};
+    (current.tags || []).forEach(function(t){ currentTags[t] = true; });
+    var mainShared = false, cookingShared = false, otherShared = 0;
+    (candidate.tags || []).forEach(function(t){
+      if (!currentTags[t]) return;
+      var cat = tagCat(t);
+      if (cat === "主食材") mainShared = true;
+      else if (cat === "烹調方式") cookingShared = true;
+      else otherShared++;
+    });
+    if (mainShared) score += 20;
+    if (cookingShared) score += 10;
+    score += Math.min(12, otherShared * 3);
+    return score;
+  }
+  function similarRecipes(current, limit){
+    return state.recipes.filter(function(r){
+      return r.id !== current.id && !r.archived;
+    }).map(function(r){
+      return { recipe:r, score:similarRecipeScore(current, r) };
+    }).filter(function(x){
+      return x.score >= 20; // 只共享家常等一般標籤不硬湊
+    }).sort(function(a, b){
+      return b.score - a.score || recipeNewestFirst(a.recipe, b.recipe);
+    }).slice(0, limit || 4);
   }
   function formatAddedDate(v){
     var m = String(v || "").trim().match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2})(?::\d{2})?)?/);
@@ -5345,6 +5410,8 @@
         "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。加入菜單的料理最新加入的排最上方。搭配不錯的菜單按「儲存」存進已存菜單，最新儲存的排最上方，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+      aboutSection("相似料理",
+        "料理頁下方、留言區上方會列出相似料理，點了直接進該料理頁。相似程度即時計算：料理名稱有共同詞組（例如多種雞湯）權重最高，主食材相同其次，再加烹調方式與其他標籤；只共享「家常」這類一般標籤的不會硬湊進來。已封存的料理不列入。");
       aboutSection("留言",
         "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回或在留言頁向右滑（整頁跟著手指移動）回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）；往回看舊留言、下方還有留言時，輸入列上方右側會出現捲到最新留言的按鈕。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）；每一頁都有獨立網址（網址列 # 後面），瀏覽器上一頁／下一頁可用，重新整理會停在原頁；分享食譜時附的連結會直接打開該料理（對方需有這張 Sheet 的權限，登入選表後停在該頁）。所有訊息也會收集在頁首鈴鐺的訊息中心（側邊選單也有入口），鈴鐺徽章顯示未讀數，進去停留約 2 秒後徽章消除，點訊息可跳到對應食譜、對話或協助頁。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
@@ -5552,7 +5619,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v350</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v351</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5905,6 +5972,31 @@
       });
       var shareBtn = shareBtn0;
       shareBtn.addEventListener("click", function(){ shareRecipe(r); });
+
+      var similar = similarRecipes(r, 4);
+      if (similar.length) {
+        var similarSec = $('<section class="detail-similar"></section>');
+        similarSec.innerHTML = "<h3>相似料理</h3>";
+        var similarList = $('<div class="similar-list"></div>');
+        similar.forEach(function(item){
+          var sr = item.recipe;
+          var simImg = recipeImage(sr);
+          var simBtn = $('<button type="button" class="similar-item" aria-label="查看〈' + esc(sr.title) + '〉詳細頁"></button>');
+          simBtn.innerHTML = (simImg
+              ? "<img class='similar-thumb' src='" + esc(simImg) + "' alt='' loading='lazy'>"
+              : "<span class='similar-thumb thumb-placeholder' aria-hidden='true'>" + esc((sr.title || "食").trim().charAt(0)) + "</span>")
+            + "<span class='similar-body'><span class='similar-title'>" + esc(sr.title) + "</span>"
+            + (sr.tags.length ? "<span class='similar-meta'>" + esc(sr.tags.slice(0,4).join("・")) + "</span>" : "")
+            + "</span><span class='similar-arrow' aria-hidden='true'>›</span>";
+          simBtn.addEventListener("click", function(){
+            state.currentId = sr.id; state.detailFrom = "detail";
+            state.view = "detail"; render(); window.scrollTo(0,0);
+          });
+          similarList.appendChild(simBtn);
+        });
+        similarSec.appendChild(similarList);
+        d.appendChild(similarSec);
+      }
 
       var commentsSec = $('<section class="detail-comments"></section>');
       commentsSec.innerHTML = "<h3>留言</h3>";

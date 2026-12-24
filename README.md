@@ -6,6 +6,7 @@
 
 - Sheet 分頁：`recipes`（欄位 id / title / tags / ingredients / steps / notes / source_name / source_url / added_date / image_url / editor / archived）、`editors`、`menu`、`menu_history`（已存菜單，欄位 content_id / recipe_ids / titles / uses / created_at / updated_at / status，沒有名稱欄，日期與餐別記在 uses；舊表沒有時網站需要時建立，舊版有 name 欄時網站相容讀取並在寫入時遷移）、`marks`（標記，一人一列 person / marks / updated_at，六種料理標記多人加總、已存菜單「喜歡」，marks JSON 另含該人的 Google 名字與帳號圖，舊表沒有時網站需要時建立）、`comments`（留言，一則一列 id / target_type / target_id / parent_id / author_email / author_name / author_avatar / body / created_at / updated_at / deleted_at / status / client_mutation_id，料理與已存菜單共用對話模式，parent_id 是引用回覆的原留言 id、回覆接在最新訊息後，刪除清空 body 並以 status=deleted 同步墓碑、畫面完全消失，舊表沒有時網站需要時建立，讀取以 1000 列分段連續讀）
 - 一道食譜一列；ingredients、steps、notes 內以換行分項；tags 以逗號分隔。
+- 詳細頁留言區上方有「相似料理」：開啟時即時以權重計算（名稱共同詞組最重，主食材、烹調方式與其他標籤次之），不另存關聯欄位，已封存料理不列入，點按進該料理詳細頁。
 
 ## 檔案
 
