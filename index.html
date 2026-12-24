@@ -40,7 +40,7 @@
   #btn-cart svg{margin-right:0}
   #btn-drawer svg{margin-right:0}
   main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 168px)}
-  main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 76px)} /* 詳細頁底部是留言輸入列：只預留一條常駐訊息條的高度，不留 168px 大空白；多條通知時捲到底可能短暫遮住輸入列，關閉通知即露出 */
+  main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
   .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
@@ -892,12 +892,14 @@
     // 整頁留言且沒有置底面板蓋在上面：通知條進輸入列容器 absolute 錨定（見 CSS .in-composer），
     // 不算 lift。有面板時（反應／確認等 overlay）仍回 body 用 fixed 浮到面板上方。
     var composer = !sheetH ? document.querySelector(".page-comments .comment-composer") : null;
+    var detailComposer = !sheetH && !composer ? document.querySelector(".detail-comments .comment-composer") : null;
     var lift = null;
     if (composer) {
       if (stack.parentNode !== composer) composer.appendChild(stack);
       stack.classList.add("in-composer");
       stack.style.transition = "none";
       stack.style.transform = "";
+      stack._notifyLift = 0;
       var page = composer.closest(".comments-page");
       // 輸入列上方放不下整疊時只顯示一條、其餘排隊；可用高 = 整頁高扣輸入列高（layout 高度，不涉鍵盤座標）
       stack._notifyAvail = page ? Math.max(0, page.clientHeight - composer.offsetHeight - 20) : Infinity;
@@ -919,11 +921,29 @@
       } else {
         stack._notifyAvail = Infinity;
         lift = Math.max(0, (kb > 40 ? kb + 12 : 0) - stack._notifyBase);
+        if (detailComposer) {
+          // 詳細頁：輸入列在頁面最底部，訊息條 fixed 在畫面底部會落在輸入列下方。
+          // 捲到輸入列進入畫面後，把訊息條連續抬到輸入列上方 8px（同整頁留言的相對位置）；
+          // 還沒捲到輸入列時 lift 為 0，維持畫面底部可見（同步按鈕不被藏到頁尾）。
+          // 兩個 rect 同座標系取差，不混 visualViewport offset；未抬升底邊 = 目前底邊加回已套用的 lift。
+          var cRect = detailComposer.getBoundingClientRect();
+          var unliftedBottom = stack.getBoundingClientRect().bottom + (stack._notifyLift || 0);
+          var aboveComposer = unliftedBottom - (cRect.top - 8);
+          if (aboveComposer > lift) {
+            lift = aboveComposer;
+            // 輸入列上方放不下整疊時只顯示一條、其餘排隊（同面板／整頁留言規則）
+            stack._notifyAvail = Math.max(0, cRect.top - 20);
+          }
+          var maxDetailLift = unliftedBottom - 12 - (stack.offsetHeight || 35); // 不推到畫面頂部之外
+          lift = Math.max(0, Math.min(lift, Math.max(0, maxDetailLift)));
+        }
       }
       // 鍵盤開收期間幾何逐幀變，訊息條直接跟隨、不走 .32s transition：
       // transition 逐幀重定目標會落後又追上，收鍵盤時看起來來回跳一下。
       var kbMoving = typeof _kbLock !== "undefined" && _kbLock && (_kbLock.active || _kbLock.settling);
-      stack.style.transition = kbMoving ? "none" : "";
+      // 詳細頁訊息條跟著捲動連續抬升，走 transition 會落後輸入列；該頁直接跟隨
+      stack.style.transition = (kbMoving || detailComposer) ? "none" : "";
+      stack._notifyLift = lift;
       stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
     }
     var rows = Array.prototype.slice.call(stack.children);
@@ -1172,6 +1192,12 @@
     if (e.cancelable) e.preventDefault();
   }, { passive:false, capture:true });
   window.addEventListener("resize", function(){ layoutNotifyStack(); });
+  // 詳細頁捲動時訊息條要連續跟著輸入列抬升／降回（rAF 合併，不逐事件量測）
+  var _detailNotifyRaf = 0;
+  window.addEventListener("scroll", function(){
+    if (_detailNotifyRaf || !document.querySelector(".detail-comments .comment-composer")) return;
+    _detailNotifyRaf = requestAnimationFrame(function(){ _detailNotifyRaf = 0; layoutNotifyStack(); });
+  }, { passive:true });
   if (window.visualViewport) { // 卡片內／詳細頁留言輸入框聚焦時，鍵盤改變可見高度也要移動訊息條（浮到鍵盤上方）
     var layoutNotifyForViewport = function(){ layoutNotifyStack(); };
     window.visualViewport.addEventListener("resize", layoutNotifyForViewport);
@@ -4767,7 +4793,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v319</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v320</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
