@@ -38,6 +38,14 @@
   .icon-btn svg{width:18px;height:18px;flex:none;width:15px;height:15px;vertical-align:-2px;margin-right:5px}
   .bar .icon-btn svg{width:18px;height:18px;vertical-align:-3px}
   #btn-cart svg{margin-right:0}
+  #btn-inbox svg{margin-right:0}
+  .inbox-item{width:100%;display:flex;gap:10px;align-items:flex-start;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:10px 0;color:var(--ink);cursor:pointer;font:inherit}
+  .inbox-item:active{opacity:.7}
+  .inbox-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:7px}
+  .inbox-dot.read{background:transparent}
+  .inbox-body{flex:1;min-width:0}
+  .inbox-text{line-height:1.5;overflow-wrap:anywhere}
+  .inbox-time{color:var(--muted);font-size:12px;margin-top:3px}
   #btn-drawer svg{margin-right:0}
   main{max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 168px)}
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
@@ -395,6 +403,7 @@
   <div class="bar">
     <button class="icon-btn" id="btn-drawer" title="選單"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>
     <h1 id="app-title">我的食譜</h1>
+    <button class="icon-btn" id="btn-inbox" title="訊息中心" aria-label="訊息中心" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg><span id="inbox-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--accent);color:var(--accent-ink);border-radius:999px;min-width:18px;height:18px;padding:0 4px;font-size:11px;line-height:18px;text-align:center;font-weight:700"></span></button>
     <button class="icon-btn" id="btn-cart" title="菜單" style="position:relative"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/></svg><span id="cart-badge" style="display:none;position:absolute;top:-4px;right:-4px;background:var(--accent,#d98e4a);color:#2b2118;border-radius:999px;min-width:18px;height:18px;font-size:11px;line-height:18px;text-align:center;font-weight:700"></span></button>
     <button class="icon-btn" id="btn-settings" title="設定" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
@@ -469,6 +478,81 @@
   function sheetId(){
     return localStorage.getItem(LS.sheetId) || CFG.DEFAULT_SHEET_ID || "";
   }
+  // 訊息中心：收集全站訊息（自動消失 toast＋可關閉／常駐通知），本機保存、依 Sheet 分開。
+  // 頁首鈴鐺與側邊選單顯示未讀徽章；進訊息中心停留 2 秒後全部標已讀、徽章消除。
+  var _inboxReadTimer = null;
+  function inboxKey(){ return "recipeApp.inbox." + (sheetId() || "global"); }
+  function loadInbox(){
+    try { var a = JSON.parse(localStorage.getItem(inboxKey()) || "[]"); return Array.isArray(a) ? a : []; }
+    catch(e){ return []; }
+  }
+  function saveInbox(items){
+    try { localStorage.setItem(inboxKey(), JSON.stringify(items.slice(0, 100))); } catch(e){}
+  }
+  function inboxUnreadCount(){ return loadInbox().filter(function(x){ return !x.read; }).length; }
+  function updateInboxBadge(){
+    var n = inboxUnreadCount(), b = document.getElementById("inbox-badge");
+    if (b) { b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; }
+    var btn = document.getElementById("btn-inbox");
+    if (btn) btn.setAttribute("aria-label", n ? "訊息中心，" + n + " 則未讀" : "訊息中心");
+  }
+  function recordInbox(text, opts){
+    text = String(text || "").trim(); if (!text) return;
+    opts = opts || {};
+    var items = loadInbox(), now = Date.now();
+    var dedupeKey = opts.dedupeKey || "";
+    if (dedupeKey) {
+      var ex = items.filter(function(x){ return x.dedupeKey === dedupeKey; })[0];
+      if (ex && ex.text === text) {
+        // 同一則常駐／錯誤訊息重複出現：更新時間，不重複收集；已讀過不重新變未讀。
+        // toast 是新的一次事件：移到最前並重新未讀。
+        ex.at = now; if (opts.target) ex.target = opts.target;
+        if (opts.repeatUnread) { ex.read = state.view === "inbox"; items.splice(items.indexOf(ex), 1); items.unshift(ex); }
+        saveInbox(items); updateInboxBadge(); if (state.view === "inbox") scheduleInboxRead(); return;
+      }
+    }
+    items.unshift({ id: "m" + now + "-" + Math.random().toString(36).slice(2, 8), text: text, at: now, read: state.view === "inbox", dedupeKey: dedupeKey, target: opts.target || null });
+    saveInbox(items); updateInboxBadge();
+    if (state.view === "inbox") scheduleInboxRead();
+  }
+  function scheduleInboxRead(){
+    if (_inboxReadTimer) clearTimeout(_inboxReadTimer);
+    _inboxReadTimer = setTimeout(function(){
+      _inboxReadTimer = null;
+      if (state.view !== "inbox") return;
+      var items = loadInbox(), changed = false;
+      items.forEach(function(x){ if (!x.read) { x.read = true; changed = true; } });
+      if (changed) saveInbox(items);
+      updateInboxBadge();
+      document.querySelectorAll(".inbox-dot").forEach(function(d){ d.classList.add("read"); });
+    }, 2000);
+  }
+  function openInbox(){
+    state.view = "inbox"; state.error = ""; render(); window.scrollTo(0,0);
+  }
+  function inboxTimeLabel(at){
+    var d = new Date(at), now = new Date(), y = new Date(now - 86400000);
+    if (isNaN(d.getTime())) return "";
+    var hm = d.toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+    return d.toDateString() === now.toDateString() ? "今天 " + hm
+      : d.toDateString() === y.toDateString() ? "昨天 " + hm
+      : (d.getMonth()+1) + "/" + d.getDate() + " " + hm;
+  }
+  function openInboxTarget(t){
+    if (!t) return;
+    if (t.type === "recipe") {
+      var r = state.recipes.filter(function(x){ return x.id === t.id; })[0];
+      if (!r) { toast("這道食譜目前不在列表裡"); return; }
+      state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+    } else if (t.type === "comments") {
+      openCommentsPage(t.targetType, t.targetId, t.title || "");
+    } else if (t.type === "help") {
+      openHelp(t.code || "");
+    } else if (t.type === "settings") {
+      state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0);
+    }
+  }
+
   function consumeSheetParam(){
     var q = new URLSearchParams(location.search).get("sheet");
     if (!q) return;
@@ -556,7 +640,7 @@
     localStorage.removeItem(LS.tokenExp);
     localStorage.removeItem(LS.scope); localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
     Object.keys(localStorage).forEach(function(k){
-      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0 || k.indexOf("recipeApp.knownRecipes.") === 0) localStorage.removeItem(k);
+      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0 || k.indexOf("recipeApp.knownRecipes.") === 0 || k.indexOf("recipeApp.inbox.") === 0) localStorage.removeItem(k);
     });
     state.recipes = []; state.editors = {}; state.fromCache = false;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false;
@@ -672,7 +756,7 @@
     var first = fresh[0];
     var msg = fresh.length === 1 ? "新食譜：〈" + first.title + "〉"
       : "新增 " + fresh.length + " 道食譜：〈" + first.title + "〉" + (fresh[1] ? "、〈" + fresh[1].title + "〉" : "") + (fresh.length > 2 ? "等" : "");
-    toast(msg, { key:"new-recipes:" + id, actionLabel:"查看", duration:9000, onAction:function(){
+    toast(msg, { key:"new-recipes:" + id, actionLabel:"查看", duration:9000, inboxTarget:{ type:"recipe", id:first.id }, onAction:function(){
       if (id !== sheetId()) return;
       var r = state.recipes.filter(function(x){ return recipeKnownId(x) === recipeKnownId(first); })[0];
       if (!r) return;
@@ -1260,6 +1344,7 @@
   // 自動消失通知：不列入常駐＋可關閉的三條上限；同文案合併並重置計時。
   function toast(msg, opts){
     msg = String(msg); opts = opts || {};
+    if (!opts.skipInbox) recordInbox(msg, { dedupeKey:"toast:" + (opts.key || msg), repeatUnread:true, target:opts.inboxTarget || null });
     var key = opts.key || msg;
     var ex = autoNotify[key];
     if (!ex) {
@@ -2600,7 +2685,7 @@
           var cmsg = freshList.length === 1
             ? commentAuthorName(fc) + " 在〈" + targetTitle + "〉留言"
             : "有 " + freshList.length + " 則新留言，最新在〈" + targetTitle + "〉";
-          toast(cmsg, { key:"new-comments:" + sid, actionLabel:"查看", duration:9000, onAction:function(){
+          toast(cmsg, { key:"new-comments:" + sid, actionLabel:"查看", duration:9000, inboxTarget:{ type:"comments", targetType:fc.targetType, targetId:fc.targetId, title:targetTitle }, onAction:function(){
             if (sid !== sheetId()) return;
             openCommentsPage(fc.targetType, fc.targetId, targetTitle);
           }});
@@ -4467,6 +4552,7 @@
     var sig = (opts.editable ? "editable" : text) + "|" + (opts.helpCode||"") + "|" + (opts.code||"") + "|" + (opts.action||"") + "|" + (opts.actionId||"") + "|" + (opts.dismissible?"x":"") + "|" + (opts.spinner?"s":"") + "|" + (opts.editable?"e":"");
     var el = notifyEls[key];
     if (el && el._sig === sig) return el;
+    if (key !== "loading" && !opts.editable) recordInbox(text + ((opts.helpCode || opts.code) ? " (" + (opts.helpCode || opts.code) + ")" : ""), { dedupeKey:"notify:" + key, target:(opts.helpCode || opts.code) ? { type:"help", code:opts.helpCode || opts.code } : (key === "persistent" && state.needsPick ? { type:"settings" } : null) });
     if (!el) {
       el = document.createElement("div");
       el.className = "notify";
@@ -4683,6 +4769,8 @@
     var badge = document.getElementById("cart-badge");
     if (badge) { badge.textContent = cartN; badge.style.display = cartN ? "" : "none"; }
     document.getElementById("btn-cart").style.display = (loggedIn || state.recipes.length) ? "" : "none"; document.getElementById("btn-drawer").style.display = (loggedIn || state.recipes.length || state.needsPick) ? "" : "none";
+    document.getElementById("btn-inbox").style.display = (loggedIn || state.recipes.length || state.needsPick) ? "" : "none"; updateInboxBadge();
+    if (state.view !== "inbox" && _inboxReadTimer) { clearTimeout(_inboxReadTimer); _inboxReadTimer = null; }
     document.getElementById("btn-settings").style.display = "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
     var app = document.getElementById("app");
@@ -4845,13 +4933,42 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）；所有訊息也會收集在頁首鈴鐺的訊息中心（側邊選單也有入口），鈴鐺徽章顯示未讀數，進去停留約 2 秒後徽章消除，點訊息可跳到對應食譜、對話或協助頁。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
       backBtn.addEventListener("click", function(){ state.view = "list"; render(); window.scrollTo(0,0); });
       abox.appendChild(backBtn);
       app.appendChild(abox);
+      return;
+    }
+
+
+    if (state.view === "inbox") {
+      var ibox = $('<div></div>');
+      var ihead = $('<div style="display:flex;align-items:center;gap:10px;margin:6px 0 4px"></div>');
+      ihead.innerHTML = "<h2 style='margin:0;font-size:20px;flex:1'>訊息中心</h2>";
+      var iclear = $('<button class="text-btn" type="button">清除全部</button>');
+      iclear.addEventListener("click", function(){ saveInbox([]); updateInboxBadge(); render(); });
+      ihead.appendChild(iclear); ibox.appendChild(ihead);
+      var items = loadInbox();
+      if (!items.length) {
+        ibox.appendChild($('<div class="empty">目前沒有訊息。<br>新食譜、新留言與系統訊息會收集在這裡。</div>'));
+      } else {
+        items.forEach(function(m){
+          var b = $('<button type="button" class="inbox-item"></button>');
+          b.innerHTML = "<span class='inbox-dot" + (m.read ? " read" : "") + "'></span><span class='inbox-body'><span class='inbox-text'>" + esc(m.text) + "</span><div class='inbox-time'>" + esc(inboxTimeLabel(m.at)) + (m.target ? "・點按查看" : "") + "</div></span>";
+          b.addEventListener("click", function(){
+            var arr = loadInbox();
+            arr.forEach(function(x){ if (x.id === m.id) x.read = true; });
+            saveInbox(arr); updateInboxBadge();
+            if (m.target) openInboxTarget(m.target); else render();
+          });
+          ibox.appendChild(b);
+        });
+      }
+      app.appendChild(ibox);
+      scheduleInboxRead(); // 停留超過 2 秒，消除未讀徽章
       return;
     }
 
@@ -4991,7 +5108,7 @@
         });
         localStorage.removeItem(LS.cacheAt);
         Object.keys(localStorage).forEach(function(k){
-          if (k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0) localStorage.removeItem(k);
+          if (k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0 || k.indexOf("recipeApp.knownRecipes.") === 0 || k.indexOf("recipeApp.inbox.") === 0) localStorage.removeItem(k);
         });
         state.recipes = []; state.fromCache = false;
         toast("已清除離線快取");
@@ -5022,7 +5139,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v329</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v330</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5216,10 +5333,10 @@
           if (!pool.length) { toast("目前沒有食譜，無法模擬新內容提示"); return; }
           state.view = "list"; render(); window.scrollTo(0,0);
           var r0 = pool[0];
-          toast("新食譜：〈" + r0.title + "〉", { key:"dev-new-recipes", actionLabel:"查看", duration:9000, onAction:function(){
+          toast("新食譜：〈" + r0.title + "〉", { key:"dev-new-recipes", actionLabel:"查看", duration:9000, inboxTarget:{ type:"recipe", id:r0.id }, onAction:function(){
             state.currentId = r0.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
           }});
-          toast("測試甲 在〈" + r0.title + "〉留言", { key:"dev-new-comments", actionLabel:"查看", duration:9000, onAction:function(){
+          toast("測試甲 在〈" + r0.title + "〉留言", { key:"dev-new-comments", actionLabel:"查看", duration:9000, inboxTarget:{ type:"comments", targetType:"recipe", targetId:r0.id, title:r0.title }, onAction:function(){
             openCommentsPage("recipe", r0.id, r0.title);
           }});
         });
@@ -5695,11 +5812,12 @@
       about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg>',
       help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12.5V14"/><circle cx="12" cy="17" r=".5" fill="currentColor"/></svg>',
       privacy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>',
+      inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>',
       settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>'
     };
-    [["食譜列表","list"],["隨機推薦","random"],["菜單","menu"],["已存菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私與條款","privacy"]].forEach(function(it){
+    [["食譜列表","list"],["訊息中心","inbox"],["隨機推薦","random"],["菜單","menu"],["已存菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私與條款","privacy"]].forEach(function(it){
       var b = $('<button class="drawer-item"></button>');
-      b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : "");
+      b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : it[1]==="inbox" && inboxUnreadCount() ? "<span class='drawer-count'>" + inboxUnreadCount() + "</span>" : "");
       b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { window.open("privacy.html", "_blank", "noopener"); return; } if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
       panel.appendChild(b);
     });
@@ -5707,6 +5825,7 @@
     ov.addEventListener("click", function(e){ if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
   });
+  document.getElementById("btn-inbox").addEventListener("click", function(){ if (state.view === "inbox") { state.view = "list"; render(); window.scrollTo(0,0); } else openInbox(); });
   document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
   document.getElementById("btn-settings").addEventListener("click", function(){
     if (!token() && !state.recipes.length) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
