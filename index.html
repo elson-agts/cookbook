@@ -996,6 +996,7 @@
   // 目標中途改變（連續事件、收一半又聚焦）就從當下顯示值改向，不重啟、不跳。
   var _commentsVvRaf = 0, _commentsVvH = 0, _commentsVvTs = 0, _commentsKbSpan = 0; // KbSpan：本輪鍵盤全高（全高−可見高最大值），內距進度分母
   var _commentsKbClose = null; // 收鍵盤定時動畫 {from,start}：失焦當下就開始下降，不等 visualViewport 回報降完
+  var _commentsStick = null, _commentsScroller = null; // 貼底狀態只在動畫開始量一次，逐幀讀 scrollHeight/clientHeight 會強制版面重算造成卡頓
   function commentsVvGoal(){
     if (_commentsKbClose) return 0; // 收鍵盤中：目標直接全高，由定時動畫帶過去
     // 聚焦或收鍵盤過渡期（_kbLock 尚未解除）跟隨 visualViewport；
@@ -1005,7 +1006,7 @@
   }
   function syncCommentsViewport(){
     if (!document.querySelector(".comments-page")) { // 不在留言頁：不殘留上一輪鍵盤的矮高度
-      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0; _commentsKbClose = null;
+      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0; _commentsKbClose = null; _commentsStick = null; _commentsScroller = null;
       document.documentElement.style.removeProperty("--comments-vv-h");
       document.documentElement.style.removeProperty("--comments-kb-progress");
       return;
@@ -1017,7 +1018,7 @@
   function commentsVvStep(ts){
     _commentsVvRaf = 0;
     if (!document.querySelector(".comments-page")) {
-      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0; _commentsKbClose = null;
+      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0; _commentsKbClose = null; _commentsStick = null; _commentsScroller = null;
       document.documentElement.style.removeProperty("--comments-vv-h");
       document.documentElement.style.removeProperty("--comments-kb-progress");
       return;
@@ -1052,9 +1053,12 @@
     // 縮小（鍵盤升起）維持 75ms 平滑。
     else _commentsVvH += diff * (1 - Math.exp(-dt / (diff > 0 ? 35 : 75)));
     // 原本貼在最新留言附近時，整頁縮放全程保持貼底，最新留言跟著滑、不被輸入列蓋住；
-    // 正在往回看舊留言（離底較遠）就不強制捲動。
-    var scroller = document.querySelector(".comments-page-scroll");
-    var stick = scroller && (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90);
+    // 正在往回看舊留言（離底較遠）就不強制捲動。貼底只在這一輪動畫第一幀量測，
+    // 之後用快取值：逐幀在寫高度後讀 scrollHeight/clientHeight 會強制同步版面重算，是卡頓主因。
+    if (!_commentsScroller || !_commentsScroller.isConnected) { _commentsScroller = document.querySelector(".comments-page-scroll"); _commentsStick = null; }
+    var scroller = _commentsScroller;
+    if (_commentsStick === null) _commentsStick = !!(scroller && (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90));
+    var stick = _commentsStick;
     // 內距進度與整頁高度同幀寫入：進度＝顯示高度已縮掉的比例（0 全高、1 鍵盤全開），
     // 輸入列 safe-area 內距依此比例縮減，不再靠 focus-within 的 CSS transition 搶先跑。
     if (goal && goal < full) _commentsKbSpan = Math.max(_commentsKbSpan, full - goal);
@@ -1070,9 +1074,13 @@
     } else {
       document.documentElement.style.setProperty("--comments-vv-h", _commentsVvH.toFixed(2) + "px");
     }
-    if (stick) scroller.scrollTop = scroller.scrollHeight;
-    layoutNotifyStack(); // 訊息條錨在輸入列上，隨整頁高度平滑跟隨
-    if (Math.abs(target - (_commentsVvH || full)) > 0.5) _commentsVvRaf = requestAnimationFrame(commentsVvStep);
+    if (stick && scroller) scroller.scrollTop = 1e9; // 瀏覽器自動夾到最大值，不必讀 scrollHeight
+    var more = Math.abs(target - (_commentsVvH || full)) > 0.5;
+    // 訊息條 absolute 錨在輸入列上，本來就隨版面跟隨；逐幀呼叫 layoutNotifyStack
+    // 會在寫高度後讀 clientHeight/offsetHeight 強制重排。只在動畫結束重排一次
+    // （更新可用高度與排隊顯示），中途不量測。
+    if (!more) { _commentsStick = null; layoutNotifyStack(); }
+    if (more) _commentsVvRaf = requestAnimationFrame(commentsVvStep);
     else _commentsVvTs = 0;
   }
   if (window.visualViewport) {
@@ -4737,7 +4745,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v316</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v317</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
