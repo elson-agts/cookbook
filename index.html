@@ -193,7 +193,7 @@
   .comments-to-bottom{position:absolute;right:16px;bottom:calc(100% + 12px);z-index:41;width:42px;height:42px;padding:0;border:1px solid var(--line);border-radius:50%;background:color-mix(in srgb,var(--card) 94%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.28);color:var(--accent);cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .25s ease,transform .25s ease} /* 下方還有留言時浮在輸入列上方右側；訊息條置中、z-index 55 在其上，不互搶 */
   .comments-to-bottom.show{opacity:1;transform:none;pointer-events:auto}
   .comments-to-bottom:active{opacity:.75}
-  .comments-to-bottom svg{width:20px;height:20px;flex:none}
+  .comments-to-bottom svg{display:block;width:20px;height:20px;flex:none}
   @media (prefers-reduced-motion:reduce){.comments-to-bottom{transition:none}}
   .comments-page.swipe-back{z-index:31;box-shadow:-14px 0 34px rgba(60,35,15,.20);will-change:transform} /* 右滑返回拖動中：整頁跟手右移，左緣陰影與底下前一頁分層 */
   .comments-underlay{position:fixed;left:0;right:0;bottom:0;top:var(--header-h,72px);z-index:30;overflow:hidden;background:var(--bg);pointer-events:none} /* 拖動時露出的前一頁快照（進留言頁當下擷取，只作過渡視覺、不可點） */
@@ -3104,7 +3104,7 @@
     }
     if (scroller) {
       toBottomBtn = $('<button type="button" class="comments-to-bottom" title="捲到最新留言" aria-label="捲到最新留言">'
-        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l7 7 7-7"/></svg></button>');
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>');
       toBottomBtn._sync = syncToBottom; // 鍵盤開收動畫結束時由 commentsVvStep 呼叫一次（逐幀量測會卡頓，見 issue #2）
       toBottomBtn.addEventListener("click", function(){
         scroller.scrollTo({ top: scroller.scrollHeight, behavior: (reducedMotion && reducedMotion.matches) ? "auto" : "smooth" });
@@ -5552,7 +5552,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v348</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v349</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
