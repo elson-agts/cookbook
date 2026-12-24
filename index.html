@@ -211,6 +211,8 @@
   .detail-comments .comments-list{overflow:visible;min-height:0;max-height:none}
   .comments-view-all{appearance:none;border:1px solid var(--line);background:transparent;color:var(--accent);font:inherit;font-size:14px;border-radius:999px;min-height:40px;padding:8px 16px;margin:8px auto 4px;cursor:pointer;display:block}
   .comments-view-all:active{opacity:.65}
+  .comments-older{overflow:hidden}
+  @media (prefers-reduced-motion:reduce){.comments-older,.comments-view-all{transition:none!important}}
   .hist-title{flex:1;min-width:0;margin:0;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hist-dishes{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px;line-height:1.5}
   .hist-dish{appearance:none;border:0;background:none;color:color-mix(in srgb,var(--accent) 82%,var(--muted));font:inherit;font-size:14px;line-height:1.5;padding:6px 2px;min-height:36px;cursor:pointer;display:inline-flex;align-items:baseline;max-width:100%}
@@ -2624,12 +2626,13 @@
     var scroller = opts.pageScroll || null; // 整頁模式：頁首＋留言共用外層可捲區，輸入列固定在整頁底部
     var previewLimit = opts.previewLimit || 0; // 詳細頁預覽：只顯示最近幾則，不必捲過全部才能留言；「查看全部」在留言開頭、點了原頁展開全部（不跳整頁，避免按鈕被訊息條遮住）
     var previewExpanded = false; // 原頁展開後本次詳細頁維持全部顯示，重畫（送出／編輯／同步）不收回預覽
+    var animateExpand = false; // 點「查看全部」那一次：較舊留言高度由 0 展開，把最近留言與輸入列平滑往下推
     var draftKey = targetType + ":" + targetId;
     var box = $('<div class="comments-box"></div>');
     var list = $('<div class="comments-list"></div>');
     var composer = $('<div class="comment-composer"></div>');
     var viewAllBtn = $('<button type="button" class="comments-view-all" style="display:none"></button>');
-    viewAllBtn.addEventListener("click", function(){ previewExpanded = true; refresh(); markCommentsRead(targetType, targetId); }); // 原頁載入全部；已主動展開看全部，未讀一併清掉（分隔線本次仍保留）
+    viewAllBtn.addEventListener("click", function(){ previewExpanded = true; animateExpand = !(reducedMotion && reducedMotion.matches); refresh(); markCommentsRead(targetType, targetId); }); // 原頁載入全部；已主動展開看全部，未讀一併清掉（分隔線本次仍保留）
     var context = $('<div class="comment-context" style="display:none"></div>');
     var inputRow = $('<div class="comment-input-row"></div>');
     var input = $('<textarea class="comment-input" rows="1" maxlength="5000" placeholder="寫留言…" aria-label="寫留言"></textarea>');
@@ -2854,27 +2857,59 @@
       list.innerHTML = "";
       if (!visible.length) list.innerHTML = "<div class='comments-empty'>還沒有留言，寫下第一則吧</div>";
       var shown = previewLimit && !previewExpanded && visible.length > previewLimit ? visible.slice(-previewLimit) : visible;
-      viewAllBtn.style.display = shown.length < visible.length ? "" : "none";
+      var expanding = animateExpand && previewExpanded && previewLimit && visible.length > previewLimit;
+      animateExpand = false; // 只動畫這一次，之後重畫（送出／編輯／同步）直接全部顯示
+      var olderWrap = null, olderIds = {};
+      if (expanding) {
+        olderWrap = $('<div class="comments-older"></div>');
+        list.appendChild(olderWrap);
+        visible.slice(0, visible.length - previewLimit).forEach(function(c){ olderIds[c.id] = true; });
+      }
+      viewAllBtn.style.display = (shown.length < visible.length || expanding) ? "" : "none"; // 展開動畫期間按鈕同步收合，不先消失造成上跳
       viewAllBtn.textContent = "查看全部 " + visible.length + " 則留言";
       var prev = null, prevDate = "";
       shown.forEach(function(c){
+        var target = (olderWrap && olderIds[c.id]) ? olderWrap : list; // 較舊留言進展開層，其餘照常；分隔線跟著它所屬那則
         if (_firstUnreadId && c.id === _firstUnreadId) {
           var unreadSep = $('<div class="chat-unread"></div>');
           unreadSep.textContent = "以下未讀";
-          list.appendChild(unreadSep);
+          target.appendChild(unreadSep);
         }
         var dateLabel = commentDateLabel(c);
         if (dateLabel && dateLabel !== prevDate) {
           var sep = $('<div class="chat-date"></div>');
           sep.innerHTML = "<span>" + esc(dateLabel) + "</span>";
-          list.appendChild(sep);
+          target.appendChild(sep);
           prevDate = dateLabel; prev = null;
         }
         var grouped = !!(prev && prev.authorEmail && prev.authorEmail === c.authorEmail &&
           Math.abs(new Date(c.createdAt) - new Date(prev.createdAt)) <= 5 * 60 * 1000);
-        list.appendChild(commentEl(c, grouped, byId));
+        target.appendChild(commentEl(c, grouped, byId));
         prev = c;
       });
+      if (olderWrap) {
+        // 高度 0 → 完整高度：下方最近留言與輸入列被平滑往下推；按鈕同步收合淡出，結束後清掉 inline 樣式
+        var fullH = olderWrap.scrollHeight, btnH = viewAllBtn.offsetHeight;
+        olderWrap.style.height = "0px"; olderWrap.style.opacity = "0";
+        viewAllBtn.style.height = btnH + "px"; viewAllBtn.style.overflow = "hidden";
+        void olderWrap.offsetHeight; // 先套用起始高度再開 transition
+        var ease = "cubic-bezier(.22,.61,.21,1)";
+        olderWrap.style.transition = "height .38s " + ease + ",opacity .3s ease";
+        viewAllBtn.style.transition = "height .38s " + ease + ",margin .38s " + ease + ",padding .38s " + ease + ",opacity .22s ease";
+        requestAnimationFrame(function(){
+          olderWrap.style.height = fullH + "px"; olderWrap.style.opacity = "1";
+          viewAllBtn.style.height = "0px"; viewAllBtn.style.minHeight = "0px";
+          viewAllBtn.style.marginTop = "0px"; viewAllBtn.style.marginBottom = "0px";
+          viewAllBtn.style.paddingTop = "0px"; viewAllBtn.style.paddingBottom = "0px";
+          viewAllBtn.style.opacity = "0"; viewAllBtn.style.pointerEvents = "none";
+        });
+        setTimeout(function(){
+          if (olderWrap.isConnected) { olderWrap.style.height = ""; olderWrap.style.opacity = ""; olderWrap.style.transition = ""; }
+          if (!previewExpanded || viewAllBtn.style.display === "none") return; // 已被後續重畫接管就不動
+          viewAllBtn.style.display = "none";
+          ["height","minHeight","marginTop","marginBottom","paddingTop","paddingBottom","opacity","overflow","transition","pointerEvents"].forEach(function(k){ viewAllBtn.style[k] = ""; });
+        }, 430);
+      }
       if (visible.length && _commentsFirstRefresh && scroller && _firstUnreadId) {
         // 有未讀：開啟停在第一則未讀（分隔線處），不直接跳最新
         requestAnimationFrame(function(){
@@ -4893,7 +4928,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v325</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v326</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
