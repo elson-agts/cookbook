@@ -156,11 +156,12 @@
   .comments-page-head.card{background:transparent;border:0;border-radius:0;box-shadow:none;margin:0}
   .comments-page-head.card.recipe-card{padding:10px 16px 10px}
   .page-comments{flex:1;min-height:0;display:flex;flex-direction:column;cursor:default;text-align:left}
-  .page-comments .comments-box{flex:1;min-height:0}
+  .page-comments .comments-box{flex:none} /* 整頁模式 box 只裝輸入列：不可 flex:1，否則與可捲區平分高度、輸入框停在畫面中間下方留白 */
   .comments-page-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative} /* 頁首＋留言同一個可捲區：鍵盤開啟時上方所有內容都能捲回看完整，不留裁切字 */
   .page-comments .comments-list{overflow:visible;min-height:0;max-height:none;padding:4px 16px 12px}
   .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);touch-action:none} /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
   .page-comments .comment-input{touch-action:pan-y;overscroll-behavior:contain}
+  .page-comments:focus-within .comment-composer{padding-bottom:10px} /* 鍵盤開啟時輸入列貼鍵盤上方，不再留 home indicator 的 safe-area 空白 */
   .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
   .chat-date{display:flex;justify-content:center;margin:14px 0 4px}
   .chat-date span{color:var(--muted);font-size:11px;background:var(--chip);border-radius:999px;padding:2px 10px}
@@ -4619,7 +4620,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v306</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v307</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
