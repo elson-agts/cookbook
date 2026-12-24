@@ -52,7 +52,7 @@
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
   .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
-  .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}
+  .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}.tag-count{font-size:.78em;opacity:.62;margin-left:3px;font-weight:400}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0;box-shadow:var(--shadow);cursor:pointer}
@@ -512,12 +512,7 @@
       case "menu": return "#/menu";
       case "history": return "#/saved";
       case "archived": return "#/archived";
-      case "random": {
-        var q = [];
-        if (state.randomId) q.push("id=" + encodeURIComponent(state.randomId));
-        if (state.randomTag) q.push("tag=" + encodeURIComponent(state.randomTag));
-        return "#/random" + (q.length ? "?" + q.join("&") : "");
-      }
+      case "random": return "#/random"; // 隨機頁固定網址：再抽／換標籤不建立新網址、不堆瀏覽器歷史
       case "inbox": return "#/inbox";
       case "settings": return "#/settings";
       case "about": return "#/about";
@@ -535,7 +530,7 @@
     if (seg.length === 1) {
       var map = { menu:"menu", saved:"history", archived:"archived", inbox:"inbox", settings:"settings", about:"about", login:"login" };
       if (map[seg[0]]) return { view:map[seg[0]] };
-      if (seg[0] === "random") return { view:"random", randomId:params.get("id") || "", randomTag:params.get("tag") || "" };
+      if (seg[0] === "random") return { view:"random", randomId:"", randomTag:"" }; // 舊版帶 id/tag 的連結相容開啟，網址正規化為 #/random
       if (seg[0] === "help") return { view:"help", helpCode:params.get("code") || "" };
     }
     if (seg[0] === "recipe" && seg[1] && seg.length === 2) return { view:"detail", currentId:seg[1] };
@@ -569,21 +564,38 @@
     if (state.view === "comments") return "留言｜我的食譜";
     return labels[state.view] ? labels[state.view] + "｜我的食譜" : "我的食譜";
   }
+  function routeHistoryState(r, y){
+    var st = { route:r, scrollY:y || 0, depth:_routeDepth };
+    // 隨機頁網址固定 #/random，當下抽到的料理／標籤只存歷史狀態：
+    // 再抽不建新網址，從詳細頁返回仍回到剛才那一則。
+    if (state.view === "random") { st.randomId = state.randomId; st.randomTag = state.randomTag; }
+    return st;
+  }
   function saveRouteScroll(){
-    try { history.replaceState({ route:location.hash, scrollY:window.scrollY || 0, depth:_routeDepth }, "", location.hash || "#/"); } catch(e){}
+    try { history.replaceState(routeHistoryState(location.hash || "#/", window.scrollY || 0), "", location.hash || "#/"); } catch(e){}
   }
   function syncRoute(){
     document.title = routeTitle();
     if (!_routeReady || _applyingRoute) return;
     if (_pendingRoute) return; // 深連結等登入／選表／同步完成：網址保留目標頁，不被中途頁面蓋掉 // 深連結等登入／選表：網址保留目標頁，不被登入頁蓋掉
     var r = routeForState();
-    if (r === location.hash) { _routeReplaceNext = false; return; }
+    if (r === location.hash) {
+      _routeReplaceNext = false;
+      if (state.view === "random") saveRouteScroll(); // 更新歷史狀態裡的抽選結果，不新增歷史項目
+      return;
+    }
+    if (state.view === "random" && location.hash.indexOf("#/random") === 0) {
+      // 舊版帶參數連結：只正規化網址，不新增歷史項目
+      _routeReplaceNext = false;
+      try { history.replaceState(routeHistoryState(r, window.scrollY || 0), "", r); } catch(e){}
+      return;
+    }
     saveRouteScroll(); // 離開前把捲動位置存進目前歷史項目，上一頁回來還原
     var replace = _routeReplaceNext || location.hash === "#/login" || !location.hash;
     _routeReplaceNext = false;
     try {
-      if (replace) history.replaceState({ route:r, scrollY:0, depth:_routeDepth }, "", r);
-      else { _routeDepth++; history.pushState({ route:r, scrollY:0, depth:_routeDepth }, "", r); }
+      if (replace) history.replaceState(routeHistoryState(r, 0), "", r);
+      else { _routeDepth++; history.pushState(routeHistoryState(r, 0), "", r); }
     } catch(e){}
   }
   function deepLink(route){
@@ -599,9 +611,11 @@
     _pendingRoute = null;
     _applyingRoute = true; _navBack = true; // 瀏覽器上下頁：不另外堆 _navStack
     applyRoute(r);
+    if (r && r.view === "random" && typeof st.randomId === "string") { state.randomId = st.randomId; state.randomTag = st.randomTag || ""; }
     if (r && r.view === "comments" && forward) state._commentsEnter = true;
     render();
     _applyingRoute = false;
+    if (r && r.view === "random") syncRoute(); // 舊版帶參數網址正規化為 #/random
     var y = typeof st.scrollY === "number" ? st.scrollY : 0;
     requestAnimationFrame(function(){ window.scrollTo(0, y); });
     if (r && r.view === "help" && r.helpCode) setTimeout(function(){
@@ -1144,6 +1158,15 @@
     state.recipes.forEach(function(r){ r.tags.forEach(function(t){ seen[t]=true; }); });
     return Object.keys(seen).sort();
   }
+  function tagCounts(){ // 各標籤的未封存料理數（與列表／隨機池口徑一致）
+    var counts = {};
+    state.recipes.forEach(function(r){
+      if (r.archived) return;
+      r.tags.forEach(function(t){ counts[t] = (counts[t] || 0) + 1; });
+    });
+    return counts;
+  }
+  function tagLabel(t, counts){ return esc(t) + "<span class='tag-count'>(" + (counts[t] || 0) + ")</span>"; }
   function platformOf(r){
     var key = ((r.sourceName||"") + " " + (r.sourceUrl||"")).toLowerCase();
     if (key.indexOf("threads") !== -1) return "Threads";
@@ -5373,7 +5396,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v341</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v342</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5759,7 +5782,7 @@
         againRow.appendChild(allBtn);
       }
       app.appendChild(againRow);
-      var seenTag = {};
+      var seenTag = {}, rndCounts = tagCounts();
       randomPool("").forEach(function(r){ r.tags.forEach(function(t){ seenTag[t] = true; }); });
       var availTags = Object.keys(seenTag).sort();
       if (availTags.length) {
@@ -5773,8 +5796,7 @@
           if (!firstCat) { var sep = document.createElement("span"); sep.className = "rnd-sep"; sep.setAttribute("aria-hidden","true"); flow.appendChild(sep); }
           firstCat = false;
           tagsIn.forEach(function(t){
-            var b = $('<button class="tag' + (state.randomTag === t ? " on" : "") + '" style="padding:6px 12px"></button>');
-            b.textContent = t;
+            var b = $('<button class="tag' + (state.randomTag === t ? " on" : "") + '" style="padding:6px 12px">' + tagLabel(t, rndCounts) + "</button>");
             b.addEventListener("click", function(){ pickRandom(t); render(); window.scrollTo(0,0); });
             flow.appendChild(b);
           });
@@ -5997,9 +6019,9 @@
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
     if (tags.length) {
-      var tagBar = $('<div class="tags"></div>');
+      var tagBar = $('<div class="tags"></div>'), homeCounts = tagCounts();
       tags.forEach(function(t){
-        var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '">' + esc(t) + "</button>");
+        var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '">' + tagLabel(t, homeCounts) + "</button>");
         b.addEventListener("click", function(){
           var i = state.tags.indexOf(t);
           if (i === -1) state.tags.push(t); else state.tags.splice(i, 1);
