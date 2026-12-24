@@ -995,7 +995,9 @@
   // （指數趨近、時間常數約 75ms，約 0.25 秒到位），鍵盤開收都是滑過去；
   // 目標中途改變（連續事件、收一半又聚焦）就從當下顯示值改向，不重啟、不跳。
   var _commentsVvRaf = 0, _commentsVvH = 0, _commentsVvTs = 0, _commentsKbSpan = 0; // KbSpan：本輪鍵盤全高（全高−可見高最大值），內距進度分母
+  var _commentsKbClose = null; // 收鍵盤定時動畫 {from,start}：失焦當下就開始下降，不等 visualViewport 回報降完
   function commentsVvGoal(){
+    if (_commentsKbClose) return 0; // 收鍵盤中：目標直接全高，由定時動畫帶過去
     // 聚焦或收鍵盤過渡期（_kbLock 尚未解除）跟隨 visualViewport；
     // 完全收好回 0，顯示高度滑回全高後清掉變數回到 100dvh。
     if (!kbLockInput(document.activeElement) && !_kbLock.active) return 0;
@@ -1003,7 +1005,7 @@
   }
   function syncCommentsViewport(){
     if (!document.querySelector(".comments-page")) { // 不在留言頁：不殘留上一輪鍵盤的矮高度
-      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0;
+      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0; _commentsKbClose = null;
       document.documentElement.style.removeProperty("--comments-vv-h");
       document.documentElement.style.removeProperty("--comments-kb-progress");
       return;
@@ -1015,7 +1017,7 @@
   function commentsVvStep(ts){
     _commentsVvRaf = 0;
     if (!document.querySelector(".comments-page")) {
-      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0;
+      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0; _commentsKbClose = null;
       document.documentElement.style.removeProperty("--comments-vv-h");
       document.documentElement.style.removeProperty("--comments-kb-progress");
       return;
@@ -1027,8 +1029,28 @@
     var dt = _commentsVvTs ? Math.min(50, ts - _commentsVvTs) : 16.7;
     _commentsVvTs = ts;
     var diff = target - _commentsVvH;
-    if ((reducedMotion && reducedMotion.matches) || Math.abs(diff) <= 0.5) _commentsVvH = target;
-    else _commentsVvH += diff * (1 - Math.exp(-dt / 75));
+    if (_commentsKbClose && !(reducedMotion && reducedMotion.matches)) {
+      // 收鍵盤：失焦當下起算約 250ms ease-in-out，與鍵盤下降同步，
+      // 不等 iOS 在動畫尾端才回報 visualViewport 變高、再疊一層平滑造成延遲。
+      var cp = Math.min(1, Math.max(0, (ts - _commentsKbClose.start) / 250));
+      var ce = cp < 0.5 ? 4 * cp * cp * cp : 1 - Math.pow(-2 * cp + 2, 3) / 2;
+      _commentsVvH = _commentsKbClose.from + (full - _commentsKbClose.from) * ce;
+      if (cp >= 1) {
+        _commentsKbClose = null;
+        if (!kbLockInput(document.activeElement)) {
+          _kbLock.active = false; _kbLock.settling = true;
+          requestAnimationFrame(function(){ requestAnimationFrame(function(){
+            _kbLock.settling = false;
+            var st = document.getElementById("notify-stack");
+            if (st) st.style.transition = "";
+          }); });
+        }
+      }
+    }
+    else if ((reducedMotion && reducedMotion.matches) || Math.abs(diff) <= 0.5) { _commentsVvH = target; _commentsKbClose = null; }
+    // 展開（鍵盤下降、含滑下鍵盤仍聚焦時）用較短時間常數緊跟，避免落後鍵盤；
+    // 縮小（鍵盤升起）維持 75ms 平滑。
+    else _commentsVvH += diff * (1 - Math.exp(-dt / (diff > 0 ? 35 : 75)));
     // 原本貼在最新留言附近時，整頁縮放全程保持貼底，最新留言跟著滑、不被輸入列蓋住；
     // 正在往回看舊留言（離底較遠）就不強制捲動。
     var scroller = document.querySelector(".comments-page-scroll");
@@ -1068,29 +1090,34 @@
   document.addEventListener("focusin", function(e){
     if (!kbLockInput(e.target)) return;
     clearTimeout(_kbLock.releaseTimer);
+    _commentsKbClose = null; // 收一半又聚焦：取消下降，從當下高度改向升起
     _kbLock.active = true; _kbLock.y = 0; _kbLock.settleUntil = 0;
     syncCommentsViewport();
   });
   document.addEventListener("focusout", function(e){
     if (!kbLockInput(e.target)) return;
     clearTimeout(_kbLock.releaseTimer);
-    var blurAt = Date.now();
-    (function settle(){
+    // 失焦當下就開始下降動畫，與鍵盤同步。舊做法每 90ms 輪詢等 visualViewport
+    // 回報降完才開始平滑，鍵盤都降完了介面才動，看起來延遲下降。
+    var from = _commentsVvH || (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+    if (from < window.innerHeight - 0.5) {
+      _commentsKbClose = { from: from, start: performance.now() + 24 }; // 24ms 緩衝：引用／編輯程式聚焦緊接失焦時不先沉一下
+      _kbLock.active = true; // 下降期間維持外層鎖定，動畫完成時在 commentsVvStep 解除
+      // 後備解除：rAF 被暫停（切 App 等）時不要卡住鎖定
       _kbLock.releaseTimer = setTimeout(function(){
-        if (kbLockInput(document.activeElement)) return; // 又聚焦回來，focusin 已接手
-        var vv = window.visualViewport;
-        // 鍵盤還沒降完（可見高明顯小於 layout 高）就繼續跟隨，等降完再解除；
-        // 最多等 1.2 秒，避免鍵盤其實沒開時卡住。
-        if (vv && vv.height < window.innerHeight - 80 && Date.now() - blurAt < 1200) { settle(); return; }
-        _kbLock.active = false; _kbLock.settling = true; // 最終定位仍不用 transition，避免恢復動畫的同一幀又滑一下
+        if (kbLockInput(document.activeElement)) return;
+        _commentsKbClose = null; _kbLock.active = false; _kbLock.settling = true;
         syncCommentsViewport();
         requestAnimationFrame(function(){ requestAnimationFrame(function(){
           _kbLock.settling = false;
           var st = document.getElementById("notify-stack");
-          if (st) st.style.transition = ""; // 只恢復動畫、不重排，位置不動
+          if (st) st.style.transition = "";
         }); });
-      }, 90);
-    })();
+      }, 700);
+    } else {
+      _commentsKbClose = null; _kbLock.active = false;
+    }
+    syncCommentsViewport();
   });
   window.addEventListener("scroll", function(){
     if (!_kbLock.active || _kbLock.restoring) return;
@@ -4710,7 +4737,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v315</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v316</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
