@@ -2854,6 +2854,7 @@
       var sEl = scroller || list;
       var nearBottom = sEl.scrollHeight - sEl.clientHeight - sEl.scrollTop < 120;
       var oldTop = sEl.scrollTop;
+      if (viewAllBtn.parentNode === list) box.insertBefore(viewAllBtn, list); // 展開動畫把按鈕移進 list，重畫前先救回，免被 innerHTML 清掉
       list.innerHTML = "";
       if (!visible.length) list.innerHTML = "<div class='comments-empty'>還沒有留言，寫下第一則吧</div>";
       var shown = previewLimit && !previewExpanded && visible.length > previewLimit ? visible.slice(-previewLimit) : visible;
@@ -2888,24 +2889,27 @@
         prev = c;
       });
       if (olderWrap) {
-        // 高度 0 → 完整高度：下方最近留言與輸入列被平滑往下推；按鈕同步收合淡出，結束後清掉 inline 樣式
+        // 抽屜式展開：早期留言固定在最終位置、由上往下揭開（不淡入、不漂移）；
+        // 按鈕移到展開區下方當把手，被往下推的同時收合淡出——若按鈕留在上方收合，會把早期留言整體往上帶
+        list.insertBefore(viewAllBtn, olderWrap.nextSibling);
         var fullH = olderWrap.scrollHeight, btnH = viewAllBtn.offsetHeight;
-        olderWrap.style.height = "0px"; olderWrap.style.opacity = "0";
+        olderWrap.style.height = "0px";
         viewAllBtn.style.height = btnH + "px"; viewAllBtn.style.overflow = "hidden";
         void olderWrap.offsetHeight; // 先套用起始高度再開 transition
         var ease = "cubic-bezier(.22,.61,.21,1)";
-        olderWrap.style.transition = "height .65s " + ease + ",opacity .5s ease";
+        olderWrap.style.transition = "height .65s " + ease;
         viewAllBtn.style.transition = "height .65s " + ease + ",margin .65s " + ease + ",padding .65s " + ease + ",opacity .4s ease";
         requestAnimationFrame(function(){
-          olderWrap.style.height = fullH + "px"; olderWrap.style.opacity = "1";
+          olderWrap.style.height = fullH + "px";
           viewAllBtn.style.height = "0px"; viewAllBtn.style.minHeight = "0px";
           viewAllBtn.style.marginTop = "0px"; viewAllBtn.style.marginBottom = "0px";
           viewAllBtn.style.paddingTop = "0px"; viewAllBtn.style.paddingBottom = "0px";
           viewAllBtn.style.opacity = "0"; viewAllBtn.style.pointerEvents = "none";
         });
         setTimeout(function(){
-          if (olderWrap.isConnected) { olderWrap.style.height = ""; olderWrap.style.opacity = ""; olderWrap.style.transition = ""; }
+          if (olderWrap.isConnected) { olderWrap.style.height = ""; olderWrap.style.transition = ""; }
           if (!previewExpanded || viewAllBtn.style.display === "none") return; // 已被後續重畫接管就不動
+          if (viewAllBtn.parentNode === list) box.insertBefore(viewAllBtn, list); // 把手用完移回原位
           viewAllBtn.style.display = "none";
           ["height","minHeight","marginTop","marginBottom","paddingTop","paddingBottom","opacity","overflow","transition","pointerEvents"].forEach(function(k){ viewAllBtn.style[k] = ""; });
         }, 700);
@@ -4928,7 +4932,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v327</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v328</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
