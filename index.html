@@ -4521,7 +4521,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v301</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v302</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4720,6 +4720,18 @@
       cwrap.appendChild(ccard);
       cwrap.appendChild(csec);
       app.appendChild(cwrap);
+      // 進整頁當下就把訊息條定位到輸入列上方：updateStatusPill 在重建 DOM 前跑、那時還沒有輸入列，
+      // 不補這一步訊息條會先貼在畫面底部遮住輸入框，要點輸入框觸發 viewport 事件才避開。
+      // 關掉位移動畫直接定位（不要從遮住的位置滑上去），下一幀恢復動畫供鍵盤開收跟隨。
+      var notifyStackEl = document.getElementById("notify-stack");
+      if (notifyStackEl) {
+        notifyStackEl.style.transition = "none";
+        layoutNotifyStack();
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){
+          notifyStackEl.style.transition = "";
+          layoutNotifyStack();
+        }); });
+      }
       if (token()) fetchComments();
       return;
     }
