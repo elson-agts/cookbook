@@ -75,7 +75,8 @@
   .detail ol li{margin:8px 0}
   .detail .notes{white-space:pre-wrap;background:var(--chip);border-radius:12px;padding:12px 14px;font-size:15px}
   .detail a{color:var(--accent)}
-  .back{margin-bottom:6px}
+  .back{margin-bottom:12px;display:inline-flex;align-items:center}
+  .back svg{width:15px;height:15px;flex:none;vertical-align:-2px;margin-right:5px}
   .field{margin:14px 0}
   .field label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px}
   .field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:15px}
@@ -355,7 +356,7 @@
   .drawer-item{appearance:none;width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-size:16px;text-align:left;padding:14px 4px;cursor:pointer}
   .drawer-item:active{opacity:.65}
   .drawer-item svg{width:20px;height:20px;flex:none}
-  .drawer-item .drawer-count{margin-left:auto;color:var(--muted);font-size:14px}
+  .drawer-item .drawer-count{margin-left:auto;background:var(--accent);color:var(--accent-ink);border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:11px;line-height:20px;text-align:center;font-weight:700}
   #pull-sync{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);z-index:44;transform:translate(-50%,-56px);display:flex;align-items:center;gap:8px;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13px;box-shadow:var(--shadow);pointer-events:none;opacity:0}
   #pull-sync svg{width:16px;height:16px;transition:transform .2s ease}
   #pull-sync.ready{color:var(--accent)}
@@ -431,6 +432,58 @@
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+  // 返回上一頁：render 時記錄頁面切換的堆疊（同頁重畫不記錄），返回按鈕全站共用同一顆。
+  // 例如詳細頁點鈴鐺進訊息中心，返回回到詳細頁（含原本捲動位置），不是一律回列表。
+  var BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>';
+  var _navStack = [], _lastNav = null, _navBack = false;
+  function navSnapshot(){
+    return { view: state.view, currentId: state.currentId, detailFrom: state.detailFrom || "",
+      commentTargetType: state.commentTargetType, commentTargetId: state.commentTargetId,
+      commentTitle: state.commentTitle, commentFrom: state.commentFrom,
+      helpFrom: state.helpFrom, helpCode: state.helpCode,
+      randomId: state.randomId, randomTag: state.randomTag, scrollY: window.scrollY || 0 };
+  }
+  function navKey(x){ return x.view + "|" + (x.currentId || "") + "|" + (x.commentTargetType || "") + "|" + (x.commentTargetId || ""); }
+  function trackNav(){
+    var cur = navSnapshot();
+    if (!_lastNav) { _lastNav = cur; return; }
+    if (navKey(cur) === navKey(_lastNav)) { cur.scrollY = _lastNav.scrollY; _lastNav = cur; return; }
+    if (cur.view === "login") _navStack = [];
+    else if (!_navBack && _lastNav.view !== "login") {
+      _lastNav.scrollY = window.scrollY || 0; // 離開當下的捲動位置，返回時回到原處
+      _navStack.push(_lastNav);
+      if (_navStack.length > 30) _navStack.shift();
+    }
+    _navBack = false;
+    _lastNav = cur;
+  }
+  function goBack(){
+    var target = null;
+    while (_navStack.length) {
+      var cand = _navStack.pop();
+      if (navKey(cand) !== navKey(navSnapshot())) { target = cand; break; }
+    }
+    if (!target) target = { view: "list", scrollY: 0 };
+    _navBack = true;
+    state.view = target.view; state.error = "";
+    if (target.currentId !== undefined) state.currentId = target.currentId;
+    state.detailFrom = target.detailFrom || "";
+    if (target.commentTargetType !== undefined) {
+      state.commentTargetType = target.commentTargetType; state.commentTargetId = target.commentTargetId;
+      state.commentTitle = target.commentTitle; state.commentFrom = target.commentFrom;
+    }
+    if (target.helpFrom !== undefined) { state.helpFrom = target.helpFrom; state.helpCode = target.helpCode; }
+    if (target.randomId !== undefined) { state.randomId = target.randomId; state.randomTag = target.randomTag; }
+    render();
+    var y = target.scrollY || 0;
+    requestAnimationFrame(function(){ window.scrollTo(0, y); });
+  }
+  function makeBackBtn(style){
+    var b = $('<button type="button" class="icon-btn back"' + (style ? ' style="' + style + '"' : "") + '>' + BACK_ICON + '返回</button>');
+    b.addEventListener("click", goBack);
+    return b;
+  }
 
   // 系統訊息通知列三型態：常駐不能關閉（限一條，只有離線快取狀態）、
   // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
@@ -4757,6 +4810,7 @@
     layoutNotifyStack();
   }
   function render(){
+    trackNav();
     if (state.view !== "menu" && !(state.view === "detail" && state.detailFrom === "menu") && !(state.view === "comments" && state.commentFrom === "menu")) clearMenuUndo();
     if (state.view !== "history" && !(state.view === "detail" && state.detailFrom === "history") && !(state.view === "comments" && state.commentFrom === "history")) clearHistoryUndo();
     if (state.view !== "list" && !(state.view === "detail" && state.detailFrom === "list") && !(state.view === "comments" && state.commentFrom === "list")) clearArchiveUndo();
@@ -4870,8 +4924,7 @@
         sec.appendChild(cp);
         hbox.appendChild(sec);
       });
-      var hBack = $('<button class="primary" style="display:block;width:100%;margin:36px 0 24px">返回</button>');
-      hBack.addEventListener("click", function(){ state.view = state.helpFrom || "list"; render(); window.scrollTo(0,0); });
+      var hBack = makeBackBtn("margin:36px 0 24px");
       hbox.appendChild(hBack);
       app.appendChild(hbox);
       return;
@@ -4936,8 +4989,7 @@
         "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方留言區只顯示最近三則，超過時留言開頭有「查看全部」，點了直接在原頁展開完整對話（不跳頁），輸入框就在最近留言下方。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數，別人新留言會另加未讀數字；開站或同步後若有新食譜、或別人新留言，會跳訊息條提示，點「查看」直接跳到該食譜或對話（沒有後端，不做推播）；所有訊息也會收集在頁首鈴鐺的訊息中心（側邊選單也有入口），鈴鐺徽章顯示未讀數，進去停留約 2 秒後徽章消除，點訊息可跳到對應食譜、對話或協助頁。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
-      var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
-      backBtn.addEventListener("click", function(){ state.view = "list"; render(); window.scrollTo(0,0); });
+      var backBtn = makeBackBtn("margin:40px 0 24px");
       abox.appendChild(backBtn);
       app.appendChild(abox);
       return;
@@ -4946,8 +4998,7 @@
 
     if (state.view === "inbox") {
       var ibox = $('<div></div>');
-      var iback = $('<button class="icon-btn" style="margin-bottom:12px">← 返回</button>');
-      iback.addEventListener("click", function(){ state.view = "list"; render(); window.scrollTo(0,0); });
+      var iback = makeBackBtn();
       ibox.appendChild(iback);
       var ihead = $('<div style="display:flex;align-items:center;gap:10px;margin:6px 0 4px"></div>');
       ihead.innerHTML = "<h2 style='margin:0;font-size:20px;flex:1'>訊息中心</h2>";
@@ -5137,12 +5188,11 @@
         });
       });
       actions.appendChild(out);
-      var back = $('<button class="icon-btn" style="' + btnStyle + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>回食譜列表</button>');
-      back.addEventListener("click", function(){ state.view="list"; state.error=""; render(); });
+      var back = makeBackBtn("margin-bottom:0");
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v331</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v332</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5357,8 +5407,7 @@
       var cscroll = $('<div class="comments-page-scroll"></div>');
       csec.appendChild(cscroll); cwrap.appendChild(csec);
       var ctop = $('<div class="comments-page-top"></div>');
-      var backC = $('<button class="icon-btn">← 返回</button>');
-      backC.addEventListener("click", function(){ state.view = state.commentFrom || "list"; render(); window.scrollTo(0,0); });
+      var backC = makeBackBtn("margin-bottom:0");
       ctop.appendChild(backC);
       cscroll.appendChild(ctop);
       var ccard = null;
@@ -5407,8 +5456,7 @@
       var r = state.recipes.filter(function(x){ return x.id === state.currentId; })[0];
       if (!r) { state.view = "list"; render(); return; }
       var d = $('<div class="detail"></div>');
-      var backBtn = $('<button class="icon-btn back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>返回</button>');
-      backBtn.addEventListener("click", function(){ state.view = state.detailFrom === "menu" ? "menu" : state.detailFrom === "history" ? "history" : state.detailFrom === "archived" ? "archived" : state.detailFrom === "random" ? "random" : "list"; state.detailFrom = ""; render(); window.scrollTo(0,0); });
+      var backBtn = makeBackBtn("margin-bottom:0");
       var topRow=$('<div style="display:flex;align-items:center;gap:8px"></div>'); topRow.appendChild(backBtn); topRow.appendChild($('<div style="flex:1"></div>')); d.appendChild(topRow); state._topRow=topRow;
       var html = "<h2 style='margin:12px 0'>" + (r.archived ? "（已封存）" : "") + esc(r.title) + "</h2>";
       var img = recipeImage(r);
@@ -5470,8 +5518,7 @@
     }
 
     if (state.view === "random") {
-      var backR = $('<button class="icon-btn" style="margin-bottom:12px">← 回食譜列表</button>');
-      backR.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      var backR = makeBackBtn();
       app.appendChild(backR);
       app.appendChild($('<h2 style="margin:0 0 4px">隨機推薦</h2>'));
       var pool = randomPool(state.randomTag);
@@ -5522,8 +5569,7 @@
     }
 
     if (state.view === "archived") {
-      var backA = $('<button class="icon-btn" style="margin-bottom:12px">← 回食譜列表</button>');
-      backA.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      var backA = makeBackBtn();
       app.appendChild(backA);
       var archHead = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"></div>');
       archHead.innerHTML = "<h2 style='margin:0'>封存</h2>";
@@ -5547,8 +5593,7 @@
       return;
     }
     if (state.view === "history") {
-      var backH = $('<button class="icon-btn" style="margin-bottom:12px">← 回菜單</button>');
-      backH.addEventListener("click", function(){ state.view="menu"; render(); window.scrollTo(0,0); });
+      var backH = makeBackBtn();
       app.appendChild(backH);
       var histHead = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
       histHead.innerHTML = "<h2 style='margin:0'>已存菜單</h2>";
@@ -5649,10 +5694,9 @@
       var menuIds = loadMenu();
       var menuRecipes = menuIds.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
       var topRow = $('<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"></div>');
-      var backList = $('<button class="icon-btn">← 回食譜列表</button>');
-      backList.addEventListener("click", function(){ state.view="list"; render(); window.scrollTo(0,0); });
+      var backList = makeBackBtn("margin-bottom:0");
       topRow.appendChild(backList);
-      var savedLink = $('<button class="icon-btn">已存菜單 →</button>');
+      var savedLink = $('<button class="icon-btn" style="display:inline-flex;align-items:center">已存菜單<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin:0 0 0 5px"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>');
       savedLink.addEventListener("click", function(){ state.view = "history"; render(); window.scrollTo(0,0); });
       topRow.appendChild(savedLink);
       app.appendChild(topRow);
@@ -5820,7 +5864,7 @@
     };
     [["食譜列表","list"],["訊息中心","inbox"],["隨機推薦","random"],["菜單","menu"],["已存菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私與條款","privacy"]].forEach(function(it){
       var b = $('<button class="drawer-item"></button>');
-      b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : it[1]==="inbox" && inboxUnreadCount() ? "<span class='drawer-count'>" + inboxUnreadCount() + "</span>" : "");
+      b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : it[1]==="inbox" && inboxUnreadCount() ? "<span class='drawer-count'>" + (inboxUnreadCount() > 99 ? "99+" : inboxUnreadCount()) + "</span>" : "");
       b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { window.open("privacy.html", "_blank", "noopener"); return; } if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
       panel.appendChild(b);
     });
@@ -5828,7 +5872,7 @@
     ov.addEventListener("click", function(e){ if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
   });
-  document.getElementById("btn-inbox").addEventListener("click", function(){ if (state.view === "inbox") { state.view = "list"; render(); window.scrollTo(0,0); } else openInbox(); });
+  document.getElementById("btn-inbox").addEventListener("click", function(){ if (state.view === "inbox") goBack(); else openInbox(); });
   document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
   document.getElementById("btn-settings").addEventListener("click", function(){
     if (!token() && !state.recipes.length) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
