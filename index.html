@@ -2894,8 +2894,8 @@
         viewAllBtn.style.height = btnH + "px"; viewAllBtn.style.overflow = "hidden";
         void olderWrap.offsetHeight; // 先套用起始高度再開 transition
         var ease = "cubic-bezier(.22,.61,.21,1)";
-        olderWrap.style.transition = "height .38s " + ease + ",opacity .3s ease";
-        viewAllBtn.style.transition = "height .38s " + ease + ",margin .38s " + ease + ",padding .38s " + ease + ",opacity .22s ease";
+        olderWrap.style.transition = "height .65s " + ease + ",opacity .5s ease";
+        viewAllBtn.style.transition = "height .65s " + ease + ",margin .65s " + ease + ",padding .65s " + ease + ",opacity .4s ease";
         requestAnimationFrame(function(){
           olderWrap.style.height = fullH + "px"; olderWrap.style.opacity = "1";
           viewAllBtn.style.height = "0px"; viewAllBtn.style.minHeight = "0px";
@@ -2908,7 +2908,7 @@
           if (!previewExpanded || viewAllBtn.style.display === "none") return; // 已被後續重畫接管就不動
           viewAllBtn.style.display = "none";
           ["height","minHeight","marginTop","marginBottom","paddingTop","paddingBottom","opacity","overflow","transition","pointerEvents"].forEach(function(k){ viewAllBtn.style[k] = ""; });
-        }, 430);
+        }, 700);
       }
       if (visible.length && _commentsFirstRefresh && scroller && _firstUnreadId) {
         // 有未讀：開啟停在第一則未讀（分隔線處），不直接跳最新
@@ -4928,7 +4928,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v326</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v327</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
