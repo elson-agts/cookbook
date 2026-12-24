@@ -1,4 +1,4 @@
-const CACHE = "cookbook-v314";
+const CACHE = "cookbook-v315";
 const ASSETS = [
   "./",
   "./index.html",

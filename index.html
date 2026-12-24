@@ -153,7 +153,7 @@
   .comments-page{display:flex;flex-direction:column;height:calc(var(--comments-vv-h,100dvh) - var(--header-h,72px));min-height:0;margin:-14px -16px calc(-168px - env(safe-area-inset-bottom));background:var(--bg)} /* 高度跟隨 visualViewport：鍵盤升起整頁縮到可見區、輸入列固定在可見區底部，不靠 Safari 把文件上推 */
   .comments-page.enter{animation:comments-slide-in .32s cubic-bezier(.32,.72,.24,1);will-change:transform} /* 進入留言頁從右邊滑入；只在 openCommentsPage 進場時加 enter，同頁重畫不重播 */
   @keyframes comments-slide-in{from{transform:translate3d(100%,0,0)}to{transform:translate3d(0,0,0)}}
-  @media (prefers-reduced-motion:reduce){.comments-page.enter{animation:none}.page-comments .comment-composer{transition:none}}
+  @media (prefers-reduced-motion:reduce){.comments-page.enter{animation:none}}
   body:has(.comments-page.enter){overflow-x:hidden} /* 滑入期間裁掉右側溢出，不出現橫向捲動 */
   .comments-page-top{flex:none;padding:12px 16px 0}
   .comments-page-head{flex:none;padding:10px 16px 12px;border-bottom:1px solid var(--line);cursor:default}
@@ -163,9 +163,8 @@
   .page-comments .comments-box{flex:none} /* 整頁模式 box 只裝輸入列：不可 flex:1，否則與可捲區平分高度、輸入框停在畫面中間下方留白 */
   .comments-page-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative} /* 頁首＋留言同一個可捲區：鍵盤開啟時上方所有內容都能捲回看完整，不留裁切字 */
   .page-comments .comments-list{overflow:visible;min-height:0;max-height:none;padding:4px 16px 12px}
-  .page-comments .comment-composer{position:relative;flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);touch-action:none;transition:padding-bottom .32s cubic-bezier(.32,.72,0,1)} /* 鍵盤開收時 safe-area 內距平滑增減，輸入列不跳 */ /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
+  .page-comments .comment-composer{position:relative;flex:none;background:var(--bg);padding:10px 16px calc(10px + env(safe-area-inset-bottom) * (1 - var(--comments-kb-progress,0)));touch-action:none} /* safe-area 內距由整頁高度的同一逐幀進度驅動（--comments-kb-progress 0→1），與整頁縮放同起點同節奏，不先沉再升 */ /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
   .page-comments .comment-input{touch-action:pan-y;overscroll-behavior:contain}
-  .page-comments:focus-within .comment-composer{padding-bottom:10px} /* 鍵盤開啟時輸入列貼鍵盤上方，不再留 home indicator 的 safe-area 空白 */
   .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
   .chat-date{display:flex;justify-content:center;margin:14px 0 4px}
   .chat-date span{color:var(--muted);font-size:11px;background:var(--chip);border-radius:999px;padding:2px 10px}
@@ -995,7 +994,7 @@
   // 直接寫入會讓整頁與輸入列、訊息條一幀跳到定位。改為顯示高度逐幀平滑趨近目標
   // （指數趨近、時間常數約 75ms，約 0.25 秒到位），鍵盤開收都是滑過去；
   // 目標中途改變（連續事件、收一半又聚焦）就從當下顯示值改向，不重啟、不跳。
-  var _commentsVvRaf = 0, _commentsVvH = 0, _commentsVvTs = 0;
+  var _commentsVvRaf = 0, _commentsVvH = 0, _commentsVvTs = 0, _commentsKbSpan = 0; // KbSpan：本輪鍵盤全高（全高−可見高最大值），內距進度分母
   function commentsVvGoal(){
     // 聚焦或收鍵盤過渡期（_kbLock 尚未解除）跟隨 visualViewport；
     // 完全收好回 0，顯示高度滑回全高後清掉變數回到 100dvh。
@@ -1004,8 +1003,9 @@
   }
   function syncCommentsViewport(){
     if (!document.querySelector(".comments-page")) { // 不在留言頁：不殘留上一輪鍵盤的矮高度
-      _commentsVvH = 0; _commentsVvTs = 0;
+      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0;
       document.documentElement.style.removeProperty("--comments-vv-h");
+      document.documentElement.style.removeProperty("--comments-kb-progress");
       return;
     }
     if (_commentsVvRaf) return; // 迴圈已在跑，每幀重讀目標即可
@@ -1015,8 +1015,9 @@
   function commentsVvStep(ts){
     _commentsVvRaf = 0;
     if (!document.querySelector(".comments-page")) {
-      _commentsVvH = 0; _commentsVvTs = 0;
+      _commentsVvH = 0; _commentsVvTs = 0; _commentsKbSpan = 0;
       document.documentElement.style.removeProperty("--comments-vv-h");
+      document.documentElement.style.removeProperty("--comments-kb-progress");
       return;
     }
     var full = window.innerHeight;
@@ -1032,9 +1033,18 @@
     // 正在往回看舊留言（離底較遠）就不強制捲動。
     var scroller = document.querySelector(".comments-page-scroll");
     var stick = scroller && (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 90);
+    // 內距進度與整頁高度同幀寫入：進度＝顯示高度已縮掉的比例（0 全高、1 鍵盤全開），
+    // 輸入列 safe-area 內距依此比例縮減，不再靠 focus-within 的 CSS transition 搶先跑。
+    if (goal && goal < full) _commentsKbSpan = Math.max(_commentsKbSpan, full - goal);
+    var kbProgress;
+    if (!window.visualViewport) kbProgress = kbLockInput(document.activeElement) ? 1 : 0; // 無 vv 可量測時退回聚焦即貼鍵盤
+    else if (_commentsKbSpan > 0) kbProgress = Math.min(1, Math.max(0, (full - _commentsVvH) / _commentsKbSpan));
+    else kbProgress = 0;
+    document.documentElement.style.setProperty("--comments-kb-progress", kbProgress.toFixed(4));
     if (!goal && Math.abs(_commentsVvH - full) <= 0.5) {
-      _commentsVvH = 0;
+      _commentsVvH = 0; _commentsKbSpan = 0;
       document.documentElement.style.removeProperty("--comments-vv-h");
+      document.documentElement.style.removeProperty("--comments-kb-progress");
     } else {
       document.documentElement.style.setProperty("--comments-vv-h", _commentsVvH.toFixed(2) + "px");
     }
@@ -4700,7 +4710,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v314</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v315</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
