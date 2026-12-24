@@ -163,7 +163,7 @@
   .page-comments .comments-box{flex:none} /* 整頁模式 box 只裝輸入列：不可 flex:1，否則與可捲區平分高度、輸入框停在畫面中間下方留白 */
   .comments-page-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;position:relative} /* 頁首＋留言同一個可捲區：鍵盤開啟時上方所有內容都能捲回看完整，不留裁切字 */
   .page-comments .comments-list{overflow:visible;min-height:0;max-height:none;padding:4px 16px 12px}
-  .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);touch-action:none} /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
+  .page-comments .comment-composer{position:relative;flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);touch-action:none} /* 輸入列附近拖動不帶動外層；輸入框本身另放行 pan-y 供長草稿內捲 */
   .page-comments .comment-input{touch-action:pan-y;overscroll-behavior:contain}
   .page-comments:focus-within .comment-composer{padding-bottom:10px} /* 鍵盤開啟時輸入列貼鍵盤上方，不再留 home indicator 的 safe-area 空白 */
   .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
@@ -285,6 +285,10 @@
   .confirm-body{margin:8px 0 0;color:var(--muted);font-size:15px;line-height:1.65}
   /* 系統訊息通知列：常駐（限一條）／可關閉（x＋左右滑）／自動消失（不列入三條上限） */
   #notify-stack{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translate3d(-50%,0,0);will-change:transform;backface-visibility:hidden;transition:transform .32s cubic-bezier(.32,.72,0,1);z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:calc(100vw - 16px);pointer-events:none}
+  /* 整頁留言（dot 診斷）：通知條移進輸入列容器、absolute 錨在輸入列上方 8px，維持置中浮動藥丸外觀。
+     鍵盤升降、輸入框換行增高、引用列出現時都由 layout 自然跟隨，不再用 fixed + lift 公式推算鍵盤位移
+     （iOS visual viewport pan 與 fixed 座標系不一致，第一個字就跳到頁面頂部）。其他頁面仍 fixed。 */
+  #notify-stack.in-composer{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translate3d(-50%,0,0);transition:none}
   .notify{pointer-events:auto;display:flex;align-items:center;gap:4px;min-height:35px;width:max-content;max-width:calc(100vw - 16px);background:var(--ink);color:var(--bg);border-radius:16px;padding:5px 5px 5px 14px;font-size:12.5px;line-height:1.3;box-shadow:0 8px 24px rgba(20,12,6,.28);touch-action:pan-y}
   .notify.no-btn{padding-right:14px}
   /* 可關閉通知：16px 圓角矩形，一行接近藥丸、兩行像小卡；寬度貼合內容、最多滿寬，靠左，不做 JS 量測縮寬、不截斷。常駐／自動消失維持藥丸。 */
@@ -878,49 +882,43 @@
       kb = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
     stack.style.top = "";
     stack.style.bottom = "";
-    if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12;
-    var lift;
-    if (sheetH) {
-      // 訊息條是獨立浮在 layout 上的置中藥丸：底邊貼著面板頂邊上方 8px，
-      // 面板被鍵盤往上推多少、它就自然跟著往上多少；推到畫面頂部（可見區頂 +12px）就停住頂在那裡，
-      // 不重新定位、不縮寬、不刪節。面板頂邊 = vv.offsetTop + vv.height - 面板高（鍵盤中面板高 = 可見高，頂邊即畫面頂）。
-      var vv2 = window.visualViewport;
-      var sheetTop = typeof sheetTopOverride === "number" ? sheetTopOverride : (vv2 ? vv2.offsetTop + vv2.height : window.innerHeight) - sheetH; // 滑動中傳入面板實際頂邊，訊息條跟著滑、不先跳定位
-      lift = window.innerHeight - stack._notifyBase - (sheetTop - 8);
-      var rowH = 35;
-      Array.prototype.forEach.call(stack.children, function(el){ rowH = Math.max(rowH, el._notifyH || 0); });
-      var maxLift = window.innerHeight - stack._notifyBase - ((vv2 ? vv2.offsetTop : 0) + 12 + rowH); // 頂在畫面頂部的上限
-      lift = Math.max(0, Math.min(lift, maxLift));
+    // 整頁留言且沒有置底面板蓋在上面：通知條進輸入列容器 absolute 錨定（見 CSS .in-composer），
+    // 不算 lift。有面板時（反應／確認等 overlay）仍回 body 用 fixed 浮到面板上方。
+    var composer = !sheetH ? document.querySelector(".page-comments .comment-composer") : null;
+    var lift = null;
+    if (composer) {
+      if (stack.parentNode !== composer) composer.appendChild(stack);
+      stack.classList.add("in-composer");
+      stack.style.transition = "none";
+      stack.style.transform = "";
+      var page = composer.closest(".comments-page");
+      // 輸入列上方放不下整疊時只顯示一條、其餘排隊；可用高 = 整頁高扣輸入列高（layout 高度，不涉鍵盤座標）
+      stack._notifyAvail = page ? Math.max(0, page.clientHeight - composer.offsetHeight - 20) : Infinity;
     } else {
-      // 整頁留言：輸入列貼在頁面底部，訊息條改以輸入列頂邊為錨，自然浮在它上方 8px，
-      // 不再貼畫面底部壓住輸入框。鍵盤升起時輸入列被 Safari 推到鍵盤上方，
-      // 以它當下的實際位置（rect）推算，訊息條跟著一起上推；不另外加鍵盤高度（會重複計算、推過頭）。
-      var composer = document.querySelector(".page-comments .comment-composer");
-      if (composer) {
-        var vvOff = window.visualViewport ? window.visualViewport.offsetTop : 0;
-        // 不量 composer 的 rect：iOS 鍵盤開啟後 rect.top 已扣掉 visual viewport 的 pan，
-        // 但輸入第一個字當下 offsetTop 卻回報 0，兩者不一致，v310 加回 offsetTop 仍算錯、
-        // 訊息條跳到頁面頂部（真機影片）。改用幾何推算：整頁高度由 visualViewport.height
-        // 決定（.comments-page 高 = vv 高 - header 高、貼在 header 下），輸入列底邊在
-        // layout 座標正好是 vv 高，頂邊 = vv 高 - 輸入列高。輸入列高含引用列與
-        // 自動變高的輸入框，offsetHeight 不受 pan／座標系影響。
-        var vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-        var cTop = vvH - composer.offsetHeight;
-        lift = Math.max(0, (window.innerHeight - stack._notifyBase) - (cTop - 8));
-        var rowH2 = 35;
-        Array.prototype.forEach.call(stack.children, function(el){ rowH2 = Math.max(rowH2, el._notifyH || 0); });
-        lift = Math.min(lift, Math.max(0, window.innerHeight - stack._notifyBase - (vvOff + 12 + rowH2))); // 不跳出可見區頂部
-        stack._notifyAvail = cTop - 24; // 輸入列上方放不下整疊時只顯示一條、其餘排隊
+      if (stack.classList.contains("in-composer")) stack.classList.remove("in-composer");
+      if (stack.parentNode !== document.body) document.body.appendChild(stack);
+      if (!stack._notifyBase) stack._notifyBase = parseFloat(getComputedStyle(stack).bottom) || 12; // 只在 fixed 時量，absolute 時 bottom 是 calc(100% + 8px)
+      if (sheetH) {
+        // 訊息條是獨立浮在 layout 上的置中藥丸：底邊貼著面板頂邊上方 8px，
+        // 面板被鍵盤往上推多少、它就自然跟著往上多少；推到畫面頂部（可見區頂 +12px）就停住頂在那裡，
+        // 不重新定位、不縮寬、不刪節。面板頂邊 = vv.offsetTop + vv.height - 面板高（鍵盤中面板高 = 可見高，頂邊即畫面頂）。
+        var vv2 = window.visualViewport;
+        var sheetTop = typeof sheetTopOverride === "number" ? sheetTopOverride : (vv2 ? vv2.offsetTop + vv2.height : window.innerHeight) - sheetH; // 滑動中傳入面板實際頂邊，訊息條跟著滑、不先跳定位
+        lift = window.innerHeight - stack._notifyBase - (sheetTop - 8);
+        var rowH = 35;
+        Array.prototype.forEach.call(stack.children, function(el){ rowH = Math.max(rowH, el._notifyH || 0); });
+        var maxLift = window.innerHeight - stack._notifyBase - ((vv2 ? vv2.offsetTop : 0) + 12 + rowH); // 頂在畫面頂部的上限
+        lift = Math.max(0, Math.min(lift, maxLift));
       } else {
         stack._notifyAvail = Infinity;
         lift = Math.max(0, (kb > 40 ? kb + 12 : 0) - stack._notifyBase);
       }
+      // 鍵盤開收期間幾何逐幀變，訊息條直接跟隨、不走 .32s transition：
+      // transition 逐幀重定目標會落後又追上，收鍵盤時看起來來回跳一下。
+      var kbMoving = typeof _kbLock !== "undefined" && _kbLock && (_kbLock.active || _kbLock.settling);
+      stack.style.transition = kbMoving ? "none" : "";
+      stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
     }
-    // 鍵盤開收期間幾何逐幀變，訊息條直接跟隨、不走 .32s transition：
-    // transition 逐幀重定目標會落後又追上，收鍵盤時看起來來回跳一下。
-    var kbMoving = typeof _kbLock !== "undefined" && _kbLock && (_kbLock.active || _kbLock.settling);
-    stack.style.transition = kbMoving ? "none" : "";
-    stack.style.transform = "translate3d(-50%," + (-lift) + "px,0)";
     var rows = Array.prototype.slice.call(stack.children);
     rows.forEach(function(el){ if (!el._notifyH && el.offsetHeight) el._notifyH = el.offsetHeight; });
     var total = rows.reduce(function(a, el){ return a + (el._notifyH || 35); }, 0) + Math.max(0, rows.length - 1) * 6;
@@ -4334,7 +4332,11 @@
     document.getElementById("btn-settings").style.display = "none";
     document.getElementById("btn-settings").innerHTML = state.view === "settings" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
     var app = document.getElementById("app");
+    // 整頁留言時通知條在輸入列容器內（app 裡面）：清空 app 前先救回 body，否則通知條被一起銷毀。
+    var notifyStackRescue = document.getElementById("notify-stack");
+    if (notifyStackRescue && app.contains(notifyStackRescue)) document.body.appendChild(notifyStackRescue);
     app.innerHTML = "";
+    layoutNotifyStack(); // app 已空、無輸入列錨點：先回 fixed 定位，各 view 建好 DOM 後再排（留言頁進 composer）
 
     if (state.view === "login") {
       var box = $('<div></div>');
@@ -4666,7 +4668,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v311</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v312</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -4868,27 +4870,10 @@
       csec.appendChild(buildCommentsBox(state.commentTargetType, state.commentTargetId, state.commentTitle, { pageScroll:cscroll }));
       app.appendChild(cwrap);
       syncCommentsViewport();
-      // 進整頁當下就把訊息條定位到輸入列上方：updateStatusPill 在重建 DOM 前跑、那時還沒有輸入列，
-      // 不補這一步訊息條會先貼在畫面底部遮住輸入框，要點輸入框觸發 viewport 事件才避開。
-      // 關掉位移動畫直接定位（不要從遮住的位置滑上去），下一幀恢復動畫供鍵盤開收跟隨。
-      var notifyStackEl = document.getElementById("notify-stack");
-      if (notifyStackEl) {
-        notifyStackEl.style.transition = "none";
-        layoutNotifyStack();
-        if (commentsEntering && !(reducedMotion && reducedMotion.matches)) {
-          // 滑入期間輸入列頂邊逐幀移動，訊息條逐幀跟隨（不走 transition），滑完移除 enter 與 will-change
-          var enterStart = performance.now();
-          (function followEnter(){
-            layoutNotifyStack();
-            if (performance.now() - enterStart < 340 && cwrap.isConnected) requestAnimationFrame(followEnter);
-            else { cwrap.classList.remove("enter"); notifyStackEl.style.transition = ""; layoutNotifyStack(); }
-          })();
-        } else {
-          requestAnimationFrame(function(){ requestAnimationFrame(function(){
-            notifyStackEl.style.transition = "";
-            layoutNotifyStack();
-          }); });
-        }
+      // 通知條移進輸入列容器 absolute 錨定：進頁當下定位，滑入時跟著整頁自然移動，不必逐幀跟隨。
+      layoutNotifyStack();
+      if (commentsEntering) {
+        setTimeout(function(){ cwrap.classList.remove("enter"); }, reducedMotion && reducedMotion.matches ? 0 : 340);
       }
       if (token()) fetchComments();
       return;
