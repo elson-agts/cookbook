@@ -157,7 +157,7 @@
   .comments-page-head.card.recipe-card{padding:10px 16px 10px}
   .page-comments{flex:1;min-height:0;display:flex;flex-direction:column;cursor:default;text-align:left}
   .page-comments .comments-box{flex:1;min-height:0}
-  .page-comments .comments-list{flex:1;min-height:0;max-height:none;overscroll-behavior:auto;padding:4px 16px 12px}
+  .page-comments .comments-list{flex:1;min-height:0;max-height:none;overscroll-behavior:contain;padding:4px 16px 12px} /* 整頁留言：內層捲到底不接續外層（鍵盤開啟時外層微捲的來源之一） */
   .page-comments .comment-composer{flex:none;background:var(--bg);padding:10px 16px calc(env(safe-area-inset-bottom) + 10px)}
   .comments-page .chat-bubble{background:var(--card)} /* 整頁底色就是 --bg，氣泡改卡片色才看得出形狀；自己淡色底不變 */
   .chat-date{display:flex;justify-content:center;margin:14px 0 4px}
@@ -961,6 +961,43 @@
       else if (hit) requestAnimationFrame(layoutNotifyStack);
     }).observe(document.body, { childList: true, subtree: true });
   }
+  // 整頁留言鍵盤開啟時鎖定外層：Safari 為露出輸入框把文件往上推，推完後文件比可見區高，
+  // 手指在頁首／空白處拖動、或內層捲到底接續，都會讓外層微捲。做法：聚焦後先讓 Safari 推到定位
+  // （鍵盤動畫期間 visualViewport resize 持續更新鎖定位置），定位後凍結 scrollY，
+  // 外層一被捲動就拉回；同時攔截留言區以外的 touchmove，只放行內層留言捲動與輸入框本身。
+  // 收鍵盤（失焦）解除鎖定，讓 Safari 自然把頁面降回。
+  var _kbLock = { active:false, y:0, settleUntil:0, restoring:false, releaseTimer:0 };
+  function kbLockInput(el){ return !!(el && el.classList && el.classList.contains("comment-input") && el.closest && el.closest(".page-comments")); }
+  document.addEventListener("focusin", function(e){
+    if (!kbLockInput(e.target)) return;
+    clearTimeout(_kbLock.releaseTimer);
+    _kbLock.active = true; _kbLock.y = window.scrollY; _kbLock.settleUntil = Date.now() + 700;
+  });
+  document.addEventListener("focusout", function(e){
+    if (!kbLockInput(e.target)) return;
+    clearTimeout(_kbLock.releaseTimer);
+    _kbLock.releaseTimer = setTimeout(function(){
+      if (!kbLockInput(document.activeElement)) _kbLock.active = false;
+    }, 400);
+  });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", function(){
+    if (_kbLock.active) _kbLock.settleUntil = Date.now() + 350; // 鍵盤還在升降／換高度，繼續跟著 Safari 定位
+  });
+  window.addEventListener("scroll", function(){
+    if (!_kbLock.active || _kbLock.restoring) return;
+    if (Date.now() < _kbLock.settleUntil) { _kbLock.y = window.scrollY; return; }
+    if (Math.abs(window.scrollY - _kbLock.y) > 0.5) {
+      _kbLock.restoring = true;
+      window.scrollTo(0, _kbLock.y);
+      requestAnimationFrame(function(){ _kbLock.restoring = false; });
+    }
+  }, { passive:true });
+  document.addEventListener("touchmove", function(e){
+    if (!_kbLock.active) return;
+    var t = e.target;
+    if (t && t.closest && (t.closest(".page-comments .comments-list") || t.closest(".comment-input") || t.closest("#notify-stack") || t.closest(".comment-menu"))) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive:false, capture:true });
   window.addEventListener("resize", layoutNotifyStack);
   if (window.visualViewport) { // 卡片內／詳細頁留言輸入框聚焦時，鍵盤改變可見高度也要移動訊息條（浮到鍵盤上方）
     var layoutNotifyForViewport = function(){ layoutNotifyStack(); };
@@ -4521,7 +4558,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v302</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v303</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
