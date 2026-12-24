@@ -145,6 +145,8 @@
 
   .comment-btn{appearance:none;border:0;background:transparent;color:var(--muted);min-height:34px;padding:3px 4px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none;font-size:13px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .comment-btn svg{width:19px;height:19px;flex:none}.comment-btn:active{opacity:.65}
+  .comment-btn.has-unread{color:var(--accent)}
+  .comment-unread{background:var(--accent);color:var(--accent-ink);border-radius:999px;min-width:18px;height:18px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;line-height:1}
   .comments-box{display:flex;flex-direction:column;min-height:0}
   .comments-list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 2px 10px;min-height:120px}
   .comment-btn[aria-expanded="true"]{color:var(--accent)}
@@ -184,6 +186,9 @@
   .chat-quote{display:block;width:100%;text-align:left;appearance:none;border:0;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--ink) 6%,transparent);border-radius:6px;padding:5px 8px;margin-bottom:6px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer;overflow-wrap:anywhere;white-space:pre-wrap}
   .comment-body{white-space:pre-wrap;overflow-wrap:anywhere} /* 多行留言送出後保留換行，不擠成一行 */
   .chat-quote b{color:var(--ink);font-size:12px}
+  .chat-quote-body{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} /* 引用塊只顯示兩行，點按跳回原留言看全文 */
+  .chat-unread{display:flex;align-items:center;gap:8px;margin:14px 0 2px;color:var(--accent);font-size:11px;font-weight:700}
+  .chat-unread:before,.chat-unread:after{content:'';flex:1;border-top:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
   .chat-row.flash .chat-bubble{outline:2px solid var(--accent);outline-offset:1px}
   .chat-row{touch-action:manipulation;-webkit-user-select:none;user-select:none} /* 雙擊出操作按鈕：manipulation 避免雙擊縮放延遲，user-select 避免雙擊選字 */
   .comment-actions{position:fixed;z-index:120;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);animation:commentActionsIn .16s ease}
@@ -546,7 +551,7 @@
     localStorage.removeItem(LS.tokenExp);
     localStorage.removeItem(LS.scope); localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
     Object.keys(localStorage).forEach(function(k){
-      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0) localStorage.removeItem(k);
+      if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0) localStorage.removeItem(k);
     });
     state.recipes = []; state.editors = {}; state.fromCache = false;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false;
@@ -2386,14 +2391,56 @@
   function commentCount(targetType, targetId, sid){
     return commentsFor(targetType, targetId, sid).filter(function(c){ return c.status !== "deleted"; }).length;
   }
+  // 未讀：本機記錄每個對話最後看過的時間（依 Sheet 分開，登出／清除快取一併清）。
+  // 首次啟用以當下為基準：既有留言不算未讀，之後別人新留言才算；自己的留言永遠不算。
+  // 只看 createdAt，別人編輯舊留言不重新變未讀。模擬中用記憶體 seen，不碰真實記錄。
+  function commentsSeenKey(sid){ return "recipeApp.commentsSeen." + (sid || sheetId()); }
+  function loadCommentsSeen(sid){
+    if (_devCommentsSim && (!sid || sid === _devCommentsSim.sid)) {
+      if (!_devCommentsSim.seen) _devCommentsSim.seen = { init:"", seen:{} };
+      return _devCommentsSim.seen;
+    }
+    try {
+      var d = JSON.parse(localStorage.getItem(commentsSeenKey(sid)) || "null");
+      if (d && d.init) return { init:d.init, seen:d.seen || {} };
+    } catch(e){}
+    var fresh = { init:new Date().toISOString(), seen:{} };
+    try { localStorage.setItem(commentsSeenKey(sid), JSON.stringify(fresh)); } catch(e){}
+    return fresh;
+  }
+  function unreadComments(targetType, targetId, sid){
+    var rec = loadCommentsSeen(sid);
+    var since = rec.seen[targetType + ":" + targetId] || rec.init || "";
+    var me = identity();
+    return commentsFor(targetType, targetId, sid).filter(function(c){
+      return c.status !== "deleted" && c.createdAt > since && !(me && c.authorEmail === me);
+    });
+  }
+  function commentUnreadCount(targetType, targetId, sid){ return unreadComments(targetType, targetId, sid).length; }
+  function markCommentsRead(targetType, targetId){
+    var key = targetType + ":" + targetId, now = new Date().toISOString();
+    if (_devCommentsSim) {
+      var simRec = loadCommentsSeen(); simRec.seen[key] = now;
+    } else {
+      var rec = loadCommentsSeen(); rec.seen[key] = now;
+      try { localStorage.setItem(commentsSeenKey(), JSON.stringify(rec)); } catch(e){}
+    }
+    updateCommentCounts();
+  }
   function updateCommentCounts(sid){
     if (sid && sid !== sheetId()) return;
     document.querySelectorAll("[data-comment-count]").forEach(function(el){
       var n = commentCount(el.getAttribute("data-comment-type"), el.getAttribute("data-comment-target"));
+      var un = commentUnreadCount(el.getAttribute("data-comment-type"), el.getAttribute("data-comment-target"));
       el.textContent = n ? String(n) : "";
       el.style.display = n ? "" : "none";
       var btn = el.closest("button");
-      if (btn) btn.setAttribute("aria-label", "留言" + (n ? "，共 " + n + " 則" : ""));
+      if (btn) {
+        btn.classList.toggle("has-unread", un > 0);
+        var badge = btn.querySelector("[data-comment-unread]");
+        if (badge) { badge.textContent = un ? String(un) : ""; badge.style.display = un ? "" : "none"; }
+        btn.setAttribute("aria-label", "留言" + (n ? "，共 " + n + " 則" : "") + (un ? "，" + un + " 則未讀" : ""));
+      }
     });
     if (typeof queueFitRecipeCards === "function") queueFitRecipeCards(); // 數字出現後底列寬度變了，反應藥丸重新量測
   }
@@ -2695,7 +2742,7 @@
         var q = byId[c.parentId];
         var quote = $('<button type="button" class="chat-quote"></button>');
         if (q && q.status !== "deleted") {
-          quote.innerHTML = "<b>" + esc(commentAuthorName(q)) + "</b><br>" + esc(q.body);
+          quote.innerHTML = "<b>" + esc(commentAuthorName(q)) + "</b><span class=\"chat-quote-body\">" + esc(q.body) + "</span>";
           quote.addEventListener("click", function(){ jumpToComment(q.id); });
         } else {
           quote.textContent = "原留言已刪除";
@@ -2774,6 +2821,14 @@
       return el;
     }
     var _commentsFirstRefresh = true;
+    var _firstUnreadId = (unreadComments(targetType, targetId)[0] || {}).id || ""; // 進來當下第一則未讀：分隔線與開啟位置以它為準，標記已讀後本次仍保留分隔線
+    if (scroller) markCommentsRead(targetType, targetId); // 整頁開啟即視為看過
+    else if (window.IntersectionObserver) { // 詳細頁：留言區真的捲進畫面才標記已讀，不因開詳細頁就清掉
+      var _readObs = new IntersectionObserver(function(entries){
+        if (entries.some(function(en){ return en.isIntersecting; })) { markCommentsRead(targetType, targetId); _readObs.disconnect(); }
+      }, { threshold:0.05 });
+      requestAnimationFrame(function(){ if (list.isConnected) _readObs.observe(list); });
+    }
     function refresh(){
       var all = commentsFor(targetType, targetId); // 由舊到新
       var byId = {};
@@ -2786,6 +2841,11 @@
       if (!visible.length) list.innerHTML = "<div class='comments-empty'>還沒有留言，寫下第一則吧</div>";
       var prev = null, prevDate = "";
       visible.forEach(function(c){
+        if (_firstUnreadId && c.id === _firstUnreadId) {
+          var unreadSep = $('<div class="chat-unread"></div>');
+          unreadSep.textContent = "以下未讀";
+          list.appendChild(unreadSep);
+        }
         var dateLabel = commentDateLabel(c);
         if (dateLabel && dateLabel !== prevDate) {
           var sep = $('<div class="chat-date"></div>');
@@ -2798,7 +2858,14 @@
         list.appendChild(commentEl(c, grouped, byId));
         prev = c;
       });
-      if (visible.length && (_commentsFirstRefresh || nearBottom)) scrollListBottom(); // 開啟捲到最新；原本在最新附近重畫跟到底
+      if (visible.length && _commentsFirstRefresh && scroller && _firstUnreadId) {
+        // 有未讀：開啟停在第一則未讀（分隔線處），不直接跳最新
+        requestAnimationFrame(function(){
+          var sep = list.querySelector(".chat-unread");
+          if (sep) scroller.scrollTop = Math.max(0, sep.offsetTop - 12);
+        });
+      }
+      else if (visible.length && (_commentsFirstRefresh || nearBottom)) scrollListBottom(); // 無未讀開啟捲到最新；原本在最新附近重畫跟到底
       else sEl.scrollTop = oldTop; // 編輯／刪除／同步重畫保留原本位置
       _commentsFirstRefresh = false;
     }
@@ -2814,8 +2881,10 @@
   }
   function commentButton(targetType, targetId, title, card){
     var n = commentCount(targetType, targetId);
-    var btn = $('<button type="button" class="comment-btn" title="留言" aria-label="留言' + (n ? "，共 " + n + " 則" : "") + '">'
-      + COMMENT_ICON + "<span data-comment-count data-comment-type='" + targetType + "' data-comment-target='" + esc(targetId) + "'" + (n ? "" : " style='display:none'") + ">" + (n || "") + "</span></button>");
+    var un = commentUnreadCount(targetType, targetId);
+    var btn = $('<button type="button" class="comment-btn' + (un ? " has-unread" : "") + '" title="留言" aria-label="留言' + (n ? "，共 " + n + " 則" : "") + (un ? "，" + un + " 則未讀" : "") + '">'
+      + COMMENT_ICON + "<span data-comment-count data-comment-type='" + targetType + "' data-comment-target='" + esc(targetId) + "'" + (n ? "" : " style='display:none'") + ">" + (n || "") + "</span>"
+      + "<span class='comment-unread' data-comment-unread" + (un ? "" : " style='display:none'") + ">" + (un || "") + "</span></button>");
     ["touchstart","touchend","touchcancel"].forEach(function(ev){ btn.addEventListener(ev, function(e){ e.stopPropagation(); }, {passive:true}); });
     btn.addEventListener("click", function(e){
       e.stopPropagation();
@@ -4807,7 +4876,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v322</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v323</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
