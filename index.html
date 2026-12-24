@@ -184,6 +184,13 @@
   .comment-body{white-space:pre-wrap;overflow-wrap:anywhere} /* 多行留言送出後保留換行，不擠成一行 */
   .chat-quote b{color:var(--ink);font-size:12px}
   .chat-row.flash .chat-bubble{outline:2px solid var(--accent);outline-offset:1px}
+  .chat-row{touch-action:manipulation;-webkit-user-select:none;user-select:none} /* 雙擊出操作按鈕：manipulation 避免雙擊縮放延遲，user-select 避免雙擊選字 */
+  .comment-actions{position:fixed;z-index:120;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:14px;background:var(--card);border:1px solid var(--line);box-shadow:0 12px 32px rgba(0,0,0,.35);animation:commentActionsIn .16s ease}
+  @keyframes commentActionsIn{from{opacity:0;transform:translateY(4px) scale(.97)}to{opacity:1;transform:none}}
+  .comment-actions button{appearance:none;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;display:flex;align-items:center;gap:7px;min-height:38px;padding:7px 12px 7px 10px;border-radius:10px;cursor:pointer;text-align:left}
+  .comment-actions button:active{background:var(--chip)}
+  .comment-actions button svg{width:17px;height:17px;flex:none}
+  .comment-actions button.danger{color:#c0392b}
   .comments-empty{color:var(--muted);text-align:center;padding:26px 12px}
   .comment-composer{flex:none;border-top:1px solid var(--line);padding-top:10px;background:var(--bg)}
   .comment-context{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-bottom:7px}
@@ -1296,6 +1303,8 @@
   var FOLDER_ICON = btnIcon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
   var TRASH_ICON = btnIcon('<path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/>');
   var SMILE_ICON = btnIcon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c.8 1.1 2 1.7 3.5 1.7s2.7-.6 3.5-1.7"/><circle cx="9" cy="10" r=".6" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".6" fill="currentColor" stroke="none"/>');
+  var REPLY_ICON = btnIcon('<path d="M9 17l-5-5 5-5"/><path d="M4 12h9a7 7 0 0 1 7 7v1"/>');
+  var EDIT_ICON = btnIcon('<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>');
   var COMMENT_ICON = btnIcon('<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/>');
   var MENU_BOOK_ICON = btnIcon('<path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/>');
   var LOGOUT_ICON = btnIcon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>');
@@ -2298,7 +2307,7 @@
   // 實驗版：料理與已存菜單點留言 icon 跳到專屬留言頁（只有該食譜、無搜尋篩選），整頁呈現不是卡片：
   // 食譜資訊為頁首、對話區撐滿中間高度內部捲動、輸入框貼頁面底部。對話模式：舊到新、最新在下、
   // 開啟捲到最新；自己與別人一樣靠左（自己氣泡淡色底區分），同人 5 分鐘內連續合併頭像名字、跨天日期分隔。
-  // 長按留言出選單：引用回覆（接在最新後面、氣泡內引用塊可跳回原留言）、自己的另有編輯／刪除；
+  // 雙擊留言區域（不限氣泡內）出操作按鈕：回覆（引用回覆，接在最新後面、氣泡內引用塊可跳回原留言）、自己的另有編輯／刪除；
   // 刪除真刪除（完全消失，引用它的回覆顯示「原留言已刪除」）。parent_id 指向被引用留言 id。
   // 離線先存本機 pending，同步時依 id 對照遠端：已有列就覆寫該列、沒有才 append，
   // client_mutation_id 與 id 一起去重，重送不會變兩則。讀取以 1000 列分段連續讀，不在 1000 列截斷。
@@ -2666,49 +2675,61 @@
       bubbleRow.appendChild(meta);
       main.appendChild(bubbleRow);
       el.appendChild(main);
-      // 長按留言出選單（約 0.4 秒）：引用回覆；自己的另有編輯／刪除。無常駐操作列。
-      var pressTimer = null, pressX = 0, pressY = 0, longPressed = false;
-      function closeMenu(menu){
+      // 雙擊留言區域（整列，不限氣泡內）出操作按鈕，浮在氣泡旁邊：回覆；自己的另有編輯／刪除。
+      // 別人只有「回覆」。再雙擊一次或點外面關閉；捲動也關閉，避免按鈕與氣泡分離。
+      function closeActions(menu){
         if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
         document.removeEventListener("pointerdown", onOutside, true);
         document.removeEventListener("keydown", onEsc, true);
+        document.removeEventListener("scroll", onScroll, true);
       }
-      function onOutside(e){ var m = document.querySelector(".comment-menu"); if (m && !m.contains(e.target)) closeMenu(m); }
-      function onEsc(e){ if (e.key === "Escape") closeMenu(document.querySelector(".comment-menu")); }
-      function openMenu(x, y){
-        closeMenu(document.querySelector(".comment-menu"));
-        var menu = $('<div class="comment-menu" role="menu"></div>');
-        function addItem(label, danger, fn){
-          var b = $('<button type="button" role="menuitem"' + (danger ? ' class="danger"' : "") + "></button>");
-          b.textContent = label;
-          b.addEventListener("click", function(){ closeMenu(menu); fn(); });
+      function onOutside(e){ var m = document.querySelector(".comment-actions"); if (m && !m.contains(e.target) && !el.contains(e.target)) closeActions(m); } // 同一列不關，留給雙擊切換
+      function onEsc(e){ if (e.key === "Escape") closeActions(document.querySelector(".comment-actions")); }
+      function onScroll(){ closeActions(document.querySelector(".comment-actions")); }
+      function openActions(){
+        var existing = document.querySelector(".comment-actions");
+        if (existing && existing._commentId === c.id) { closeActions(existing); return; } // 再雙擊一次關閉
+        closeActions(existing);
+        var menu = $('<div class="comment-actions" role="menu"></div>');
+        menu._commentId = c.id;
+        function addItem(icon, label, danger, fn){
+          var b = $('<button type="button" role="menuitem"' + (danger ? ' class="danger"' : "") + ">" + icon + "<span>" + label + "</span></button>");
+          b.addEventListener("click", function(){ closeActions(menu); fn(); });
           menu.appendChild(b);
         }
-        addItem("引用回覆", false, function(){ startReply(c); });
+        addItem(REPLY_ICON, "回覆", false, function(){ startReply(c); });
         if (own) {
-          addItem("編輯", false, function(){ startEdit(c); });
-          addItem("刪除", true, function(){ startDelete(c); });
+          addItem(EDIT_ICON, "編輯", false, function(){ startEdit(c); });
+          addItem(TRASH_ICON, "刪除", true, function(){ startDelete(c); });
         }
         document.body.appendChild(menu);
-        var mw = menu.offsetWidth, mh = menu.offsetHeight;
-        menu.style.left = Math.max(8, Math.min(x, window.innerWidth - mw - 8)) + "px";
-        menu.style.top = (y + mh + 8 > window.innerHeight ? Math.max(8, y - mh - 8) : y + 8) + "px";
+        // 定位在氣泡右邊、垂直對齊氣泡頂部；右邊放不下就貼齊畫面右緣（覆蓋氣泡右端），
+        // 下方放不下就往上收，確保整組按鈕都在可見區內。
+        var br = bubble.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+        menu.style.left = Math.max(8, Math.min(br.right + 6, window.innerWidth - mw - 8)) + "px";
+        menu.style.top = Math.max(8, Math.min(br.top, window.innerHeight - mh - 8)) + "px";
+        menu._openedAt = Date.now();
         document.addEventListener("pointerdown", onOutside, true);
         document.addEventListener("keydown", onEsc, true);
+        document.addEventListener("scroll", onScroll, true);
       }
-      function cancelPress(){ if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } }
-      el.addEventListener("pointerdown", function(e){
-        if (e.target.closest("button")) return;
-        pressX = e.clientX; pressY = e.clientY; longPressed = false;
-        cancelPress();
-        pressTimer = setTimeout(function(){ pressTimer = null; longPressed = true; openMenu(pressX, pressY); }, 400);
+      var lastTapAt = 0, downX = 0, downY = 0, downAt = 0;
+      el.addEventListener("pointerdown", function(e){ downX = e.clientX; downY = e.clientY; downAt = Date.now(); });
+      el.addEventListener("pointerup", function(e){
+        if (e.target.closest(".comment-actions")) return;
+        if (Date.now() - downAt > 500) return; // 按住不放不是點按（長按已移除，不出選單）
+        if (Math.abs(e.clientX - downX) > 12 || Math.abs(e.clientY - downY) > 12) { lastTapAt = 0; return; } // 捲動／拖動不算
+        var now = Date.now();
+        if (now - lastTapAt <= 350) { lastTapAt = 0; openActions(); }
+        else lastTapAt = now;
       });
-      el.addEventListener("pointermove", function(e){
-        if (Math.abs(e.clientX - pressX) > 10 || Math.abs(e.clientY - pressY) > 10) cancelPress();
-      });
-      ["pointerup","pointercancel","pointerleave"].forEach(function(ev){ el.addEventListener(ev, cancelPress); });
+      el.addEventListener("pointercancel", function(){ lastTapAt = 0; });
       el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
-      el.addEventListener("click", function(e){ if (longPressed) { e.preventDefault(); e.stopPropagation(); longPressed = false; } }, true);
+      // 雙擊在引用塊上時，第二下 click 不要再觸發跳轉（第一下已跳）
+      el.addEventListener("click", function(e){
+        var m = document.querySelector(".comment-actions");
+        if (m && m._commentId === c.id && Date.now() - (m._openedAt || 0) < 400 && e.target.closest("button")) { e.preventDefault(); e.stopPropagation(); }
+      }, true);
       return el;
     }
     var _commentsFirstRefresh = true;
@@ -4568,7 +4589,7 @@
       aboutSection("標記",
         "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列只留反應（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("留言",
-        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方也有留言區。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。長按留言可引用回覆（接在最新後面，點引用塊可跳回原留言），長按自己的留言另有「編輯」（會標示已編輯）與「刪除」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
+        "料理與已存菜單都能留言：點卡片底列的留言圖示，會跳到只有這一道食譜（或這份已存菜單）的留言頁，整頁呈現（不是卡片）、沒有搜尋與篩選，對話區撐滿頁面中間、裡面捲動，輸入框在頁面底部，按返回回到原來的頁面；料理頁下方也有留言區。對話由舊到新、最新在最下方，自己與別人的留言一樣靠左（自己的氣泡有淡色底）。雙擊留言區域會在氣泡旁邊出現操作按鈕：「回覆」是引用回覆（接在最新後面，點引用塊可跳回原留言），自己的留言另有「編輯」（會標示已編輯）與「刪除」，別人的留言只有「回覆」；刪除後完全消失，引用它的回覆會顯示「原留言已刪除」。留言圖示旁的數字是未刪除的留言總數。留言依登入的 Google 帳號標示作者，同步到 Sheet 的 comments 分頁（一則一列）；離線或登入到期時先存在這台裝置並標示待同步，下次同步寫回。");
       aboutSection("封存",
         "暫時不想看到的食譜，在列表往左滑封存；封存的食譜收在側邊選單的「封存」頁，往左滑可以取消封存。封存不會刪資料，想真的刪除，請到 Google Sheet 刪掉那一列。");
       var backBtn = $('<button class="primary" style="display:block;width:100%;margin:40px 0 24px">回食譜列表</button>');
@@ -4745,7 +4766,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v317</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v318</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
