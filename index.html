@@ -412,31 +412,33 @@
   .fb-random svg{width:20px;height:20px;flex:none}
   .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
   .rnd-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
-  /* 進階篩選實驗版：展開區在版面流內（非覆蓋），高度長出同步推擠下方列表；
-     內容自右滑入，關閉反向。搜尋列不縮小。 */
+  /* 進階篩選實驗版：展開區在版面流內（非覆蓋），從搜尋列與標籤列之間
+     往下長出、同步推擠下方列表，關閉反向；無右滑入。搜尋列不縮小。 */
   /* 展開時標籤列被擠掉：高度收合至 0、不可點不可聚焦，收合時恢復；
-     展開區同步長出佔據標籤列位置，不同時存在兩個標籤篩選。 */
+     不同時存在兩個標籤篩選。 */
   .tag-slot{display:grid;grid-template-rows:1fr;transition:grid-template-rows .38s ease,visibility 0s}
   .tag-slot>*{min-height:0}
   .tag-slot.squeezed{grid-template-rows:0fr;visibility:hidden;pointer-events:none;transition:grid-template-rows .38s ease,visibility 0s linear .38s}
   .fb-expand{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s ease}
   .fb-expand.open{grid-template-rows:1fr}
   .fb-expand-clip{overflow:hidden;min-height:0}
-  .fb-sheet{transform:translateX(56px);opacity:0;transition:transform .38s ease,opacity .3s ease;max-height:min(56dvh,540px);overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 10px;scrollbar-width:none}
+  .fb-sheet{max-height:min(36dvh,350px);overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 10px;scrollbar-width:none}
   .fb-sheet::-webkit-scrollbar{display:none}
-  .fb-expand.open .fb-sheet{transform:none;opacity:1}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
   .fb-sec-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
   .fb-chips{display:flex;flex-wrap:wrap;gap:6px}
   .fb-chips .tag{padding:8px 12px;border-radius:999px}
-  /* 頻道：最多兩行，往右延伸橫向捲動 */
-  .fb-chips-channel{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:max-content;justify-items:start;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  /* 頻道：最多兩行、往右延伸橫向捲動；兩列由 JS 分列，
+     閱讀順序左到右、上到下接續排列（第一列排完接第二列）。 */
+  .fb-chips-channel{display:flex;flex-direction:column;gap:6px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content}
+  .fb-chips-channel .tag{flex:none}
   .fb-chips-channel::-webkit-scrollbar{display:none}
   .fb-foot{display:flex;gap:8px;margin-top:18px}
   .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
   .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.fb-sheet,.tag-slot{transition:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
@@ -4817,9 +4819,9 @@
     _toolsInner = document.createElement("div");
     _toolsInner.className = "list-tools-inner";
     _toolsInner.appendChild(filterBar());
+    if (_fb && _fb._expand) _toolsInner.appendChild(_fb._expand); // 展開區在搜尋列與標籤列之間往下長出推擠列表
     _tagSlot = document.createElement("div"); _tagSlot.className = "tag-slot";
-    _toolsInner.appendChild(_tagSlot);
-    if (_fb && _fb._expand) _toolsInner.appendChild(_fb._expand); // 展開區接在標籤列位置：展開時標籤列被擠掉，展開區長出推擠列表
+    _toolsInner.appendChild(_tagSlot); // 展開時標籤列被擠掉（收合至 0），不與面板標籤並存
     _toolsEl.appendChild(_toolsInner);
     if (window.ResizeObserver) {
       var _roAppH = -1;
@@ -4934,7 +4936,7 @@
     adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; updateFilterBar(); syncToolsState(); });
     bar.appendChild(adv);
     wrap.appendChild(bar);
-    // 展開區：由 toolsEl 掛在標籤列下方（版面流內），內容自右滑入
+    // 展開區：由 toolsEl 掛在搜尋列與標籤列之間（版面流內）往下展開
     var expand = document.createElement("div"); expand.className = "fb-expand";
     var clip = document.createElement("div"); clip.className = "fb-expand-clip";
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
@@ -4965,7 +4967,7 @@
       if ("inert" in _tagSlot) _tagSlot.inert = !!state.advOpen;
     }
     if (!state.advOpen) return;
-    // 內容簽名：選項集合或選取狀態改變才重建，重建時保留面板捲動位置、不重播滑入
+    // 內容簽名：選項集合或選取狀態改變才重建，重建時保留面板捲動位置
     var menus = menuDefs();
     var sig = menus.map(function(m){ return m.key + "=" + m.value + ":" + m.options.map(function(o){ return o.value; }).join("|"); }).join(";")
       + "#tags=" + state.tags.join("|") + ":" + allTags().join("|");
@@ -4977,7 +4979,13 @@
       var sec = document.createElement("div"); sec.className = "fb-sec";
       var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = m.label; sec.appendChild(h);
       var chips = document.createElement("div"); chips.className = "fb-chips" + (m.key === "channel" ? " fb-chips-channel" : "");
-      m.options.forEach(function(opt){
+      // 頻道分兩列接續排列：前半在第一列、後半接第二列，往右延伸橫捲
+      var chanRows = null, chanSplit = 0;
+      if (m.key === "channel") {
+        chanSplit = Math.ceil(m.options.length / 2);
+        chanRows = [0,1].map(function(){ var r = document.createElement("div"); r.className = "fb-chan-row"; chips.appendChild(r); return r; });
+      }
+      m.options.forEach(function(opt, optIdx){
         var b = document.createElement("button");
         b.className = "tag" + (state.filters[m.key] === opt.value ? " on" : "");
         b.textContent = opt.label;
@@ -4985,7 +4993,7 @@
         b.addEventListener("click", function(){
           state.filters[m.key] = opt.value; state.showCount = 30; render(); updateFilterBar();
         });
-        chips.appendChild(b);
+        if (chanRows) chanRows[optIdx < chanSplit ? 0 : 1].appendChild(b); else chips.appendChild(b);
       });
       sec.appendChild(chips); sheet.appendChild(sec);
     });
@@ -5671,7 +5679,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v361</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v362</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
