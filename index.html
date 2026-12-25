@@ -52,7 +52,7 @@
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:12px -16px 4px;padding:2px 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0 -16px;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}.tag-count{font-size:.78em;opacity:.62;margin-left:3px;font-weight:400}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -416,13 +416,13 @@
      往下長出、同步推擠下方列表，關閉反向；無右滑入。搜尋列不縮小。 */
   /* 展開時標籤列被擠掉：高度收合至 0、不可點不可聚焦，收合時恢復；
      不同時存在兩個標籤篩選。 */
-  .tag-slot{display:grid;grid-template-rows:1fr;overflow:hidden;transition:grid-template-rows .38s ease,visibility 0s}
+  .tag-slot{display:grid;grid-template-rows:1fr;overflow:hidden;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
   .tag-slot>*{min-height:0}
-  .tag-slot.squeezed{grid-template-rows:0fr;visibility:hidden;pointer-events:none;transition:grid-template-rows .38s ease,visibility 0s linear .38s}
-  .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .38s ease}
+  .tag-slot.squeezed{grid-template-rows:0fr;visibility:hidden;pointer-events:none;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s}
+  .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1)}
   .fb-expand.open{grid-template-rows:1fr}
-  .fb-expand-clip{overflow:hidden;min-height:0}
-  .fb-sheet{max-height:min(36dvh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 16px 10px;scrollbar-width:none}
+  .fb-expand-clip{overflow:hidden;min-height:0;contain:layout paint}
+  .fb-sheet{max-height:min(36vh,350px);max-height:min(36svh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 16px 10px;scrollbar-width:none}
   .fb-sheet::-webkit-scrollbar{display:none}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
@@ -438,18 +438,17 @@
   .fb-foot{display:flex;gap:8px;margin-top:18px}
   .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
   .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot{transition:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
-  .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform}
-  .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
+  .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
+  .list-tools.fallback .list-tools-inner{transition:transform .15s ease,padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
   .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,calc(-100% - 4px),0);pointer-events:none}
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-expand.open){z-index:35}
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
-  .tag-slot.squeezed .tags{margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0}
-  .list-tools:has(.fb-expand.open) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
+  .list-tools:has(.fb-expand.open) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important;will-change:auto}
   @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 4px),0)}}
   @supports (animation-timeline: scroll()){
     .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-range,0px 96px)}
@@ -4750,7 +4749,7 @@
   // 搜尋＋標籤列（dot 診斷混合方案）：工具列為重用節點，外層 sticky 佔位、內層 transform。
   // 支援 scroll-driven animations 時由 CSS 跟捲動走（捲多少收多少、任意位置反向即回），
   // JS 只在超端點反向時重設 animation-range 區間；不支援走短動畫退路。
-  var _toolsEl = null, _toolsInner = null, _tagSlot = null;
+  var _toolsEl = null, _toolsInner = null, _tagSlot = null, _advAnimUntil = 0;
   var _toolsH = 96, _rangeStart = 0, _rangeEnd = 96, _lastY = null, _scrollAccum = 0, _toolsHidden = false, _wasLocked = false;
   var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _revAccum = 0, _allowShortLock = true, _shortMode = null;
   var _sda = !!(window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()"));
@@ -4829,6 +4828,9 @@
     if (window.ResizeObserver) {
       var _roAppH = -1;
       var ro = new ResizeObserver(function(entries){
+        // 進階篩選展開／收合動畫期間工具列高度每幀變化，RO 若每幀重算
+        // scrollHeight 與鎖定會強制 reflow 造成卡頓；動畫結束後由計時器補一次同步。
+        if (Date.now() < _advAnimUntil) return;
         var appChanged = false;
         entries.forEach(function(en){
           if (en.target.id === "app") {
@@ -4976,6 +4978,14 @@
     var badge = _fb._adv.querySelector(".badge");
     if (fc && !badge) { badge = document.createElement("span"); badge.className = "badge"; _fb._adv.appendChild(badge); }
     if (badge) { badge.textContent = fc; badge.style.display = fc ? "" : "none"; }
+    if (_fb._wasOpen !== !!state.advOpen) {
+      var firstToggle = _fb._wasOpen === undefined;
+      _fb._wasOpen = !!state.advOpen;
+      if (!firstToggle) {
+        _advAnimUntil = Date.now() + 380;
+        setTimeout(function(){ if (state.view === "list") syncToolsState(); }, 400);
+      }
+    }
     _fb._expand.classList.toggle("open", !!state.advOpen);
     if (typeof _tagSlot !== "undefined" && _tagSlot) {
       _tagSlot.classList.toggle("squeezed", !!state.advOpen);
@@ -5735,7 +5745,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v365</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v366</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
