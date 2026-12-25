@@ -71,8 +71,9 @@
   .secondary{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:13px 22px;font-size:16px;cursor:pointer}
   .secondary:active{opacity:.7}
   .primary svg,.secondary svg,.sheet .row button svg,.buy-btn svg{width:18px;height:18px;vertical-align:-3px;margin-right:7px;flex:none}
-  .copy-prompt-btn{display:inline-flex;align-items:center;background:transparent;border-radius:10px;padding:8px 14px;font-size:14px;margin-top:10px} /* 協助頁複製提示詞：描邊小按鈕，不搶「請這樣做」 */
-  .copy-prompt-btn svg{width:15px;height:15px;margin-right:6px}
+  .prompt-copy-row{display:flex;justify-content:flex-end;margin:6px 0 10px} /* 按鈕貼近提示詞欄位右下方，與下一章節拉開 */
+  .copy-prompt-btn{display:inline-flex;align-items:center;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid transparent;color:var(--accent);border-radius:999px;padding:6px 11px;font-size:13px;line-height:1.2} /* 協助頁複製提示詞：柔和底色小按鈕，不搶「請這樣做」 */
+  .copy-prompt-btn svg{width:13px;height:13px;margin-right:5px}
   .detail h2{font-size:26px;margin:6px 0 4px}
   .detail h3{font-size:17px;margin:24px 0 8px;color:var(--accent)}
   .detail ul{margin:0;padding-left:20px}
@@ -5374,13 +5375,13 @@
           var ta = document.createElement("textarea");
           ta.className = "prompt-box"; ta.readOnly = true; ta.value = prompt; ta.style.minHeight = "120px";
           sec.appendChild(ta);
-          var cp = $('<button class="secondary copy-prompt-btn">' + COPY_ICON + '複製給 agent 的提示詞</button>');
+          var cp = $('<button class="secondary copy-prompt-btn">' + COPY_ICON + '複製提示詞</button>');
           cp.addEventListener("click", function(){
             if (navigator.clipboard && navigator.clipboard.writeText) {
               navigator.clipboard.writeText(prompt).then(function(){ toast("已複製提示詞"); }, function(){ toast("複製失敗"); });
             } else toast("這個瀏覽器不支援複製");
           });
-          sec.appendChild(cp);
+          var cpRow = $('<div class="prompt-copy-row"></div>'); cpRow.appendChild(cp); sec.appendChild(cpRow);
         }
         hbox.appendChild(sec);
       });
@@ -5657,7 +5658,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v356</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v357</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
