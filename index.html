@@ -405,33 +405,38 @@
   .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
   .icon-btn-fixed .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 6px}
   .fb{display:flex;gap:8px;height:48px;position:relative}
-  .fb-search{flex:none;width:calc(100% - 112px);min-width:48px;overflow:hidden;position:relative;transition:width .45s ease}
-  .fb.open .fb-search{width:48px}
-  .fb-search input{width:100%;transition:opacity .5s linear}
-  .fb-search .sicon{position:absolute;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .5s linear}
-  .fb.open .fb-search input{opacity:0;pointer-events:none}
-  .fb.open .fb-search .sicon{opacity:1;pointer-events:auto}
+  .fb-search{flex:1 1 auto;min-width:0;position:relative}
+  .fb-search input{width:100%}
   .fb-random{flex:none;width:48px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:15px;cursor:pointer;padding:0}
   .fb-random:active{opacity:.7}
   .fb-random svg{width:20px;height:20px;flex:none}
   .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
   .rnd-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
-  .fb-menus{flex:1 1 0;min-width:0;display:flex;gap:8px;overflow-x:auto;contain:layout paint;scrollbar-width:none;opacity:0;transition:opacity .3s ease}
-  .fb-menus::-webkit-scrollbar{display:none}
-  .fb.open .fb-menus{opacity:1}
-  @media (prefers-reduced-motion: reduce){.fb-search,.fb-menus,.fb-panel,.fb-search input,.fb-search .sicon{transition:none}}
-  .fb-scrim{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.65));opacity:0;pointer-events:none;transition:opacity .25s ease;z-index:30}
-  .fb-scrim.show{opacity:1;pointer-events:auto}
-  .fb-panel{position:absolute;left:0;right:0;top:56px;z-index:40;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);max-height:60vh;overflow:auto;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .25s ease,transform .25s ease}
-  .fb-panel.show{opacity:1;transform:none;pointer-events:auto}
+  /* 進階篩選實驗版：展開區在版面流內（非覆蓋），高度長出同步推擠下方列表；
+     內容自右滑入，關閉反向。搜尋列不縮小。 */
+  .fb-expand{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s ease}
+  .fb-expand.open{grid-template-rows:1fr}
+  .fb-expand-clip{overflow:hidden;min-height:0}
+  .fb-sheet{transform:translateX(56px);opacity:0;transition:transform .38s ease,opacity .3s ease;max-height:min(56dvh,540px);overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 10px;scrollbar-width:none}
+  .fb-sheet::-webkit-scrollbar{display:none}
+  .fb-expand.open .fb-sheet{transform:none;opacity:1}
+  .fb-sec{margin-top:14px}
+  .fb-sec:first-child{margin-top:6px}
+  .fb-sec-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
+  .fb-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .fb-chips .tag{padding:8px 12px;border-radius:999px}
+  .fb-foot{display:flex;gap:8px;margin-top:18px}
+  .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
+  .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.fb-sheet{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease}
   .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,calc(-100% - 4px),0);pointer-events:none}
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
-  .list-tools:has(.fb-panel.show){z-index:35}
-  .list-tools:has(.fb-panel.show) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
+  .list-tools:has(.fb-expand.open){z-index:35}
+  .list-tools:has(.fb-expand.open) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 4px),0)}}
   @supports (animation-timeline: scroll()){
     .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-range,0px 96px)}
@@ -467,7 +472,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, openMenu: "", randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -3588,7 +3593,7 @@
       var t = e.target;
       // 輸入列、標記滑選、標籤橫捲、訊息條橫滑關閉各自的手勢不攔截
       if (t.closest && t.closest(".comment-composer,.mark-btn,.mark-group,.mark-palette,.tags,#notify-stack,.comment-actions,input,textarea,select")) return;
-      if (document.querySelector(".overlay,.drawer-overlay,.fb-panel,.mark-palette")) return;
+      if (document.querySelector(".overlay,.drawer-overlay,.mark-palette")) return;
       tracking = true; locked = false; dx = 0; vel = 0;
       startX = lastX = e.touches[0].clientX; startY = e.touches[0].clientY; lastT = performance.now();
     }, { passive:true });
@@ -4576,7 +4581,7 @@
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
       state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
       state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
-      state.openMenu = ""; state.fromCache = false; state.loading = false; state.validating = false;
+      state.advOpen = false; state.fromCache = false; state.loading = false; state.validating = false;
       state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = "";
       localStorage.setItem(LS.sheetId, newId);
       localStorage.setItem(LS.pickedSheetId, newId);
@@ -4767,7 +4772,7 @@
     return toolsLocked();
   }
   function toolsLocked(){
-    return state.view !== "list" || !!state.openMenu || (typeof _composing !== "undefined" && _composing)
+    return state.view !== "list" || state.advOpen || (typeof _composing !== "undefined" && _composing)
       || (typeof _searchEl !== "undefined" && _searchEl && document.activeElement === _searchEl);
   }
   var _appliedRange = "";
@@ -4806,6 +4811,7 @@
     _toolsInner.appendChild(filterBar());
     _tagSlot = document.createElement("div");
     _toolsInner.appendChild(_tagSlot);
+    if (_fb && _fb._expand) _toolsInner.appendChild(_fb._expand); // 展開區在標籤列下方，長出時推擠列表
     _toolsEl.appendChild(_toolsInner);
     if (window.ResizeObserver) {
       var _roAppH = -1;
@@ -4900,49 +4906,37 @@
     menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
     menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
     menus.push({ key:"mark", label:"標記", value: (MARK_DEFS.filter(function(m){ return m.key === state.filters.mark; })[0] || {}).label || "", options:[{label:"全部",value:""}].concat(MARK_DEFS.map(function(m){ return {label:m.label,value:m.key}; })) });
-    menus.push({ key:"tags", label:"標籤", value: state.tags.length ? state.tags.length + " 個" : "", options: [] });
     return menus;
   }
   function filterBar(){
     if (_fb) { updateFilterBar(); return _fb; }
-    var searchIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' style='width:20px;height:20px'><circle cx='11' cy='11' r='7'/><line x1='21' y1='21' x2='16.5' y2='16.5'/></svg>";
     var filterIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='width:20px;height:20px'><path d='M3 5h18l-7 8v5l-4 2v-7z'/></svg>";
     var wrap = document.createElement("div"); wrap.style.position = "relative";
     var bar = document.createElement("div"); bar.className = "fb";
     var sWrap = document.createElement("div"); sWrap.className = "fb-search";
     sWrap.appendChild(searchEl());
-    var sIcon = document.createElement("button"); sIcon.className = "icon-btn-fixed sicon"; sIcon.setAttribute("aria-label","搜尋"); sIcon.innerHTML = searchIcon;
-    sIcon.addEventListener("click", function(){ state.advOpen = false; state.openMenu = ""; updateFilterBar(); });
-    sWrap.appendChild(sIcon);
     bar.appendChild(sWrap);
     var shuffleIcon = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M16 3h5v5'/><path d='M4 20 21 3'/><path d='M21 16v5h-5'/><path d='m15 15 6 6'/><path d='M4 4l5 5'/></svg>";
     var rnd = document.createElement("button"); rnd.className = "fb-random"; rnd.setAttribute("aria-label","隨機推薦"); rnd.title = "隨機推薦";
     rnd.innerHTML = shuffleIcon;
     rnd.addEventListener("click", openRandom);
     bar.appendChild(rnd);
-    var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選"); adv.innerHTML = filterIcon;
-    adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; if (!state.advOpen) state.openMenu = ""; updateFilterBar(); });
+    var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選");
+    adv.setAttribute("aria-expanded", "false"); adv.innerHTML = filterIcon;
+    adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; updateFilterBar(); syncToolsState(); });
     bar.appendChild(adv);
-    var menusEl = document.createElement("div"); menusEl.className = "fb-menus";
-    bar.appendChild(menusEl);
     wrap.appendChild(bar);
-    var panel = document.createElement("div"); panel.className = "fb-panel";
-    wrap.appendChild(panel);
-    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._menus = menusEl; _fb._panel = panel;
-    var scrim = $('<div class="fb-scrim"></div>');
-    scrim.addEventListener("click", function(){ state.openMenu = ""; updateFilterBar(); });
-    document.body.appendChild(scrim);
-    _fb._scrim = scrim;
-    document.addEventListener("click", function(e){
-      if (!state.openMenu) return;
-      var path = e.composedPath ? e.composedPath() : [];
-      if (path.indexOf(wrap) === -1) { state.openMenu = ""; updateFilterBar(); }
-    }, true);
+    // 展開區：由 toolsEl 掛在標籤列下方（版面流內），內容自右滑入
+    var expand = document.createElement("div"); expand.className = "fb-expand";
+    var clip = document.createElement("div"); clip.className = "fb-expand-clip";
+    var sheet = document.createElement("div"); sheet.className = "fb-sheet";
+    sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
+    clip.appendChild(sheet); expand.appendChild(clip);
+    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet;
     document.addEventListener("keydown", function(e){
-      if (e.key === "Escape" && state.openMenu) {
-        var key = state.openMenu; state.openMenu = ""; updateFilterBar();
-        var btn = _fb._menus.querySelector('[data-menu="' + key + '"]');
-        if (btn) btn.focus();
+      if (e.key === "Escape" && state.advOpen && state.view === "list") {
+        state.advOpen = false; updateFilterBar(); syncToolsState();
+        if (_fb._adv) _fb._adv.focus();
       }
     });
     updateFilterBar();
@@ -4951,96 +4945,68 @@
   function updateFilterBar(){
     if (!_fb) return;
     var fc = activeFilterCount();
-    _fb._bar.classList.toggle("open", !!state.advOpen);
-    _fb._adv.classList.toggle("on", fc > 0);
+    _fb._adv.classList.toggle("on", fc > 0 || state.advOpen);
+    _fb._adv.setAttribute("aria-expanded", state.advOpen ? "true" : "false");
     var badge = _fb._adv.querySelector(".badge");
     if (fc && !badge) { badge = document.createElement("span"); badge.className = "badge"; _fb._adv.appendChild(badge); }
     if (badge) { badge.textContent = fc; badge.style.display = fc ? "" : "none"; }
+    _fb._expand.classList.toggle("open", !!state.advOpen);
+    if (!state.advOpen) return;
+    // 內容簽名：選項集合或選取狀態改變才重建，重建時保留面板捲動位置、不重播滑入
     var menus = menuDefs();
-    var sig = menus.map(function(m){ return m.key; }).join(",");
-    if (_fb._menuSig === sig) {
-      menus.forEach(function(m){
-        var b = _fb._menus.querySelector('[data-menu="' + m.key + '"]');
-        if (b) { b.className = "tag" + (m.value ? " on" : ""); b.textContent = m.label + (m.value ? "：" + m.value : "") + " ▾"; }
-      });
-    } else {
-    _fb._menuSig = sig;
-    _fb._menus.innerHTML = "";
+    var sig = menus.map(function(m){ return m.key + "=" + m.value + ":" + m.options.map(function(o){ return o.value; }).join("|"); }).join(";")
+      + "#tags=" + state.tags.join("|") + ":" + allTags().join("|");
+    if (_fb._sheetSig === sig) return;
+    _fb._sheetSig = sig;
+    var sheet = _fb._sheet, keepScroll = sheet.scrollTop;
+    sheet.innerHTML = "";
     menus.forEach(function(m){
-      var b = document.createElement("button");
-      b.className = "tag" + (m.value ? " on" : "");
-      b.setAttribute("data-menu", m.key);
-      b.style.cssText = "border-radius:12px;padding:10px 14px;white-space:nowrap;flex:none";
-      b.textContent = m.label + (m.value ? "：" + m.value : "") + " ▾";
-      b.addEventListener("click", function(e){
-        e.stopPropagation();
-        state.openMenu = state.openMenu === m.key ? "" : m.key;
-        updateFilterBar();
-        var box = _fb._menus;
-        var br = b.getBoundingClientRect(), xr = box.getBoundingClientRect();
-        if (br.left >= xr.left && br.right <= xr.right) return;
-        var target = box.scrollLeft + (br.left + br.width/2) - (xr.left + xr.width/2);
-        target = Math.max(0, Math.min(target, box.scrollWidth - box.clientWidth));
-        if (Math.abs(box.scrollLeft - target) > 4) box.scrollTo({ left: target, behavior: "smooth" });
+      var sec = document.createElement("div"); sec.className = "fb-sec";
+      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = m.label; sec.appendChild(h);
+      var chips = document.createElement("div"); chips.className = "fb-chips";
+      m.options.forEach(function(opt){
+        var b = document.createElement("button");
+        b.className = "tag" + (state.filters[m.key] === opt.value ? " on" : "");
+        b.textContent = opt.label;
+        b.setAttribute("aria-pressed", state.filters[m.key] === opt.value ? "true" : "false");
+        b.addEventListener("click", function(){
+          state.filters[m.key] = opt.value; state.showCount = 30; render(); updateFilterBar();
+        });
+        chips.appendChild(b);
       });
-      _fb._menus.appendChild(b);
+      sec.appendChild(chips); sheet.appendChild(sec);
     });
-    }
-    var panel = _fb._panel;
-    if (!state.openMenu) { panel.classList.remove("show"); if (_fb._scrim) _fb._scrim.classList.remove("show"); _fb._panelKey = ""; syncToolsState(); return; }
-    if (_fb._scrim) { var fr = _fb.getBoundingClientRect(); _fb._scrim.style.top = fr.bottom + "px"; _fb._scrim.classList.add("show"); }
-    if (_fb._panelKey === state.openMenu && panel.children.length) {
-      panel.querySelectorAll("[data-opt]").forEach(function(b){
-        var on = state.openMenu === "tags" ? state.tags.indexOf(b.getAttribute("data-opt")) !== -1
-          : state.filters[state.openMenu] === b.getAttribute("data-opt");
-        b.classList.toggle("on", on);
-      });
-      panel.classList.add("show");
-      syncToolsState();
-      return;
-    }
-    _fb._panelKey = state.openMenu;
-    panel.innerHTML = "";
-    if (state.openMenu === "tags") {
-      TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
-        var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
-        if (!tagsIn.length) return;
-        var h = document.createElement("div"); h.className = "hint"; h.style.cssText = "margin:10px 0 6px;font-weight:600"; h.textContent = cat[0]; panel.appendChild(h);
-        var grid = document.createElement("div"); grid.style.cssText = "display:grid;grid-template-columns:repeat(4,1fr);gap:6px";
-        tagsIn.forEach(function(t){
-          var b = document.createElement("button");
-          b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
-          b.style.padding = "7px 0"; b.textContent = t; b.setAttribute("data-opt", t);
-          b.addEventListener("click", function(){
-            var i = state.tags.indexOf(t);
-            if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
-            state.showCount = 30; render();
-          });
-          grid.appendChild(b);
+    // 標籤：依五類分組，多選 AND，與標籤列同一份 state.tags
+    TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
+      var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
+      if (!tagsIn.length) return;
+      var sec = document.createElement("div"); sec.className = "fb-sec";
+      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = "標籤・" + cat[0]; sec.appendChild(h);
+      var chips = document.createElement("div"); chips.className = "fb-chips";
+      tagsIn.forEach(function(t){
+        var b = document.createElement("button");
+        b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
+        b.textContent = t;
+        b.setAttribute("aria-pressed", state.tags.indexOf(t) !== -1 ? "true" : "false");
+        b.addEventListener("click", function(){
+          var i = state.tags.indexOf(t);
+          if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
+          state.showCount = 30; render(); updateFilterBar();
         });
-        panel.appendChild(grid);
+        chips.appendChild(b);
       });
-    } else {
-      var cur = menus.filter(function(m){ return m.key === state.openMenu; })[0];
-      if (cur) {
-        var cols = cur.options.length > 6 ? 3 : 2;
-        var grid2 = document.createElement("div");
-        grid2.style.cssText = "display:grid;grid-template-columns:repeat(" + cols + ",1fr);gap:6px";
-        cur.options.forEach(function(opt){
-          var b = document.createElement("button");
-          b.className = "tag" + (state.filters[cur.key] === opt.value ? " on" : "");
-          b.style.cssText = "padding:9px 6px;border-radius:10px";
-          b.textContent = opt.label; b.setAttribute("data-opt", opt.value);
-          b.addEventListener("click", function(){
-            state.filters[cur.key] = opt.value; state.openMenu = ""; state.showCount = 30; render();
-          });
-          grid2.appendChild(b);
-        });
-        panel.appendChild(grid2);
-      }
-    }
-    panel.classList.add("show");
-    syncToolsState();
+      sec.appendChild(chips); sheet.appendChild(sec);
+    });
+    var foot = document.createElement("div"); foot.className = "fb-foot";
+    var clear = document.createElement("button"); clear.textContent = "清除全部篩選";
+    clear.addEventListener("click", function(){
+      state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
+      state.tags = []; state.showCount = 30; render(); updateFilterBar();
+    });
+    var done = document.createElement("button"); done.className = "primary"; done.textContent = "收起";
+    done.addEventListener("click", function(){ state.advOpen = false; updateFilterBar(); syncToolsState(); });
+    foot.appendChild(clear); foot.appendChild(done); sheet.appendChild(foot);
+    sheet.scrollTop = keepScroll;
   }
   var _searchEl = null, _composing = false;
   function searchEl(){
@@ -5692,7 +5658,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v359</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v360</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6351,6 +6317,7 @@
     else { tools.style.marginTop = ""; _toolsInner.style.paddingTop = ""; }
     _tagSlot.innerHTML = "";
     app.appendChild(tools);
+    updateFilterBar();
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
     if (tags.length) {
@@ -6475,7 +6442,7 @@
       if (!token()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展時能立即開登入
       if (state.view === "comments") { pulling=false; armed=false; return; } // 整頁留言往回捲看舊留言，不觸發下拉同步
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
-      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-panel,input,textarea,select,.notify-edit")) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
     }, {passive:true});
     document.addEventListener("touchmove", function(e){
