@@ -422,7 +422,7 @@
   .fb-expand{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s ease}
   .fb-expand.open{grid-template-rows:1fr}
   .fb-expand-clip{overflow:hidden;min-height:0}
-  .fb-sheet{max-height:min(36dvh,350px);overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 10px;scrollbar-width:none}
+  .fb-sheet{max-height:min(36dvh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 2px 10px;scrollbar-width:none}
   .fb-sheet::-webkit-scrollbar{display:none}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
@@ -446,6 +446,9 @@
   .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   .list-tools:has(.fb-expand.open){z-index:35}
+  /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
+  .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
+  .tag-slot.squeezed .tags{margin-top:0;margin-bottom:0}
   .list-tools:has(.fb-expand.open) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 4px),0)}}
   @supports (animation-timeline: scroll()){
@@ -4967,15 +4970,20 @@
       if ("inert" in _tagSlot) _tagSlot.inert = !!state.advOpen;
     }
     if (!state.advOpen) return;
-    // 內容簽名：選項集合或選取狀態改變才重建，重建時保留面板捲動位置
+    // 局部更新：結構簽名只看選項集合（不含選取狀態）。選項沒變時只切換
+    // chip 的選中態，不重建面板，捲動位置與焦點自然保留；選項集合改變
+    // （同步帶入新頻道／標籤等）才重建，重建時保留捲動與焦點。
     var menus = menuDefs();
-    var sig = menus.map(function(m){ return m.key + "=" + m.value + ":" + m.options.map(function(o){ return o.value; }).join("|"); }).join(";")
-      + "#tags=" + state.tags.join("|") + ":" + allTags().join("|");
-    if (_fb._sheetSig === sig) return;
+    var sig = menus.map(function(m){ return m.key + ":" + m.options.map(function(o){ return o.value + "=" + o.label; }).join("|"); }).join(";")
+      + "#tags=" + allTags().join("|");
+    if (_fb._sheetSig === sig) { syncFilterChips(); return; }
     _fb._sheetSig = sig;
     var sheet = _fb._sheet, keepScroll = sheet.scrollTop;
     var oldChan = sheet.querySelector(".fb-chips-channel");
     var keepChanScroll = oldChan ? oldChan.scrollLeft : 0;
+    var ae = document.activeElement;
+    var keepFocusKey = (ae && sheet.contains(ae) && ae.dataset) ? (ae.dataset.fbKey || (ae.dataset.fbTag ? "tag:" + ae.dataset.fbTag : "")) : "";
+    var keepFocusVal = (ae && sheet.contains(ae) && ae.dataset) ? (ae.dataset.fbValue || "") : "";
     sheet.innerHTML = "";
     menus.forEach(function(m){
       var sec = document.createElement("div"); sec.className = "fb-sec";
@@ -4991,9 +4999,12 @@
         var b = document.createElement("button");
         b.className = "tag" + (state.filters[m.key] === opt.value ? " on" : "");
         b.textContent = opt.label;
+        b.dataset.fbKey = m.key; b.dataset.fbValue = opt.value;
         b.setAttribute("aria-pressed", state.filters[m.key] === opt.value ? "true" : "false");
         b.addEventListener("click", function(){
+          var hadFocus = document.activeElement === b;
           state.filters[m.key] = opt.value; state.showCount = 30; render(); updateFilterBar();
+          if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
         });
         if (chanRows) chanRows[optIdx < chanSplit ? 0 : 1].appendChild(b); else chips.appendChild(b);
       });
@@ -5010,11 +5021,14 @@
         var b = document.createElement("button");
         b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
         b.textContent = t;
+        b.dataset.fbTag = t;
         b.setAttribute("aria-pressed", state.tags.indexOf(t) !== -1 ? "true" : "false");
         b.addEventListener("click", function(){
+          var hadFocus = document.activeElement === b;
           var i = state.tags.indexOf(t);
           if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
           state.showCount = 30; render(); updateFilterBar();
+          if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
         });
         chips.appendChild(b);
       });
@@ -5023,8 +5037,10 @@
     var foot = document.createElement("div"); foot.className = "fb-foot";
     var clear = document.createElement("button"); clear.textContent = "清除全部篩選";
     clear.addEventListener("click", function(){
+      var hadFocus = document.activeElement === clear;
       state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
       state.tags = []; state.showCount = 30; render(); updateFilterBar();
+      if (hadFocus && document.activeElement !== clear) clear.focus({ preventScroll: true });
     });
     var done = document.createElement("button"); done.className = "primary"; done.textContent = "收起";
     done.addEventListener("click", function(){ state.advOpen = false; updateFilterBar(); syncToolsState(); });
@@ -5032,6 +5048,28 @@
     sheet.scrollTop = keepScroll;
     var newChan = sheet.querySelector(".fb-chips-channel");
     if (newChan) newChan.scrollLeft = keepChanScroll;
+    if (keepFocusKey) {
+      var chips = sheet.querySelectorAll("[data-fb-key],[data-fb-tag]");
+      for (var ci = 0; ci < chips.length; ci++) {
+        var c = chips[ci];
+        var match = keepFocusKey.indexOf("tag:") === 0
+          ? c.dataset.fbTag === keepFocusKey.slice(4)
+          : (c.dataset.fbKey === keepFocusKey && c.dataset.fbValue === keepFocusVal);
+        if (match) { c.focus({ preventScroll: true }); break; }
+      }
+    }
+  }
+  // 局部更新：只切換既有 chip 的選中態，不動面板 DOM 結構
+  function syncFilterChips(){
+    if (!_fb || !_fb._sheet) return;
+    var chips = _fb._sheet.querySelectorAll("[data-fb-key],[data-fb-tag]");
+    chips.forEach(function(c){
+      var on = c.dataset.fbTag !== undefined
+        ? state.tags.indexOf(c.dataset.fbTag) !== -1
+        : state.filters[c.dataset.fbKey] === c.dataset.fbValue;
+      c.classList.toggle("on", on);
+      c.setAttribute("aria-pressed", on ? "true" : "false");
+    });
   }
   var _searchEl = null, _composing = false;
   function searchEl(){
@@ -5683,7 +5721,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v363</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v364</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
