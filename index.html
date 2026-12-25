@@ -277,6 +277,8 @@
   .help-item h3{margin:8px 0;font-size:18px}
   .help-item p{margin:8px 0;line-height:1.8;color:var(--muted);font-size:14px}
   .help-code{display:inline-block;background:var(--chip);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--muted);letter-spacing:.04em}
+  .help-art{margin:14px 0 4px;padding:14px 10px 8px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+  .help-art svg{display:block;width:100%;height:auto}
   .help-detail{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--chip);color:var(--muted);font-size:13px}
   .help-detail strong{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
   .help-item .help-detail p{margin:0;white-space:pre-wrap;word-break:break-word;font-size:13px}
@@ -668,13 +670,54 @@
     { code:"CB-CONFIG-001", prompt:true, title:"網站設定未完成", body:"這個網站的登入或檔案選擇器設定不完整（例如缺少 Client ID 或 API 金鑰），不是你的食譜資料有問題。", action:"把代碼給網站維護者或你的 agent，請它檢查部署設定。", task:"檢查 cookbook 網站 config.js 的 GOOGLE_CLIENT_ID、GOOGLE_API_KEY、GOOGLE_PROJECT_NUMBER 是否齊全且與 Google Cloud 專案一致；不要把任何密鑰寫進公開 repo。" }
   ];
   var HELP_FAQS = [
-    { q:"沒看到新版／更新後還是舊畫面", a:"先完全關閉 App 再重開（從多工畫面滑掉），不要只切換回來。主畫面 App 與 Safari 各自保存資料與快取，Safari 已是新版不代表主畫面 App 也已更新。設定頁最下方可看目前版本號。" },
-    { q:"在 Safari 登入選好表，主畫面 App 卻像沒登入", a:"這是正常的：iOS 主畫面 App 與 Safari 是分開的儲存空間，登入、選的 Sheet 與離線快取互不共用。請在主畫面 App 裡再登入並選一次同一張 Sheet，資料都在 Sheet 裡，不會不見。" },
+    { q:"沒看到新版／更新後還是舊畫面", art:"reopen", a:"先完全關閉 App 再重開（從多工畫面滑掉），不要只切換回來。主畫面 App 與 Safari 各自保存資料與快取，Safari 已是新版不代表主畫面 App 也已更新。設定頁最下方可看目前版本號。" },
+    { q:"在 Safari 登入選好表，主畫面 App 卻像沒登入", art:"separate", a:"這是正常的：iOS 主畫面 App 與 Safari 是分開的儲存空間，登入、選的 Sheet 與離線快取互不共用。請在主畫面 App 裡再登入並選一次同一張 Sheet，資料都在 Sheet 裡，不會不見。" },
     { q:"登入為什麼約一小時就到期", a:"Google 登入憑證約一小時到期是正常現象，不是資料壞掉。到期後食譜仍可離線看；點通知的「延展並同步」或常駐列「同步」延展登入即可，通常不用重新輸入帳號密碼。開站不會自動續期，避免 iOS 跳出登入彈窗打斷你。" },
     { q:"分享連結打不開／看不到料理", a:"順序要對：先請對方把 Sheet 分享到你登入的 Google 帳號，再開啟連結、登入，並在檔案選擇器親自選那張表，完成後會停在連結指定的料理。只拿到連結、沒有 Sheet 分享權限的人看不到內容；要留言、標記或同步菜單需要編輯權限，只有檢視權限寫入會失敗。" },
     { q:"「待同步」是什麼意思？清除離線快取會清掉什麼", a:"離線或登入到期時的封存、菜單、已存菜單、標記與留言，會先存在這台裝置並標示待同步，下次同步成功才寫回 Sheet。在設定清除離線快取或登出，會一併清掉食譜快取、本機菜單、採買勾選、訊息中心與尚未同步的變更；已同步到 Sheet 的資料不受影響。清除前若有待同步變更，先連網同步一次。" },
     { q:"訊息中心與未讀徽章怎麼運作", a:"新食譜、別人新留言與系統訊息會收集在訊息中心（頁首鈴鐺或側邊選單進入），鈴鐺徽章是未讀數。進訊息中心停留約 2 秒後全部標已讀、徽章消除；點單則訊息可跳到對應料理、對話、菜單或協助章節。訊息只存在這台裝置、依 Sheet 分開保存，最多 100 則；沒有後端，所以不會在沒開 App 時推播。" }
   ];
+
+  function helpFaqArt(key){
+    var ink="var(--ink)", mut="var(--muted)", line="var(--line)", chip="var(--chip)", acc="var(--accent)";
+    function txt(x,y,t,fill,size,anchor){ return "<text x='"+x+"' y='"+y+"' text-anchor='"+(anchor||"middle")+"' font-size='"+(size||11)+"' fill='"+(fill||ink)+"'>"+t+"</text>"; }
+    if (key === "reopen") {
+      return "<div class='help-art' aria-hidden='true'><svg viewBox='0 0 320 132'>"
+        // left phone, card being swiped up
+        + "<rect x='52' y='18' width='64' height='92' rx='12' fill='none' stroke='"+mut+"' stroke-width='1.6'/>"
+        + "<rect x='62' y='6' width='44' height='58' rx='8' fill='"+chip+"' stroke='"+line+"'/>"
+        + txt(84,32,"舊版",mut,11)
+        + "<path d='M84 58 V40 M76 47 L84 39 L92 47' fill='none' stroke='"+acc+"' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+        + txt(84,126,"1. 從多工畫面滑掉",ink,11)
+        // arrow
+        + "<path d='M138 62 H182 M172 52 L183 62 L172 72' fill='none' stroke='"+mut+"' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>"
+        // right phone reopened
+        + "<rect x='204' y='18' width='64' height='92' rx='12' fill='none' stroke='"+mut+"' stroke-width='1.6'/>"
+        + "<rect x='214' y='30' width='44' height='58' rx='8' fill='"+chip+"' stroke='"+line+"'/>"
+        + txt(236,56,"新版",acc,12)
+        + "<path d='M224 72 h24 M224 79 h16' stroke='"+mut+"' stroke-width='2' stroke-linecap='round'/>"
+        + txt(236,126,"2. 重新開啟",ink,11)
+        + "</svg></div>";
+    }
+    if (key === "separate") {
+      return "<div class='help-art' aria-hidden='true'><svg viewBox='0 0 320 142'>"
+        // two separate containers
+        + "<rect x='28' y='10' width='112' height='66' rx='12' fill='none' stroke='"+mut+"' stroke-width='1.6'/>"
+        + "<rect x='180' y='10' width='112' height='66' rx='12' fill='none' stroke='"+mut+"' stroke-width='1.6'/>"
+        + txt(84,30,"Safari",ink,12) + txt(236,30,"主畫面 App",ink,12)
+        + "<rect x='52' y='40' width='64' height='24' rx='7' fill='"+chip+"' stroke='"+line+"'/>"
+        + "<rect x='204' y='40' width='64' height='24' rx='7' fill='"+chip+"' stroke='"+line+"'/>"
+        + txt(84,56,"自己的登入",mut,10) + txt(236,56,"自己的登入",mut,10)
+        + "<path d='M160 14 V72' stroke='"+line+"' stroke-width='1.6' stroke-dasharray='3 5'/>"
+        + txt(160,88,"互不共用",mut,10)
+        // shared sheet below
+        + "<path d='M84 76 V100 M236 76 V100' stroke='"+mut+"' stroke-width='1.6'/>"
+        + "<rect x='84' y='100' width='152' height='30' rx='9' fill='"+chip+"' stroke='"+acc+"' stroke-width='1.6'/>"
+        + txt(160,120,"同一張 Sheet・食譜都在這裡",ink,11)
+        + "</svg></div>";
+    }
+    return "";
+  }
   function helpItem(code){ return HELP_ITEMS.filter(function(x){ return x.code === code; })[0] || null; }
   function issueError(code, short, detail){
     var e = new Error(short); e.code = code; e.short = short; e.detail = detail || short; return e;
@@ -5339,16 +5382,16 @@
       var hhead = $('<div></div>');
       hhead.innerHTML = "<p style='margin:14px 0 0;font-size:13px;letter-spacing:.35em;color:var(--muted)'>協助</p>"
         + "<h2 style='margin:14px 0 8px;font-size:28px'>常見問題</h2>"
-        + "<p class='hint' style='line-height:1.9'>沒有錯誤代碼的問題先看這裡；有代碼的在下方「錯誤代碼說明」找對應一節。從通知或訊息中心點進來時，指定章節會捲到畫面上方並短暫呼吸提示。</p>";
+        + "<p class='hint' style='line-height:1.9'>沒有錯誤代碼的問題先看這裡；有代碼的在下方「錯誤代碼說明」找對應一節。</p>";
       hbox.appendChild(hhead);
       HELP_FAQS.forEach(function(f){
         var fsec = $('<section class="help-item"></section>');
-        fsec.innerHTML = "<h3>" + esc(f.q) + "</h3><p>" + esc(f.a) + "</p>";
+        fsec.innerHTML = "<h3>" + esc(f.q) + "</h3>" + (f.art ? helpFaqArt(f.art) : "") + "<p>" + esc(f.a) + "</p>";
         hbox.appendChild(fsec);
       });
       var ehead = $('<div></div>');
       ehead.innerHTML = "<h2 style='margin:36px 0 8px;font-size:28px'>錯誤代碼說明</h2>"
-        + "<p class='hint' style='line-height:1.9'>每節先看白話說明與「請這樣做」。「你的狀況詳情」只在這台裝置這次開啟期間真的發生該錯誤時才出現，內容是這次錯誤的實際訊息；平常瀏覽不會有，避免把範例誤認成你的狀況。離開協助頁不會消失，完全關閉或重新整理後清除（若錯誤再次發生會重新出現）；有新的錯誤時會更新為最新狀況。只有需要 agent 實際檢查或修正資料／部署設定時，才附可複製的提示詞。</p>";
+        + "<p class='hint' style='line-height:1.9'>每節有說明與處理方式。當偵測到你遇到該錯誤，詳情會顯示在「你的狀況詳情」。需要 agent 協助檢查或修正資料／部署設定時，可複製該節的提示詞。</p>";
       hbox.appendChild(ehead);
       HELP_ITEMS.forEach(function(item){
         var sec = $('<section class="help-item" id="help-' + item.code + '"></section>');
@@ -5653,7 +5696,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v353</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v354</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
