@@ -4974,6 +4974,8 @@
     if (_fb._sheetSig === sig) return;
     _fb._sheetSig = sig;
     var sheet = _fb._sheet, keepScroll = sheet.scrollTop;
+    var oldChan = sheet.querySelector(".fb-chips-channel");
+    var keepChanScroll = oldChan ? oldChan.scrollLeft : 0;
     sheet.innerHTML = "";
     menus.forEach(function(m){
       var sec = document.createElement("div"); sec.className = "fb-sec";
@@ -5028,6 +5030,8 @@
     done.addEventListener("click", function(){ state.advOpen = false; updateFilterBar(); syncToolsState(); });
     foot.appendChild(clear); foot.appendChild(done); sheet.appendChild(foot);
     sheet.scrollTop = keepScroll;
+    var newChan = sheet.querySelector(".fb-chips-channel");
+    if (newChan) newChan.scrollLeft = keepChanScroll;
   }
   var _searchEl = null, _composing = false;
   function searchEl(){
@@ -5679,7 +5683,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v362</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v363</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
