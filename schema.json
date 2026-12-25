@@ -1,0 +1,130 @@
+{
+  "changePolicy": {
+    "additive": "新分頁、新欄位只加在尾端且選填；舊版讀取忽略，新版自動補齊。這類變更升 schemaVersion 並在本檔記錄。",
+    "agentCheck": "agent 每次寫入前先抓本檔最新版（不要用快取舊副本），讀各分頁表頭比對；新增型差異直接補齊並回報，異常或破壞型先停下來問使用者。",
+    "breaking": "改名、搬移、刪除欄位或改型別是最後手段；必須先備份、提供遷移步驟與驗證方式，並經使用者同意才執行。",
+    "format": "同一欄位換寫法時新版雙讀、寫入寫新格式，舊資料逐步換掉，不需一次遷移。"
+  },
+  "description": "cookbook Google Sheet 資料格式的機器可讀規格。版本以各分頁第一列表頭（表頭指紋）辨識，不另設版本分頁。",
+  "fingerprint": {
+    "how": "讀每個已知分頁的第一列，與本檔 tabs 的 headers 及 legacyHeaders 比對，推斷版本與狀態。",
+    "rules": [
+      "表頭與 headers 完全相同：目前版本。",
+      "缺 optional 分頁，或表頭只缺選填尾端欄位（v1 只有 recipes.archived）：舊版新增型差異，可自動補齊（建分頁或在尾端補表頭），不需先問使用者，補完回報。缺必填欄位視為異常。",
+      "表頭符合 legacyHeaders：已知舊版，依該分頁 migration 處理（網站會在寫入時遷移，agent 不要手動改）。",
+      "表頭不符合任何已知版本（改名、調序、中間缺欄、多出不認識的欄位在中間）：異常，停止自動修改，不要覆寫或刪除任何資料列，回報使用者並請其確認。",
+      "不認識的分頁與尾端多出的欄位一律保留，不要刪除或覆寫整表；新舊 agent 混用時靠這條互不破壞。"
+    ]
+  },
+  "name": "cookbook",
+  "schemaVersion": 1,
+  "tabs": {
+    "comments": {
+      "headers": [
+        "id",
+        "target_type",
+        "target_id",
+        "parent_id",
+        "author_email",
+        "author_name",
+        "author_avatar",
+        "body",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "status",
+        "client_mutation_id"
+      ],
+      "notes": "網站同步留言用，一則一列；缺分頁時網站需要時建立，表頭不符不覆寫，agent 不要手動改或刪列。",
+      "required": false
+    },
+    "editors": {
+      "headers": [
+        "editor",
+        "editor_avatar"
+      ],
+      "notes": "一人一列存收錄者名稱與頭像；缺分頁時網站退回名稱首字頭像。",
+      "required": false
+    },
+    "marks": {
+      "headers": [
+        "person",
+        "marks",
+        "updated_at"
+      ],
+      "notes": "網站同步標記用，一人一列；缺分頁時網站需要時建立，agent 不要手動改或刪列。",
+      "required": false
+    },
+    "menu": {
+      "headers": [
+        "recipe_id",
+        "added_at",
+        "added_by",
+        "updated_at",
+        "status"
+      ],
+      "notes": "網站同步目前菜單用，一道菜一列；agent 不要手動改。",
+      "required": false
+    },
+    "menu_history": {
+      "headers": [
+        "content_id",
+        "recipe_ids",
+        "titles",
+        "uses",
+        "created_at",
+        "updated_at",
+        "status"
+      ],
+      "legacyHeaders": [
+        [
+          "content_id",
+          "name",
+          "recipe_ids",
+          "titles",
+          "uses",
+          "created_at",
+          "updated_at",
+          "status"
+        ]
+      ],
+      "migration": "舊版有 name 欄（8 欄）：網站相容讀取，寫入時自動遷移成 7 欄，agent 不要手動改或刪列。",
+      "notes": "已存菜單一份一列，沒有名稱欄，日期與餐別記在 uses；刪除是 status=deleted 的 tombstone，不是刪列。缺分頁時網站需要時建立。",
+      "required": false
+    },
+    "recipes": {
+      "headers": [
+        "id",
+        "title",
+        "tags",
+        "ingredients",
+        "steps",
+        "notes",
+        "source_name",
+        "source_url",
+        "added_date",
+        "image_url",
+        "editor",
+        "archived"
+      ],
+      "legacyHeaders": [
+        [
+          "id",
+          "title",
+          "tags",
+          "ingredients",
+          "steps",
+          "notes",
+          "source_name",
+          "source_url",
+          "added_date",
+          "image_url",
+          "editor"
+        ]
+      ],
+      "migration": "缺尾欄 archived 是舊版新增型差異：讀取視為未封存；補齊時只在 L1 補 archived 表頭，不動資料列。",
+      "notes": "一道食譜一列。added_date 用 YYYY-MM-DD HH:mm，舊資料只有日期也可讀。image_url 為 base64 data URI，正方形、400x400 以內、JPEG 品質約 65、總長度不超過 45000 字元。archived 由網站封存用，新增食譜時留空。",
+      "required": true
+    }
+  }
+}

@@ -8,9 +8,18 @@
 - 一道食譜一列；ingredients、steps、notes 內以換行分項；tags 以逗號分隔。
 - 詳細頁留言區上方有「相似料理」：開啟時即時以權重計算（名稱共同詞組最重，主食材、烹調方式與其他標籤次之），不另存關聯欄位，已封存料理不列入，點按進該料理詳細頁。
 
+## 資料格式版本（schema v1）
+
+- 機器可讀規格在 `schema.json`（schemaVersion 1），網站、cookbook-keeper skill 與分享提示詞共用同一份定義，改格式時三處一起改並升版本。
+- 版本靠**表頭指紋**辨識，不另設版本分頁：讀各分頁第一列與 `schema.json` 的 `headers`／`legacyHeaders` 比對。表頭相同＝目前版本；缺 optional 分頁或只缺選填尾欄（v1 只有 `recipes.archived`）＝舊版新增型差異，App／agent 自動補齊不需先問；符合 legacy 表頭（如 `menu_history` 舊版有 `name` 欄）網站寫入時遷移；不符合任何已知版本＝異常，不自動修改、不刪資料列，先回報確認。
+- 變更原則：新分頁／新欄位只加尾端且選填（新增型）；同欄位換寫法雙讀漸進（格式型）；改名、搬移、刪除欄位是最後手段（破壞型），需備份、遷移步驟與使用者同意。不認識的分頁與尾端多出的欄位一律保留，新舊 agent 混用互不破壞。
+- agent 每次寫入前先抓最新 `schema.json` 做表頭檢查，不要用快取舊副本。
+
 ## 檔案
 
 - `index.html`：App 本體（列表、搜尋、標籤、詳細頁、離線快取）
+- `schema.json`：Sheet 資料格式規格（schema v1）與表頭指紋規則
+- `skills/cookbook-keeper/SKILL.md`：給共編 agent 的寫入規則（含寫入前表頭檢查）
 - `config.js`：GOOGLE_CLIENT_ID 與 DEFAULT_SHEET_ID
 - `manifest.webmanifest`、`sw.js`、`icons/`：安裝到主畫面與離線殼層
 
