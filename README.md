@@ -22,6 +22,8 @@
 - `skills/cookbook-keeper/SKILL.md`：給共編 agent 的寫入規則（含寫入前表頭檢查）
 - `config.js`：GOOGLE_CLIENT_ID 與 DEFAULT_SHEET_ID
 - `manifest.webmanifest`、`sw.js`、`icons/`：安裝到主畫面與離線殼層
+- `docs/roadmap.md`：未完成與延後項目索引（issues 管要做的事、文件管計劃與決策）
+- `docs/future-risks.md`：未來可能的問題與應變計劃（觸發條件／屆時計劃／現在不做的原因）
 
 ## 設定
 
