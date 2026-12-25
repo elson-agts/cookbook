@@ -435,10 +435,19 @@
   .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content}
   .fb-chips-channel .tag{flex:none}
   .fb-chips-channel::-webkit-scrollbar{display:none}
+  /* 來源組：平台常駐，頻道預設收起一行入口，點開展開兩行接續橫捲 */
+  .fb-chan-toggle{display:flex;align-items:center;gap:6px;margin-top:10px;padding:6px 2px;background:none;border:none;color:var(--muted);font-size:14px;cursor:pointer;text-align:left;max-width:100%}
+  .fb-chan-toggle .fb-chan-name{color:var(--accent);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fb-chan-toggle svg{flex:none;width:16px;height:16px;transition:transform .3s cubic-bezier(.32,.72,.24,1)}
+  .fb-chan-toggle[aria-expanded="true"] svg{transform:rotate(90deg)}
+  .fb-chan-wrap{display:grid;margin:0 -16px;grid-template-rows:0fr;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s;visibility:hidden}
+  .fb-chan-wrap.open{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
+  .fb-chan-clip{overflow:hidden;min-height:0}
+  .fb-chan-wrap .fb-chips-channel{margin:0}
   .fb-foot{display:flex;gap:8px;margin-top:18px}
   .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
   .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags,.fb-chan-wrap,.fb-chan-toggle svg{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease,padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
@@ -487,7 +496,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, chanOpen: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -4985,6 +4994,7 @@
       var firstToggle = _fb._wasOpen === undefined;
       _fb._wasOpen = !!state.advOpen;
       if (!firstToggle) {
+        if (state.advOpen) state.chanOpen = false;
         _advAnimUntil = Date.now() + 380;
         setTimeout(function(){ if (state.view === "list") syncToolsState(); }, 400);
       }
@@ -5011,9 +5021,11 @@
     var keepFocusKey = (ae && sheet.contains(ae) && ae.dataset) ? (ae.dataset.fbKey || (ae.dataset.fbTag ? "tag:" + ae.dataset.fbTag : "")) : "";
     var keepFocusVal = (ae && sheet.contains(ae) && ae.dataset) ? (ae.dataset.fbValue || "") : "";
     sheet.innerHTML = "";
+    var channelMenu = menus.filter(function(m){ return m.key === "channel"; })[0];
     menus.forEach(function(m){
+      if (m.key === "channel") return; // 頻道併入來源組，平台下方收起入口
       var sec = document.createElement("div"); sec.className = "fb-sec";
-      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = m.label; sec.appendChild(h);
+      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = (m.key === "platform" ? "來源" : m.label); sec.appendChild(h);
       var chips = document.createElement("div"); chips.className = "fb-chips" + (m.key === "channel" ? " fb-chips-channel" : "");
       // 頻道分兩列接續排列：前半在第一列、後半接第二列，往右延伸橫捲
       var chanRows = null, chanSplit = 0;
@@ -5034,7 +5046,42 @@
         });
         if (chanRows) chanRows[optIdx < chanSplit ? 0 : 1].appendChild(b); else chips.appendChild(b);
       });
-      sec.appendChild(chips); sheet.appendChild(sec);
+      sec.appendChild(chips);
+      if (m.key === "platform" && channelMenu) {
+        var toggle = document.createElement("button");
+        toggle.className = "fb-chan-toggle"; toggle.dataset.fbChanToggle = "1";
+        toggle.setAttribute("aria-expanded", state.chanOpen ? "true" : "false");
+        toggle.innerHTML = "<span class='fb-chan-label'></span><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 6 15 12 9 18'/></svg>";
+        var wrap = document.createElement("div");
+        wrap.className = "fb-chan-wrap" + (state.chanOpen ? " open" : "");
+        var clip = document.createElement("div"); clip.className = "fb-chan-clip";
+        var cchips = document.createElement("div"); cchips.className = "fb-chips fb-chips-channel";
+        var copts = channelMenu.options;
+        var csplit = Math.ceil(copts.length / 2);
+        var crows = [0,1].map(function(){ var r = document.createElement("div"); r.className = "fb-chan-row"; cchips.appendChild(r); return r; });
+        copts.forEach(function(opt, optIdx){
+          var b = document.createElement("button");
+          b.className = "tag" + (state.filters.channel === opt.value ? " on" : "");
+          b.textContent = opt.label;
+          b.dataset.fbKey = "channel"; b.dataset.fbValue = opt.value;
+          b.setAttribute("aria-pressed", state.filters.channel === opt.value ? "true" : "false");
+          b.addEventListener("click", function(){
+            var hadFocus = document.activeElement === b;
+            state.filters.channel = opt.value; state.showCount = 30; render(); updateFilterBar();
+            if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
+          });
+          crows[optIdx < csplit ? 0 : 1].appendChild(b);
+        });
+        clip.appendChild(cchips); wrap.appendChild(clip);
+        toggle.addEventListener("click", function(){
+          state.chanOpen = !state.chanOpen;
+          wrap.classList.toggle("open", state.chanOpen);
+          toggle.setAttribute("aria-expanded", state.chanOpen ? "true" : "false");
+          syncChanToggle();
+        });
+        sec.appendChild(toggle); sec.appendChild(wrap);
+      }
+      sheet.appendChild(sec);
     });
     // 標籤：依五類分組，多選 AND，與標籤列同一份 state.tags
     TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
@@ -5071,6 +5118,7 @@
     var done = document.createElement("button"); done.className = "primary"; done.textContent = "收起";
     done.addEventListener("click", function(){ state.advOpen = false; updateFilterBar(); syncToolsState(); });
     foot.appendChild(clear); foot.appendChild(done); sheet.appendChild(foot);
+    syncChanToggle();
     sheet.scrollTop = keepScroll;
     var newChan = sheet.querySelector(".fb-chips-channel");
     if (newChan) newChan.scrollLeft = keepChanScroll;
@@ -5086,6 +5134,26 @@
     }
   }
   // 局部更新：只切換既有 chip 的選中態，不動面板 DOM 結構
+  // 頻道入口一行：收起時已選顯示名稱，未選只顯示「頻道」
+  function syncChanToggle(){
+    if (!_fb || !_fb._sheet) return;
+    var toggle = _fb._sheet.querySelector("[data-fb-chan-toggle]");
+    if (!toggle) return;
+    var label = toggle.querySelector(".fb-chan-label");
+    if (label) {
+      label.textContent = "";
+      label.appendChild(document.createTextNode("頻道"));
+      if (state.filters.channel && !state.chanOpen) {
+        label.appendChild(document.createTextNode("："));
+        var nm = document.createElement("span"); nm.className = "fb-chan-name";
+        nm.textContent = state.filters.channel;
+        label.appendChild(nm);
+      }
+    }
+    toggle.setAttribute("aria-expanded", state.chanOpen ? "true" : "false");
+    var wrap = _fb._sheet.querySelector(".fb-chan-wrap");
+    if (wrap) wrap.classList.toggle("open", !!state.chanOpen);
+  }
   function syncFilterChips(){
     if (!_fb || !_fb._sheet) return;
     var chips = _fb._sheet.querySelectorAll("[data-fb-key],[data-fb-tag]");
@@ -5096,6 +5164,7 @@
       c.classList.toggle("on", on);
       c.setAttribute("aria-pressed", on ? "true" : "false");
     });
+    syncChanToggle();
   }
   var _searchEl = null, _composing = false;
   function searchEl(){
@@ -5748,7 +5817,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v367</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v368</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
