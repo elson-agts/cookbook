@@ -416,13 +416,13 @@
      往下長出、同步推擠下方列表，關閉反向；無右滑入。搜尋列不縮小。 */
   /* 展開時標籤列被擠掉：高度收合至 0、不可點不可聚焦，收合時恢復；
      不同時存在兩個標籤篩選。 */
-  .tag-slot{display:grid;grid-template-rows:1fr;transition:grid-template-rows .38s ease,visibility 0s}
+  .tag-slot{display:grid;grid-template-rows:1fr;overflow:hidden;transition:grid-template-rows .38s ease,visibility 0s}
   .tag-slot>*{min-height:0}
   .tag-slot.squeezed{grid-template-rows:0fr;visibility:hidden;pointer-events:none;transition:grid-template-rows .38s ease,visibility 0s linear .38s}
-  .fb-expand{display:grid;grid-template-rows:0fr;transition:grid-template-rows .38s ease}
+  .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .38s ease}
   .fb-expand.open{grid-template-rows:1fr}
   .fb-expand-clip{overflow:hidden;min-height:0}
-  .fb-sheet{max-height:min(36dvh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 2px 10px;scrollbar-width:none}
+  .fb-sheet{max-height:min(36dvh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 16px 10px;scrollbar-width:none}
   .fb-sheet::-webkit-scrollbar{display:none}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
@@ -431,7 +431,7 @@
   .fb-chips .tag{padding:8px 12px;border-radius:999px}
   /* 頻道：最多兩行、往右延伸橫向捲動；兩列由 JS 分列，
      閱讀順序左到右、上到下接續排列（第一列排完接第二列）。 */
-  .fb-chips-channel{display:flex;flex-direction:column;gap:6px;overflow-x:auto;padding:2px 2px 6px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .fb-chips-channel{display:flex;flex-direction:column;gap:6px;overflow-x:auto;padding:2px 16px 6px;margin:0 -16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
   .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content}
   .fb-chips-channel .tag{flex:none}
   .fb-chips-channel::-webkit-scrollbar{display:none}
@@ -448,7 +448,7 @@
   .list-tools:has(.fb-expand.open){z-index:35}
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
-  .tag-slot.squeezed .tags{margin-top:0;margin-bottom:0}
+  .tag-slot.squeezed .tags{margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0}
   .list-tools:has(.fb-expand.open) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
   @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 4px),0)}}
   @supports (animation-timeline: scroll()){
@@ -4955,6 +4955,19 @@
     updateFilterBar();
     return _fb;
   }
+  // render() 會清空 app、把工具列整棵卸下再掛回，iOS 會重置捲動容器位置，
+  // 即使面板 DOM 沒重建，頻道橫捲仍跳回開頭。render 前保存、掛回後還原。
+  function captureFilterScroll(){
+    if (!_fb || !_fb._sheet || !state.advOpen) return null;
+    var chan = _fb._sheet.querySelector(".fb-chips-channel");
+    return { sheet: _fb._sheet.scrollTop, chan: chan ? chan.scrollLeft : 0 };
+  }
+  function restoreFilterScroll(keep){
+    if (!keep || !_fb || !_fb._sheet) return;
+    _fb._sheet.scrollTop = keep.sheet;
+    var chan = _fb._sheet.querySelector(".fb-chips-channel");
+    if (chan) chan.scrollLeft = keep.chan;
+  }
   function updateFilterBar(){
     if (!_fb) return;
     var fc = activeFilterCount();
@@ -5336,6 +5349,7 @@
     if (notifyStackRescue && app.contains(notifyStackRescue)) document.body.appendChild(notifyStackRescue);
     document.querySelectorAll(".comments-underlay").forEach(function(n){ n.remove(); }); // 重畫清掉右滑返回的底下快照層，避免拖動中同步重畫後蓋住新頁
     captureCommentsPrev(app); // 進留言頁前擷取前一頁快照，右滑返回拖動時在底下露出
+    var keepFilterScroll = captureFilterScroll();
     app.innerHTML = "";
     layoutNotifyStack(); // app 已空、無輸入列錨點：先回 fixed 定位，各 view 建好 DOM 後再排（留言頁進 composer）
 
@@ -5721,7 +5735,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v364</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v365</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6445,6 +6459,8 @@
       moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
       app.appendChild(moreBtn);
     }
+    restoreFilterScroll(keepFilterScroll);
+    if (keepFilterScroll && window.requestAnimationFrame) requestAnimationFrame(function(){ restoreFilterScroll(keepFilterScroll); });
     // 卡片都插回 DOM 後才量整頁高度與鎖定，長短列表判定才正確。
     syncToolsState();
     layoutNotifyStack(); // DOM 建好後再排訊息條：進／出整頁留言時輸入列錨點才正確（updateStatusPill 在重建前）
