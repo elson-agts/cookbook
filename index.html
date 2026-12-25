@@ -668,7 +668,7 @@
     { code:"CB-DATA-002", prompt:true, title:"資料提醒（重複或超過上限）", body:"表裡有重複的食譜 id（詳情可能開到另一道），或食譜超過 1000 道、目前只顯示前 1000 道。", action:"把下面提示詞複製給你的 agent，請它盤點重複 id 並回報；超過上限時先不要刪資料，討論後再處理。", task:"盤點 recipes 分頁裡重複的 id 與總列數，列出重複的料理名稱與列號給使用者確認；未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
     { code:"CB-DATA-003", title:"離線快取存不了", body:"這台裝置的瀏覽器空間不足，這次同步的食譜沒能存成離線快取；資料照常顯示，但離線時可能看不到最新版。", action:"清理瀏覽器空間後再同步；或在設定清除離線快取後再同步一次——注意清除會一併清掉本機菜單、採買勾選、訊息中心與待同步變更，Sheet 已同步資料不受影響。", task:"協助使用者釋放瀏覽器儲存空間（例如清除其他網站資料），或引導他在網站設定清除離線快取後重新同步；不要刪除 Sheet 裡的食譜。" },
     { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單、已存菜單、標記或留言的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history、marks、comments 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
-    { code:"CB-CONFIG-001", prompt:true, title:"網站設定未完成", body:"這個網站的登入或檔案選擇器設定不完整（例如缺少 Client ID 或 API 金鑰），不是你的食譜資料有問題。", action:"把代碼給網站維護者或你的 agent，請它檢查部署設定。", task:"檢查 cookbook 網站 config.js 的 GOOGLE_CLIENT_ID、GOOGLE_API_KEY、GOOGLE_PROJECT_NUMBER 是否齊全且與 Google Cloud 專案一致；不要把任何密鑰寫進公開 repo。" }
+    { code:"CB-CONFIG-001", maintainerPrompt:true, title:"網站設定未完成", body:"這個網站的登入或檔案選擇器設定不完整（例如缺少 Client ID 或 API 金鑰），不是你的食譜資料有問題。", action:"這不是你能處理的問題，也不是你的 agent 能修的。請聯絡分享這個網站給你的人，把代碼 CB-CONFIG-001 告訴他，請他轉交網站維護者。", task:"檢查 cookbook 網站 config.js 的 GOOGLE_CLIENT_ID、GOOGLE_API_KEY、GOOGLE_PROJECT_NUMBER 是否齊全且與 Google Cloud 專案一致；不要把任何密鑰寫進公開 repo。" }
   ];
   var HELP_FAQS = [
     { q:"沒看到新版／更新後還是舊畫面", a:"先完全關閉 App 再重開（從多工畫面滑掉），不要只切換回來。主畫面 App 與 Safari 各自保存資料與快取，Safari 已是新版不代表主畫面 App 也已更新。設定頁最下方可看目前版本號。" },
@@ -909,7 +909,7 @@
     document.head.appendChild(script);
   }
   function login(mode){
-    if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡維護者"); render(); return; }
+    if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡分享給你的人"); render(); return; }
     pendingLogin = true; loginFromPill = (mode === "pill");
     // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
     ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
@@ -4598,7 +4598,7 @@
   }
   function openPicker(){
     if (!CFG.GOOGLE_API_KEY || !CFG.GOOGLE_PROJECT_NUMBER) {
-      setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_API_KEY 或 GOOGLE_PROJECT_NUMBER。", "網站設定未完成，請聯絡維護者"); render(); return;
+      setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_API_KEY 或 GOOGLE_PROJECT_NUMBER。", "網站設定未完成，請聯絡分享給你的人"); render(); return;
     }
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
@@ -5353,7 +5353,7 @@
       });
       var ehead = $('<div></div>');
       ehead.innerHTML = "<h2 style='margin:36px 0 8px;font-size:28px'>錯誤代碼說明</h2>"
-        + "<p class='hint' style='line-height:1.9'>每節有說明與處理方式。當偵測到你遇到該錯誤，詳情會顯示在「你的狀況詳情」。需要 agent 協助檢查或修正資料／部署設定時，可複製該節的提示詞。</p>";
+        + "<p class='hint' style='line-height:1.9'>每節有說明與處理方式。當偵測到你遇到該錯誤，詳情會顯示在「你的狀況詳情」。需要 agent 協助檢查或修正資料時，可複製該節的提示詞。</p>";
       hbox.appendChild(ehead);
       HELP_ITEMS.forEach(function(item){
         var sec = $('<section class="help-item" id="help-' + item.code + '"></section>');
@@ -5370,7 +5370,8 @@
           + "<p>" + esc(item.body) + "</p>"
           + "<p><strong style='color:var(--ink)'>請這樣做：</strong>" + esc(item.action) + "</p>"
           + (detail ? "<div class='help-detail'><strong>你的狀況詳情</strong><p>" + esc(detail) + "</p></div>" : "");
-        if (item.prompt) {
+        if (item.prompt || (item.maintainerPrompt && state.devUnlocked)) {
+          if (item.maintainerPrompt) { var ml = $('<p class="hint" style="margin:14px 0 6px">維護者提示詞（開發者介面開啟時才顯示）</p>'); sec.appendChild(ml); }
           var prompt = helpPromptText(item);
           var ta = document.createElement("textarea");
           ta.className = "prompt-box"; ta.readOnly = true; ta.value = prompt; ta.style.minHeight = "120px";
@@ -5658,7 +5659,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v357</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v358</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -5703,7 +5704,7 @@
         devBtn("模擬換表驗證失敗（格式不對・沒有切換）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.pickFail = "這張表格式不對，沒有切換"; state.pickFailCode = "CB-DATA-001"; state.pickFailDetail = "（模擬）新選的 Sheet recipes 第一列表頭與約定格式不同。"; render(); window.scrollTo(0,0); });
         devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
         devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
-        devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡維護者"); render(); window.scrollTo(0,0); });
+        devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡分享給你的人"); render(); window.scrollTo(0,0); });
         devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
         devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
         devBtn("模擬設定頁情境：未授權（無快取）", function(){
