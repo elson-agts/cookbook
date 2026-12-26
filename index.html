@@ -442,6 +442,11 @@
   .fb-source-tab{background:none;border:none;padding:2px 5px;font-size:13px;color:var(--muted);cursor:pointer;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:2px solid transparent}
   .fb-source-tab.active{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
   .fb-source-tab .fb-sel{color:var(--accent);font-weight:600}
+  /* 刪節號由按鈕本身的 color 渲染：有已選名稱時按鈕 color 設 accent，
+     刪節號隨名稱同色；「平台／頻道」前綴維持 muted／active ink */
+  .fb-source-tab.has-sel{color:var(--accent)}
+  .fb-source-tab .fb-tab-name{color:var(--muted)}
+  .fb-source-tab.active .fb-tab-name{color:var(--ink)}
   .fb-reset{flex:none;background:none;border:none;padding:8px 6px;font-size:14px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
   @keyframes fb-list-in{from{opacity:0}to{opacity:1}}
   .fb-source-list{animation:fb-list-in .18s ease}
@@ -5201,7 +5206,9 @@
       var view = t.dataset.fbSourceTab;
       var sel = view === "platform" ? state.filters.platform : channelAuthor(state.filters.channel);
       t.textContent = "";
-      t.appendChild(document.createTextNode(view === "platform" ? "平台" : "頻道"));
+      var nm = document.createElement("span"); nm.className = "fb-tab-name";
+      nm.textContent = view === "platform" ? "平台" : "頻道"; t.appendChild(nm);
+      t.classList.toggle("has-sel", !!sel);
       if (sel) {
         var sp = document.createElement("span"); sp.className = "fb-sel";
         sp.textContent = "：" + sel; t.appendChild(sp);
@@ -5223,7 +5230,9 @@
       if (_fb._chanScope !== scope) {
         _fb._chanScope = scope;
         var visible = clist._chanChips.filter(function(b){ return !scope || b.dataset.fbPlatform === scope; });
-        var split = Math.ceil((visible.length + 1) / 2); // 含重置，接續兩列
+        // 頻道少（≤4）不用兩行：選項接在重置右方同列；多時含重置接續兩列
+        var single = visible.length <= 4;
+        var split = single ? visible.length + 1 : Math.ceil((visible.length + 1) / 2);
         clist._rows[0].appendChild(clist._reset);
         visible.forEach(function(b, i){
           b.style.display = "";
@@ -5232,6 +5241,7 @@
         clist._chanChips.forEach(function(b){
           if (scope && b.dataset.fbPlatform !== scope) { b.style.display = "none"; clist._rows[1].appendChild(b); }
         });
+        clist._rows[1].style.display = single ? "none" : "";
         clist.scrollLeft = 0;
       }
     }
@@ -5900,7 +5910,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v369</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v370</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
