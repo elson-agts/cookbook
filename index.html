@@ -424,7 +424,17 @@
   .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1)}
   .fb-expand.open{grid-template-rows:1fr}
   .fb-expand-clip{position:relative;overflow:hidden;min-height:0;contain:layout paint}
-  .fb-sheet{max-height:min(36vh,350px);max-height:min(36svh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 16px 10px;scrollbar-width:none}
+  /* 面板深色半透明（與清除按鈕對調，v388）：原清除按鈕的深棕半透明
+     改作面板背景，清除改實色；面板內文字／chip 改淺色系保持可讀 */
+  .fb-sheet{max-height:min(36vh,350px);max-height:min(36svh,350px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding:4px 16px 10px;scrollbar-width:none;background:rgba(43,33,24,.72);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#f7efe3}
+  .fb-sheet .fb-sec-h{color:rgba(247,239,227,.72)}
+  .fb-sheet .tag{background:rgba(255,250,243,.14);border-color:rgba(247,239,227,.28);color:#f7efe3}
+  .fb-sheet .tag.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .fb-sheet .rnd-sep{background:rgba(247,239,227,.28)}
+  .fb-sheet .fb-source-sep,.fb-sheet .fb-source-tab,.fb-sheet .fb-source-tab.has-sel,.fb-sheet .fb-source-tab .fb-sel,.fb-sheet .fb-source-tab .fb-tab-name{color:rgba(247,239,227,.68)}
+  .fb-sheet .fb-source-tab.active,.fb-sheet .fb-source-tab.active .fb-tab-name{color:#f7efe3}
+  .fb-sheet .fb-source-tab.active{border-bottom-color:#e07a4a}
+  .fb-sheet .fb-reset{color:rgba(247,239,227,.78)}
   .fb-sheet::-webkit-scrollbar{display:none}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
@@ -465,9 +475,9 @@
   .fb-source-list{padding-top:2px;padding-bottom:6px}
   /* 清除：浮在面板右上角，上緣貼齊面板內容上滑消失的裁切邊際
      （fb-sheet margin-top 10px 處），面板捲動時固定不跟著捲，
-     只有面板開啟且已選篩選時出現；圓角矩形、深色半透明背景、
+     只有面板開啟且已選篩選時出現；圓角矩形、實色背景（與面板深色半透明對調，v388）、
      icon＋文字（v387）。收起再點篩選 icon。 */
-  .fb-clear-all{position:absolute;top:10px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:rgba(43,33,24,.72);border:none;border-radius:10px;padding:6px 10px;font-size:13px;color:#ffffff;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .fb-clear-all{position:absolute;top:10px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:#fffaf3;border:none;border-radius:10px;padding:6px 10px;font-size:13px;color:#2b2118;cursor:pointer}
   .fb-clear-all svg{width:15px;height:15px;flex:none}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
@@ -6013,7 +6023,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v387</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v388</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
