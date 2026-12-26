@@ -443,12 +443,12 @@
   .fb-chips-channel::-webkit-scrollbar{display:none}
   /* 來源組：平台／頻道小文字切換在「來源」字標旁邊，中間以 › 分隔
      但表示關聯；只顯示一份清單，按鈕顯示已選名稱，長名刪節號。
-     底線白色、名稱不用搶眼色、字級略小（v386）。 */
+     底線原設計 accent 色細線、名稱不用搶眼色、字級略小（v387）。 */
   .fb-source-h{display:flex;align-items:baseline;gap:6px}
   .fb-source-sep{color:var(--muted);font-weight:400}
   .fb-source-tabs{display:flex;gap:2px;min-width:0}
-  .fb-source-tab{background:none;border:none;padding:2px 5px;font-size:12px;color:var(--muted);cursor:pointer;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:2px solid transparent}
-  .fb-source-tab.active{color:var(--ink);font-weight:600;border-bottom-color:#ffffff}
+  .fb-source-tab{background:none;border:none;padding:2px 5px 3px;font-size:12px;color:var(--muted);cursor:pointer;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:1px solid transparent}
+  .fb-source-tab.active{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
   .fb-source-tab .fb-sel{color:var(--muted);font-weight:400}
   /* 刪節號由按鈕本身的 color 渲染：有已選名稱時按鈕 color 設 muted，
      刪節號隨名稱同色；「平台／頻道」前綴維持 muted／active ink */
@@ -463,10 +463,11 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  /* 清除篩選：浮在面板右上角（絕對定位於展開區 clip 上緣，面板捲動時
-     固定不跟著捲），只有面板開啟且已選篩選時出現；圓角矩形、
-     深色半透明背景、icon＋文字（v386）。收起再點篩選 icon。 */
-  .fb-clear-all{position:absolute;top:6px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:rgba(43,33,24,.72);border:none;border-radius:10px;padding:6px 10px;font-size:13px;color:#ffffff;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  /* 清除：浮在面板右上角，上緣貼齊面板內容上滑消失的裁切邊際
+     （fb-sheet margin-top 10px 處），面板捲動時固定不跟著捲，
+     只有面板開啟且已選篩選時出現；圓角矩形、深色半透明背景、
+     icon＋文字（v387）。收起再點篩選 icon。 */
+  .fb-clear-all{position:absolute;top:10px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:rgba(43,33,24,.72);border:none;border-radius:10px;padding:6px 10px;font-size:13px;color:#ffffff;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
   .fb-clear-all svg{width:15px;height:15px;flex:none}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
@@ -5045,7 +5046,7 @@
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
     clip.appendChild(sheet); expand.appendChild(clip);
-    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M3 5h18l-7 8v5l-4 2v-7z'/><path d='m16.5 15.5 5 5M21.5 15.5l-5 5'/></svg>清除篩選";
+    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M3 5h18l-7 8v5l-4 2v-7z'/><path d='m16.5 15.5 5 5M21.5 15.5l-5 5'/></svg>清除";
     clear.style.display = "none";
     clear.addEventListener("click", function(){
       var hadFocus = document.activeElement === clear;
@@ -6012,7 +6013,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v386</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v387</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
