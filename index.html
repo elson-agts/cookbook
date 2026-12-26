@@ -507,7 +507,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:"", mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -1233,7 +1233,7 @@
       state.noticeDetail = mergedNotices.map(function(n){ return n.detail; }).join("\n");
       var validTags = allTags();
       state.tags = state.tags.filter(function(t){ return validTags.indexOf(t) !== -1; });
-      if (state.filters.editor && !state.recipes.some(function(r){ return r.editor === state.filters.editor; })) state.filters.editor = "";
+      state.filters.editor = state.filters.editor.filter(function(e){ return state.recipes.some(function(r){ return r.editor === e; }); });
       if (state.filters.channel && !state.recipes.some(function(r){ return channelKeyOf(r) === state.filters.channel; })) {
         state.filters.channel = "";
         if (!state.platformExplicit) state.filters.platform = ""; // 推導平台隨頻道消失
@@ -1386,10 +1386,10 @@
     return true;
   }
   function activeFilterCount(){
-    var f = state.filters, n = 0;
-    ["editor","time","mark"].forEach(function(k){ if (f[k]) n++; });
+    var f = state.filters, n = f.editor.length + f.mark.length + state.tags.length;
+    if (f.time) n++;
     if (f.platform || f.channel) n++; // 來源是一個狀態，只算 1
-    return n + state.tags.length;
+    return n;
   }
   // 新增排上方：依加入日期時間倒序；同時間（或舊資料只有日期）以 Sheet 列號倒序，
   // 後寫入的列在下方，所以列號大的較新。沒有加入日期的排最後。
@@ -1404,11 +1404,11 @@
       if (r.archived) return false;
       if (state.tags.length && !state.tags.every(function(t){ return r.tags.indexOf(t) !== -1; })) return false;
       var f = state.filters;
-      if (f.editor && r.editor !== f.editor) return false;
+      if (f.editor.length && f.editor.indexOf(r.editor) === -1) return false; // 收錄者多選 OR
       if (f.platform && platformOf(r) !== f.platform) return false;
       if (f.channel && channelKeyOf(r) !== f.channel) return false;
       if (f.time && !timeMatch(r.addedDate, f.time)) return false;
-      if (f.mark && !markCount(r.id, f.mark)) return false;
+      if (f.mark.length && !f.mark.every(function(m){ return markCount(r.id, m); })) return false; // 反應多選 AND：每種都要有人給
       if (!q) return true;
       var hay = (r.title + " " + r.tags.join(" ") + " " + r.ingredients).toLowerCase();
       return hay.indexOf(q) !== -1;
@@ -4625,7 +4625,7 @@
         throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
       state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
-      state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
+      state.filters = { editor:[], platform:"", channel:"", time:"", mark:[] };
       state.platformExplicit = false; state.sourceView = "platform";
       state.advOpen = false; state.fromCache = false; state.loading = false; state.validating = false;
       state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = "";
@@ -4948,9 +4948,10 @@
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
     var menus = [];
     var editors = uniqVals(state.recipes.map(function(r){ return r.editor; }));
-    if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", value: state.filters.editor, options:[{label:"全部",value:""}].concat(editors.map(function(v){return {label:v,value:v};})) });
-    menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
-    menus.push({ key:"mark", label:"標記", value: (MARK_DEFS.filter(function(m){ return m.key === state.filters.mark; })[0] || {}).label || "", options:[{label:"全部",value:""}].concat(MARK_DEFS.map(function(m){ return {label:m.label,value:m.key}; })) });
+    // 收錄者多選 OR、反應多選 AND：不放「全部」，沒選就是全部（同標籤）
+    if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", multi:true, options:editors.map(function(v){return {label:v,value:v};}) });
+    menus.push({ key:"time", label:"收錄時間", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
+    menus.push({ key:"mark", label:"反應", multi:true, options:MARK_DEFS.map(function(m){ return {label:m.label,value:m.key}; }) });
     return menus;
   }
   function sourceDefs(){
@@ -5065,13 +5066,18 @@
       var chips = document.createElement("div"); chips.className = "fb-chips";
       m.options.forEach(function(opt){
         var b = document.createElement("button");
-        b.className = "tag" + (state.filters[m.key] === opt.value ? " on" : "");
+        var isOn = m.multi ? state.filters[m.key].indexOf(opt.value) !== -1 : state.filters[m.key] === opt.value;
+        b.className = "tag" + (isOn ? " on" : "");
         b.textContent = opt.label;
         b.dataset.fbKey = m.key; b.dataset.fbValue = opt.value;
-        b.setAttribute("aria-pressed", state.filters[m.key] === opt.value ? "true" : "false");
+        b.setAttribute("aria-pressed", isOn ? "true" : "false");
         b.addEventListener("click", function(){
           var hadFocus = document.activeElement === b;
-          state.filters[m.key] = opt.value; state.showCount = 30; render(); updateFilterBar();
+          if (m.multi) {
+            var arr = state.filters[m.key], i = arr.indexOf(opt.value);
+            if (i === -1) arr.push(opt.value); else arr.splice(i,1);
+          } else state.filters[m.key] = opt.value;
+          state.showCount = 30; render(); updateFilterBar();
           if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
         });
         chips.appendChild(b);
@@ -5107,7 +5113,7 @@
     var clear = document.createElement("button"); clear.textContent = "清除全部篩選";
     clear.addEventListener("click", function(){
       var hadFocus = document.activeElement === clear;
-      state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
+      state.filters = { editor:[], platform:"", channel:"", time:"", mark:[] };
       state.platformExplicit = false;
       state.tags = []; state.showCount = 30; render(); updateFilterBar();
       if (hadFocus && document.activeElement !== clear) clear.focus({ preventScroll: true });
@@ -5259,9 +5265,10 @@
     var chips = _fb._sheet.querySelectorAll("[data-fb-key],[data-fb-tag]");
     chips.forEach(function(c){
       if (c.dataset.fbKey === "reset") return; // 重置是動作，永遠不亮
+      var fv = state.filters[c.dataset.fbKey];
       var on = c.dataset.fbTag !== undefined
         ? state.tags.indexOf(c.dataset.fbTag) !== -1
-        : state.filters[c.dataset.fbKey] === c.dataset.fbValue;
+        : Array.isArray(fv) ? fv.indexOf(c.dataset.fbValue) !== -1 : fv === c.dataset.fbValue;
       c.classList.toggle("on", on);
       c.setAttribute("aria-pressed", on ? "true" : "false");
     });
@@ -5704,7 +5711,7 @@
       aboutSection("菜單與採買",
         "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。加入菜單的料理最新加入的排最上方。搭配不錯的菜單按「儲存」存進已存菜單，最新儲存的排最上方，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列有反應與留言圖示（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。進階篩選的「來源」可在平台與頻道之間切換：先選平台，頻道只剩該平台的；先選頻道，平台會跟著顯示，頻道清單維持全部，點「重置」清除來源篩選。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列有反應與留言圖示（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「反應」可多選，篩出每種反應都有人給過的料理（不保證同一人）；「收錄者」也可多選，任一位收錄的都算；「收錄時間」維持單選。進階篩選的「來源」可在平台與頻道之間切換：先選平台，頻道只剩該平台的；先選頻道，平台會跟著顯示，頻道清單維持全部，點「重置」清除來源篩選。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("相似料理",
         "料理頁下方、留言區上方會列出相似料理，點了直接進該料理頁。相似程度即時計算：料理名稱有共同詞組（例如多種雞湯）權重最高，主食材相同其次，再加烹調方式與其他標籤；只共享「家常」這類一般標籤的不會硬湊進來。已封存的料理不列入。");
       aboutSection("留言",
@@ -5918,7 +5925,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v372</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v373</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
