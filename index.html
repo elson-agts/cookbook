@@ -412,6 +412,7 @@
   .fb-random svg{width:20px;height:20px;flex:none}
   .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
   .rnd-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
+  .fb-tags-flow{margin-top:0}
   /* 進階篩選實驗版：展開區在版面流內（非覆蓋），從搜尋列與標籤列之間
      往下長出、同步推擠下方列表，關閉反向；無右滑入。搜尋列不縮小。 */
   /* 展開時標籤列被擠掉：高度收合至 0、不可點不可聚焦，收合時恢復；
@@ -5084,30 +5085,38 @@
       sec.appendChild(chips);
       sheet.appendChild(sec);
     });
-    // 標籤：依五類分組，多選 AND，與標籤列同一份 state.tags
-    TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
-      var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
-      if (!tagsIn.length) return;
+    // 標籤：與隨機頁相同排列——不顯示分類標題，全部流動排列，
+    // 依五類順序（其他最後）、類內依名稱排序，分類之間以分隔線隔開，
+    // chip 帶未封存料理數。多選 AND，與標籤列同一份 state.tags。
+    if (allTags().length) {
       var sec = document.createElement("div"); sec.className = "fb-sec";
-      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = "標籤・" + cat[0]; sec.appendChild(h);
-      var chips = document.createElement("div"); chips.className = "fb-chips";
-      tagsIn.forEach(function(t){
-        var b = document.createElement("button");
-        b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
-        b.textContent = t;
-        b.dataset.fbTag = t;
-        b.setAttribute("aria-pressed", state.tags.indexOf(t) !== -1 ? "true" : "false");
-        b.addEventListener("click", function(){
-          var hadFocus = document.activeElement === b;
-          var i = state.tags.indexOf(t);
-          if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
-          state.showCount = 30; render(); updateFilterBar();
-          if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
+      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = "標籤"; sec.appendChild(h);
+      var flow = document.createElement("div"); flow.className = "rnd-tags fb-tags-flow";
+      var counts = tagCounts(), firstCat = true;
+      TAG_CATS.concat([["其他",[]]]).forEach(function(cat){
+        var tagsIn = allTags().filter(function(t){ return tagCat(t) === cat[0]; });
+        if (!tagsIn.length) return;
+        if (!firstCat) { var sep = document.createElement("span"); sep.className = "rnd-sep"; sep.setAttribute("aria-hidden","true"); flow.appendChild(sep); }
+        firstCat = false;
+        tagsIn.forEach(function(t){
+          var b = document.createElement("button");
+          b.className = "tag" + (state.tags.indexOf(t) !== -1 ? " on" : "");
+          b.style.padding = "6px 12px";
+          b.innerHTML = tagLabel(t, counts);
+          b.dataset.fbTag = t; b.dataset.fbTagCount = counts[t] || 0;
+          b.setAttribute("aria-pressed", state.tags.indexOf(t) !== -1 ? "true" : "false");
+          b.addEventListener("click", function(){
+            var hadFocus = document.activeElement === b;
+            var i = state.tags.indexOf(t);
+            if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
+            state.showCount = 30; render(); updateFilterBar();
+            if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
+          });
+          flow.appendChild(b);
         });
-        chips.appendChild(b);
       });
-      sec.appendChild(chips); sheet.appendChild(sec);
-    });
+      sec.appendChild(flow); sheet.appendChild(sec);
+    }
     var foot = document.createElement("div"); foot.className = "fb-foot";
     var clear = document.createElement("button"); clear.textContent = "清除全部篩選";
     clear.addEventListener("click", function(){
@@ -5262,6 +5271,7 @@
   function syncFilterChips(){
     if (!_fb || !_fb._sheet) return;
     var chips = _fb._sheet.querySelectorAll("[data-fb-key],[data-fb-tag]");
+    var counts = null; // 標籤數量隨同步更新，局部更新時只改數字不重建
     chips.forEach(function(c){
       if (c.dataset.fbKey === "reset") return; // 重置是動作，永遠不亮
       var fv = state.filters[c.dataset.fbKey];
@@ -5270,6 +5280,11 @@
         : Array.isArray(fv) ? fv.indexOf(c.dataset.fbValue) !== -1 : fv === c.dataset.fbValue;
       c.classList.toggle("on", on);
       c.setAttribute("aria-pressed", on ? "true" : "false");
+      if (c.dataset.fbTag !== undefined) {
+        if (!counts) counts = tagCounts();
+        var n = counts[c.dataset.fbTag] || 0;
+        if (String(n) !== c.dataset.fbTagCount) { c.dataset.fbTagCount = n; c.innerHTML = tagLabel(c.dataset.fbTag, counts); }
+      }
     });
     syncSource();
   }
@@ -5924,7 +5939,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v374</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v375</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
