@@ -4997,7 +4997,7 @@
     var editors = uniqVals(state.recipes.map(function(r){ return r.editor; }));
     // 收錄者／收錄時間多選 OR、反應多選 AND：不放「全部」，沒選就是全部（同標籤）
     if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", multi:true, options:editors.map(function(v){return {label:v,value:v,avatar:state.editors[v]||""};}) });
-    menus.push({ key:"time", label:"收錄時間", multi:true, options:[{label:"指定日期",value:"date:",datePick:true}].concat([["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; })) });
+    menus.push({ key:"time", label:"收錄時間", multi:true, options:[["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }).concat([{label:"指定日期",value:"date:",datePick:true}]) });
     menus.push({ key:"mark", label:"反應", multi:true, options:MARK_DEFS.map(function(m){ return {label:m.label,value:m.key,icon:m.icon}; }) });
     return menus;
   }
@@ -6007,7 +6007,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v379</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v380</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
