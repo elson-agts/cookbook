@@ -449,14 +449,16 @@
   .fb-source-tab.active .fb-tab-name{color:var(--ink)}
   /* 重置無邊框：上下 padding 各多 1px 補 chip 的 1px 邊框，列高與 chip 相同 */
   .fb-reset{flex:none;background:none;border:none;padding:9px 6px;font-size:14px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-  @keyframes fb-list-in{from{opacity:0}to{opacity:1}}
   /* 平台／頻道兩清單上下 padding 對齊（頻道橫捲容器原有 2px／6px）：
      頻道單行時與平台清單同高，切換不跳動 */
-  .fb-source-list{animation:fb-list-in .18s ease;padding-top:2px;padding-bottom:6px}
+  /* 淡入只在切換平台／頻道分頁時由 JS 一次性觸發（element.animate），
+     不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
+     點任何篩選項目來源清單都閃一下（v372 修） */
+  .fb-source-list{padding-top:2px;padding-bottom:6px}
   .fb-foot{display:flex;gap:8px;margin-top:18px}
   .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
   .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}.fb-source-list{animation:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease,padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
@@ -5139,7 +5141,7 @@
     ["platform","channel"].forEach(function(view){
       var t = document.createElement("button");
       t.className = "fb-source-tab"; t.dataset.fbSourceTab = view;
-      t.addEventListener("click", function(){ state.sourceView = view; syncSource(); });
+      t.addEventListener("click", function(){ state.sourceView = view; syncSource(true); });
       tabs.appendChild(t);
     });
     h.appendChild(tabs); sec.appendChild(h);
@@ -5202,7 +5204,7 @@
   }
   // 局部更新來源組：切換按鈕文字／active、清單顯示、chip 選中態、
   // 明確平台時頻道範圍（重排兩列接續）。不重建面板。
-  function syncSource(){
+  function syncSource(animateView){
     if (!_fb || !_fb._sheet) return;
     var sheet = _fb._sheet;
     sheet.querySelectorAll("[data-fb-source-tab]").forEach(function(t){
@@ -5225,7 +5227,10 @@
     sheet.querySelectorAll("[data-fb-source-list]").forEach(function(list){
       var show = list.dataset.fbSourceList === state.sourceView;
       list.style.display = show ? "" : "none";
-      if (show && viewChanged) { list.style.animation = "none"; void list.offsetWidth; list.style.animation = ""; }
+      if (show && animateView && viewChanged && list.animate &&
+          !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+        list.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease" });
+      }
     });
     var clist = sheet.querySelector("[data-fb-source-list='channel']");
     if (clist && clist._chanChips) {
@@ -5913,7 +5918,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v371</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v372</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
