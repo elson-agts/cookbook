@@ -435,9 +435,9 @@
   .fb-chips{display:flex;flex-wrap:wrap;gap:6px}
   .fb-chips .tag{padding:8px 12px;border-radius:999px}
   /* 帶圖示的 chip（平台／反應／收錄者）：圖示與文字同列置中，尺寸不撐高 chip */
-  .fb-chips .tag.fb-chip-icon{display:inline-flex;align-items:center;gap:6px}
-  .fb-chips .tag.fb-chip-icon svg{width:16px;height:16px;flex:none;margin:0;vertical-align:0}
-  .fb-chips .tag.fb-chip-icon .avatar,.fb-chips .tag.fb-chip-icon .avatar-initial{width:18px;height:18px;margin:0;vertical-align:0;flex:none;font-size:10px}
+  .fb-chips .tag.fb-chip-icon,.tags .tag.fb-chip-icon{display:inline-flex;align-items:center;gap:6px}
+  .fb-chips .tag.fb-chip-icon svg,.tags .tag.fb-chip-icon svg{width:16px;height:16px;flex:none;margin:0;vertical-align:0}
+  .fb-chips .tag.fb-chip-icon .avatar,.fb-chips .tag.fb-chip-icon .avatar-initial,.tags .tag.fb-chip-icon .avatar,.tags .tag.fb-chip-icon .avatar-initial{width:18px;height:18px;margin:0;vertical-align:0;flex:none;font-size:10px}
   /* 頻道：最多兩行、往右延伸橫向捲動；兩列由 JS 分列，
      閱讀順序左到右、上到下接續排列（第一列排完接第二列）。 */
   .fb-chips-channel{display:flex;flex-direction:column;gap:6px;overflow-x:auto;padding:2px 16px 6px;margin:0 -16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
@@ -6019,7 +6019,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v391</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v392</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6681,21 +6681,62 @@
     updateFilterBar();
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
-    if (tags.length) {
+    // 已選篩選項目（來源／收錄者／收錄時間／反應）放到標籤列最前面，
+    // 面板關閉時也看得到選了什麼；再點一次取消該項。已選標籤接在其後，
+    // 取消後回到 allTags() 原排序位置。
+    var selChips = [], ff = state.filters;
+    if (ff.channel || ff.platform) {
+      var srcLabel = ff.channel ? channelAuthor(ff.channel) : ff.platform;
+      var srcIcon = platformIconHtml(ff.channel ? channelPlatform(ff.channel) : ff.platform);
+      selChips.push({ html: srcIcon + "<span>" + esc(srcLabel) + "</span>", icon: !!srcIcon, label: "來源：" + srcLabel,
+        cancel: function(){ ff.platform = ""; ff.channel = ""; state.platformExplicit = false; } });
+    }
+    ff.editor.forEach(function(v){
+      selChips.push({ html: editorAvatarHtml(v) + "<span>" + esc(v) + "</span>", icon: true, label: "收錄者：" + v,
+        cancel: function(){ ff.editor = ff.editor.filter(function(x){ return x !== v; }); } });
+    });
+    var timeLabelMap = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
+    ff.time.forEach(function(v){
+      var lab = v.indexOf("date:") === 0
+        ? (+v.slice(5,9) === new Date().getFullYear() ? "日期：" + (+v.slice(10,12)) + "/" + (+v.slice(13,15)) : v.slice(5,9) + "/" + (+v.slice(10,12)) + "/" + (+v.slice(13,15)))
+        : (timeLabelMap[v] || v);
+      selChips.push({ html: esc(lab), icon: false, label: "收錄時間：" + lab,
+        cancel: function(){ ff.time = ff.time.filter(function(x){ return x !== v; }); } });
+    });
+    ff.mark.forEach(function(v){
+      var md = MARK_DEFS.filter(function(m){ return m.key === v; })[0];
+      if (!md) return;
+      selChips.push({ html: btnIcon(md.icon) + "<span>" + esc(md.label) + "</span>", icon: true, label: "反應：" + md.label,
+        cancel: function(){ ff.mark = ff.mark.filter(function(x){ return x !== v; }); } });
+    });
+    if (tags.length || selChips.length) {
       var tagBar = $('<div class="tags"></div>'), homeCounts = tagCounts();
+      selChips.forEach(function(c){
+        var b = $('<button class="tag on' + (c.icon ? " fb-chip-icon" : "") + '" aria-pressed="true" title="取消' + esc(c.label) + '">' + c.html + "</button>");
+        b.addEventListener("click", function(){
+          c.cancel();
+          state.showCount = 30;
+          render(); updateFilterBar();
+        });
+        tagBar.appendChild(b);
+      });
       tags.forEach(function(t){
-        var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '">' + tagLabel(t, homeCounts) + "</button>");
+        var b = $('<button class="tag' + (state.tags.indexOf(t) !== -1 ? " on" : "") + '" aria-pressed="' + (state.tags.indexOf(t) !== -1) + '">' + tagLabel(t, homeCounts) + "</button>");
         b.addEventListener("click", function(){
           var i = state.tags.indexOf(t);
           if (i === -1) state.tags.push(t); else state.tags.splice(i, 1);
           state.showCount = 30;
-          render();
+          render(); updateFilterBar();
         });
         tagBar.appendChild(b);
       });
-      if (state.tags.length) {
+      if (activeFilterCount()) {
         var clearTag = $('<button class="tag">清除篩選</button>');
-        clearTag.addEventListener("click", function(){ state.tags = []; state.showCount = 30; render(); });
+        clearTag.addEventListener("click", function(){
+          state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
+          state.platformExplicit = false;
+          state.tags = []; state.showCount = 30; render(); updateFilterBar();
+        });
         tagBar.appendChild(clearTag);
       }
       _tagSlot.appendChild(tagBar);
