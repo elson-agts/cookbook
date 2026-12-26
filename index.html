@@ -432,7 +432,7 @@
   /* 頻道：最多兩行、往右延伸橫向捲動；兩列由 JS 分列，
      閱讀順序左到右、上到下接續排列（第一列排完接第二列）。 */
   .fb-chips-channel{display:flex;flex-direction:column;gap:6px;overflow-x:auto;padding:2px 16px 6px;margin:0 -16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
-  .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content}
+  .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content;align-items:center}
   .fb-chips-channel .tag{flex:none}
   .fb-chips-channel::-webkit-scrollbar{display:none}
   /* 來源組：標題右側平台／頻道小文字切換，只顯示一份清單；
@@ -447,9 +447,12 @@
   .fb-source-tab.has-sel{color:var(--accent)}
   .fb-source-tab .fb-tab-name{color:var(--muted)}
   .fb-source-tab.active .fb-tab-name{color:var(--ink)}
-  .fb-reset{flex:none;background:none;border:none;padding:8px 6px;font-size:14px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  /* 重置無邊框：上下 padding 各多 1px 補 chip 的 1px 邊框，列高與 chip 相同 */
+  .fb-reset{flex:none;background:none;border:none;padding:9px 6px;font-size:14px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
   @keyframes fb-list-in{from{opacity:0}to{opacity:1}}
-  .fb-source-list{animation:fb-list-in .18s ease}
+  /* 平台／頻道兩清單上下 padding 對齊（頻道橫捲容器原有 2px／6px）：
+     頻道單行時與平台清單同高，切換不跳動 */
+  .fb-source-list{animation:fb-list-in .18s ease;padding-top:2px;padding-bottom:6px}
   .fb-foot{display:flex;gap:8px;margin-top:18px}
   .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
   .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
@@ -5910,7 +5913,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v370</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v371</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
