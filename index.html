@@ -461,9 +461,11 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  .fb-foot{display:flex;gap:8px;margin-top:18px}
-  .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
-  .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+  /* 清除全部：面板頂部第一組標題同列右側小文字按鈕，有篩選才出現，不增高；
+     收起面板再點一次篩選 icon，不另放收起按鈕 */
+  .fb-sec-h-flex{display:flex;align-items:baseline;gap:10px}
+  .fb-clear-all{margin-left:auto;flex:none;background:none;border:none;padding:2px 0;font-size:13px;color:var(--accent);cursor:pointer}
+  .fb-source-h .fb-clear-all{margin-left:0}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
@@ -5176,18 +5178,17 @@
       });
       sec.appendChild(flow); sheet.appendChild(sec);
     }
-    var foot = document.createElement("div"); foot.className = "fb-foot";
-    var clear = document.createElement("button"); clear.textContent = "清除全部篩選";
+    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.textContent = "清除全部";
+    clear.style.display = activeFilterCount() ? "" : "none";
     clear.addEventListener("click", function(){
       var hadFocus = document.activeElement === clear;
       state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
       state.platformExplicit = false;
       state.tags = []; state.showCount = 30; render(); updateFilterBar();
-      if (hadFocus && document.activeElement !== clear) clear.focus({ preventScroll: true });
+      if (hadFocus && _fb._adv) _fb._adv.focus({ preventScroll: true });
     });
-    var done = document.createElement("button"); done.className = "primary"; done.textContent = "收起";
-    done.addEventListener("click", function(){ state.advOpen = false; updateFilterBar(); syncToolsState(); });
-    foot.appendChild(clear); foot.appendChild(done); sheet.appendChild(foot);
+    var firstH = sheet.querySelector(".fb-sec-h");
+    if (firstH) { firstH.classList.add("fb-sec-h-flex"); firstH.appendChild(clear); }
     syncSource();
     sheet.scrollTop = keepScroll;
     var newChan = sheet.querySelector(".fb-chips-channel");
@@ -5354,6 +5355,8 @@
         if (String(n) !== c.dataset.fbTagCount) { c.dataset.fbTagCount = n; c.innerHTML = tagLabel(c.dataset.fbTag, counts); }
       }
     });
+    var clearBtn = _fb._sheet.querySelector(".fb-clear-all");
+    if (clearBtn) clearBtn.style.display = activeFilterCount() ? "" : "none";
     syncSource();
   }
   var _searchEl = null, _composing = false;
@@ -6007,7 +6010,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v381</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v382</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
