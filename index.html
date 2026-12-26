@@ -435,19 +435,20 @@
   .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content}
   .fb-chips-channel .tag{flex:none}
   .fb-chips-channel::-webkit-scrollbar{display:none}
-  /* 來源組：平台常駐，頻道預設收起一行入口，點開展開兩行接續橫捲 */
-  .fb-chan-toggle{display:flex;align-items:center;gap:6px;margin-top:10px;padding:6px 2px;background:none;border:none;color:var(--muted);font-size:14px;cursor:pointer;text-align:left;max-width:100%}
-  .fb-chan-toggle .fb-chan-name{color:var(--accent);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .fb-chan-toggle svg{flex:none;width:16px;height:16px;transition:transform .3s cubic-bezier(.32,.72,.24,1)}
-  .fb-chan-toggle[aria-expanded="true"] svg{transform:rotate(90deg)}
-  .fb-chan-wrap{display:grid;margin:0 -16px;grid-template-rows:0fr;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s;visibility:hidden}
-  .fb-chan-wrap.open{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
-  .fb-chan-clip{overflow:hidden;min-height:0}
-  .fb-chan-wrap .fb-chips-channel{margin:0}
+  /* 來源組：標題右側平台／頻道小文字切換，只顯示一份清單；
+     按鈕顯示已選名稱，長名刪節號。頻道兩行接續橫捲（見上）。 */
+  .fb-source-h{display:flex;align-items:baseline;gap:10px}
+  .fb-source-tabs{margin-left:auto;display:flex;gap:2px;min-width:0}
+  .fb-source-tab{background:none;border:none;padding:2px 5px;font-size:13px;color:var(--muted);cursor:pointer;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:2px solid transparent}
+  .fb-source-tab.active{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+  .fb-source-tab .fb-sel{color:var(--accent);font-weight:600}
+  .fb-reset{flex:none;background:none;border:none;padding:8px 6px;font-size:14px;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  @keyframes fb-list-in{from{opacity:0}to{opacity:1}}
+  .fb-source-list{animation:fb-list-in .18s ease}
   .fb-foot{display:flex;gap:8px;margin-top:18px}
   .fb-foot button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer}
   .fb-foot button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags,.fb-chan-wrap,.fb-chan-toggle svg{transition:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}.fb-source-list{animation:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
   .list-tools.fallback .list-tools-inner{transition:transform .15s ease,padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
@@ -496,7 +497,7 @@
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, chanOpen: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
+  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:"", platform:"", channel:"", time:"", mark:"" }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -1223,8 +1224,13 @@
       var validTags = allTags();
       state.tags = state.tags.filter(function(t){ return validTags.indexOf(t) !== -1; });
       if (state.filters.editor && !state.recipes.some(function(r){ return r.editor === state.filters.editor; })) state.filters.editor = "";
-      if (state.filters.platform && !state.recipes.some(function(r){ return platformOf(r) === state.filters.platform; })) state.filters.platform = "";
-      if (state.filters.channel && !state.recipes.some(function(r){ return sourceAuthor(r) === state.filters.channel; })) state.filters.channel = "";
+      if (state.filters.channel && !state.recipes.some(function(r){ return channelKeyOf(r) === state.filters.channel; })) {
+        state.filters.channel = "";
+        if (!state.platformExplicit) state.filters.platform = ""; // 推導平台隨頻道消失
+      }
+      if (state.filters.platform && !state.recipes.some(function(r){ return platformOf(r) === state.filters.platform; })) {
+        state.filters.platform = ""; state.filters.channel = ""; state.platformExplicit = false;
+      }
       if (_pendingRoute) { var pr = _pendingRoute; _pendingRoute = null; applyRoute(pr); }
       else if (state.view === "login") state.view = "list";
       render();
@@ -1276,6 +1282,10 @@
     if (key.indexOf("instagram") !== -1) return "Instagram";
     return "其他";
   }
+  // 頻道身分是平台＋作者：同名作者在不同平台是不同頻道。
+  function channelKeyOf(r){ return platformOf(r) + "\u0001" + sourceAuthor(r); }
+  function channelPlatform(key){ return String(key || "").split("\u0001")[0] || ""; }
+  function channelAuthor(key){ return String(key || "").split("\u0001")[1] || ""; }
   var TAG_CATS = [
     ["主食材", ["豬肉","牛肉","雞肉","羊肉","海鮮","蝦","魚","貝類","蔬菜","蛋","豆腐","菇類"]],
     ["烹調方式", ["煎","炒","煮","蒸","烤","炸","滷","涼拌","燉","燙"]],
@@ -1367,7 +1377,8 @@
   }
   function activeFilterCount(){
     var f = state.filters, n = 0;
-    ["editor","platform","channel","time","mark"].forEach(function(k){ if (f[k]) n++; });
+    ["editor","time","mark"].forEach(function(k){ if (f[k]) n++; });
+    if (f.platform || f.channel) n++; // 來源是一個狀態，只算 1
     return n + state.tags.length;
   }
   // 新增排上方：依加入日期時間倒序；同時間（或舊資料只有日期）以 Sheet 列號倒序，
@@ -1385,7 +1396,7 @@
       var f = state.filters;
       if (f.editor && r.editor !== f.editor) return false;
       if (f.platform && platformOf(r) !== f.platform) return false;
-      if (f.channel && sourceAuthor(r) !== f.channel) return false;
+      if (f.channel && channelKeyOf(r) !== f.channel) return false;
       if (f.time && !timeMatch(r.addedDate, f.time)) return false;
       if (f.mark && !markCount(r.id, f.mark)) return false;
       if (!q) return true;
@@ -4605,6 +4616,7 @@
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
       state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
       state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
+      state.platformExplicit = false; state.sourceView = "platform";
       state.advOpen = false; state.fromCache = false; state.loading = false; state.validating = false;
       state.pickFail = ""; state.pickFailCode = ""; state.pickFailDetail = "";
       localStorage.setItem(LS.sheetId, newId);
@@ -4927,13 +4939,25 @@
     var menus = [];
     var editors = uniqVals(state.recipes.map(function(r){ return r.editor; }));
     if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", value: state.filters.editor, options:[{label:"全部",value:""}].concat(editors.map(function(v){return {label:v,value:v};})) });
-    var platforms = uniqVals(state.recipes.map(platformOf));
-    menus.push({ key:"platform", label:"平台", value: state.filters.platform, options:[{label:"全部",value:""}].concat(platforms.map(function(v){return {label:v,value:v};})) });
-    var channels = uniqVals(state.recipes.map(sourceAuthor));
-    menus.push({ key:"channel", label:"頻道", value: state.filters.channel, options:[{label:"全部",value:""}].concat(channels.map(function(v){return {label:v,value:v};})) });
     menus.push({ key:"time", label:"時間", value: timeLabels[state.filters.time] || "", options:[["全部",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }) });
     menus.push({ key:"mark", label:"標記", value: (MARK_DEFS.filter(function(m){ return m.key === state.filters.mark; })[0] || {}).label || "", options:[{label:"全部",value:""}].concat(MARK_DEFS.map(function(m){ return {label:m.label,value:m.key}; })) });
     return menus;
+  }
+  function sourceDefs(){
+    var platforms = uniqVals(state.recipes.map(platformOf));
+    var seen = {}, channels = [];
+    state.recipes.forEach(function(r){
+      var k = channelKeyOf(r);
+      if (!channelAuthor(k) || seen[k]) return;
+      seen[k] = true;
+      channels.push({ key:k, platform:platformOf(r), author:sourceAuthor(r) });
+    });
+    channels.sort(function(a,b){ return a.author < b.author ? -1 : a.author > b.author ? 1 : (a.platform < b.platform ? -1 : 1); });
+    // 同名作者跨平台時標出平台，否則兩顆同名 chip 分不出來
+    var authorCount = {};
+    channels.forEach(function(c){ authorCount[c.author] = (authorCount[c.author] || 0) + 1; });
+    channels.forEach(function(c){ c.label = authorCount[c.author] > 1 ? c.author + "（" + c.platform + "）" : c.author; });
+    return { platforms: platforms, channels: channels };
   }
   function filterBar(){
     if (_fb) { updateFilterBar(); return _fb; }
@@ -4994,7 +5018,7 @@
       var firstToggle = _fb._wasOpen === undefined;
       _fb._wasOpen = !!state.advOpen;
       if (!firstToggle) {
-        if (state.advOpen) state.chanOpen = false;
+        if (state.advOpen) state.sourceView = state.filters.channel ? "channel" : "platform";
         _advAnimUntil = Date.now() + 380;
         setTimeout(function(){ if (state.view === "list") syncToolsState(); }, 400);
       }
@@ -5010,7 +5034,9 @@
     // chip 的選中態，不重建面板，捲動位置與焦點自然保留；選項集合改變
     // （同步帶入新頻道／標籤等）才重建，重建時保留捲動與焦點。
     var menus = menuDefs();
+    var src = sourceDefs();
     var sig = menus.map(function(m){ return m.key + ":" + m.options.map(function(o){ return o.value + "=" + o.label; }).join("|"); }).join(";")
+      + "#src=" + src.platforms.join("|") + "/" + src.channels.map(function(c){ return c.key + "=" + c.label; }).join("|")
       + "#tags=" + allTags().join("|");
     if (_fb._sheetSig === sig) { syncFilterChips(); return; }
     _fb._sheetSig = sig;
@@ -5021,19 +5047,13 @@
     var keepFocusKey = (ae && sheet.contains(ae) && ae.dataset) ? (ae.dataset.fbKey || (ae.dataset.fbTag ? "tag:" + ae.dataset.fbTag : "")) : "";
     var keepFocusVal = (ae && sheet.contains(ae) && ae.dataset) ? (ae.dataset.fbValue || "") : "";
     sheet.innerHTML = "";
-    var channelMenu = menus.filter(function(m){ return m.key === "channel"; })[0];
+    _fb._chanScope = null; _fb._srcViewShown = null;
     menus.forEach(function(m){
-      if (m.key === "channel") return; // 頻道併入來源組，平台下方收起入口
+      if (m.key === "time") sheet.appendChild(buildSourceSection(src));
       var sec = document.createElement("div"); sec.className = "fb-sec";
-      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = (m.key === "platform" ? "來源" : m.label); sec.appendChild(h);
-      var chips = document.createElement("div"); chips.className = "fb-chips" + (m.key === "channel" ? " fb-chips-channel" : "");
-      // 頻道分兩列接續排列：前半在第一列、後半接第二列，往右延伸橫捲
-      var chanRows = null, chanSplit = 0;
-      if (m.key === "channel") {
-        chanSplit = Math.ceil(m.options.length / 2);
-        chanRows = [0,1].map(function(){ var r = document.createElement("div"); r.className = "fb-chan-row"; chips.appendChild(r); return r; });
-      }
-      m.options.forEach(function(opt, optIdx){
+      var h = document.createElement("p"); h.className = "fb-sec-h"; h.textContent = m.label; sec.appendChild(h);
+      var chips = document.createElement("div"); chips.className = "fb-chips";
+      m.options.forEach(function(opt){
         var b = document.createElement("button");
         b.className = "tag" + (state.filters[m.key] === opt.value ? " on" : "");
         b.textContent = opt.label;
@@ -5044,43 +5064,9 @@
           state.filters[m.key] = opt.value; state.showCount = 30; render(); updateFilterBar();
           if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
         });
-        if (chanRows) chanRows[optIdx < chanSplit ? 0 : 1].appendChild(b); else chips.appendChild(b);
+        chips.appendChild(b);
       });
       sec.appendChild(chips);
-      if (m.key === "platform" && channelMenu) {
-        var toggle = document.createElement("button");
-        toggle.className = "fb-chan-toggle"; toggle.dataset.fbChanToggle = "1";
-        toggle.setAttribute("aria-expanded", state.chanOpen ? "true" : "false");
-        toggle.innerHTML = "<span class='fb-chan-label'></span><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 6 15 12 9 18'/></svg>";
-        var wrap = document.createElement("div");
-        wrap.className = "fb-chan-wrap" + (state.chanOpen ? " open" : "");
-        var clip = document.createElement("div"); clip.className = "fb-chan-clip";
-        var cchips = document.createElement("div"); cchips.className = "fb-chips fb-chips-channel";
-        var copts = channelMenu.options;
-        var csplit = Math.ceil(copts.length / 2);
-        var crows = [0,1].map(function(){ var r = document.createElement("div"); r.className = "fb-chan-row"; cchips.appendChild(r); return r; });
-        copts.forEach(function(opt, optIdx){
-          var b = document.createElement("button");
-          b.className = "tag" + (state.filters.channel === opt.value ? " on" : "");
-          b.textContent = opt.label;
-          b.dataset.fbKey = "channel"; b.dataset.fbValue = opt.value;
-          b.setAttribute("aria-pressed", state.filters.channel === opt.value ? "true" : "false");
-          b.addEventListener("click", function(){
-            var hadFocus = document.activeElement === b;
-            state.filters.channel = opt.value; state.showCount = 30; render(); updateFilterBar();
-            if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
-          });
-          crows[optIdx < csplit ? 0 : 1].appendChild(b);
-        });
-        clip.appendChild(cchips); wrap.appendChild(clip);
-        toggle.addEventListener("click", function(){
-          state.chanOpen = !state.chanOpen;
-          wrap.classList.toggle("open", state.chanOpen);
-          toggle.setAttribute("aria-expanded", state.chanOpen ? "true" : "false");
-          syncChanToggle();
-        });
-        sec.appendChild(toggle); sec.appendChild(wrap);
-      }
       sheet.appendChild(sec);
     });
     // 標籤：依五類分組，多選 AND，與標籤列同一份 state.tags
@@ -5112,13 +5098,14 @@
     clear.addEventListener("click", function(){
       var hadFocus = document.activeElement === clear;
       state.filters = { editor:"", platform:"", channel:"", time:"", mark:"" };
+      state.platformExplicit = false;
       state.tags = []; state.showCount = 30; render(); updateFilterBar();
       if (hadFocus && document.activeElement !== clear) clear.focus({ preventScroll: true });
     });
     var done = document.createElement("button"); done.className = "primary"; done.textContent = "收起";
     done.addEventListener("click", function(){ state.advOpen = false; updateFilterBar(); syncToolsState(); });
     foot.appendChild(clear); foot.appendChild(done); sheet.appendChild(foot);
-    syncChanToggle();
+    syncSource();
     sheet.scrollTop = keepScroll;
     var newChan = sheet.querySelector(".fb-chips-channel");
     if (newChan) newChan.scrollLeft = keepChanScroll;
@@ -5133,38 +5120,134 @@
       }
     }
   }
-  // 局部更新：只切換既有 chip 的選中態，不動面板 DOM 結構
-  // 頻道入口一行：收起時已選顯示名稱，未選只顯示「頻道」
-  function syncChanToggle(){
+  // 來源組：標題右側平台／頻道小文字切換，只顯示一份清單。
+  // 平台分明確（親手選，頻道清單只剩該平台）與推導（先選頻道帶出，
+  // 只顯示亮起、不縮小頻道清單）；點已亮平台（含推導）＝取消全清。
+  function buildSourceSection(src){
+    var sec = document.createElement("div"); sec.className = "fb-sec";
+    var h = document.createElement("p"); h.className = "fb-sec-h fb-source-h";
+    var title = document.createElement("span"); title.textContent = "來源"; h.appendChild(title);
+    var tabs = document.createElement("span"); tabs.className = "fb-source-tabs";
+    ["platform","channel"].forEach(function(view){
+      var t = document.createElement("button");
+      t.className = "fb-source-tab"; t.dataset.fbSourceTab = view;
+      t.addEventListener("click", function(){ state.sourceView = view; syncSource(); });
+      tabs.appendChild(t);
+    });
+    h.appendChild(tabs); sec.appendChild(h);
+    var plist = document.createElement("div");
+    plist.className = "fb-chips fb-source-list"; plist.dataset.fbSourceList = "platform";
+    plist.setAttribute("role","group"); plist.setAttribute("aria-label","平台");
+    src.platforms.forEach(function(v){
+      var b = document.createElement("button");
+      b.className = "tag" + (state.filters.platform === v ? " on" : "");
+      b.textContent = v;
+      b.dataset.fbKey = "platform"; b.dataset.fbValue = v;
+      b.setAttribute("aria-pressed", state.filters.platform === v ? "true" : "false");
+      b.addEventListener("click", function(){
+        var hadFocus = document.activeElement === b;
+        if (state.filters.platform === v) {
+          state.filters.platform = ""; state.filters.channel = ""; state.platformExplicit = false;
+        } else {
+          state.filters.platform = v; state.platformExplicit = true;
+          if (state.filters.channel && channelPlatform(state.filters.channel) !== v) state.filters.channel = "";
+        }
+        state.showCount = 30; render(); updateFilterBar();
+        if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
+      });
+      plist.appendChild(b);
+    });
+    sec.appendChild(plist);
+    var clist = document.createElement("div");
+    clist.className = "fb-chips fb-chips-channel fb-source-list"; clist.dataset.fbSourceList = "channel";
+    clist.setAttribute("role","group"); clist.setAttribute("aria-label","頻道");
+    var rows = [0,1].map(function(){ var r = document.createElement("div"); r.className = "fb-chan-row"; clist.appendChild(r); return r; });
+    var reset = document.createElement("button");
+    reset.className = "fb-reset"; reset.textContent = "重置";
+    reset.dataset.fbKey = "reset"; reset.dataset.fbValue = "";
+    reset.addEventListener("click", function(){
+      var hadFocus = document.activeElement === reset;
+      state.filters.platform = ""; state.filters.channel = ""; state.platformExplicit = false;
+      state.showCount = 30; render(); updateFilterBar();
+      if (hadFocus && document.activeElement !== reset) reset.focus({ preventScroll: true });
+    });
+    rows[0].appendChild(reset);
+    clist._reset = reset; clist._rows = rows; clist._chanChips = [];
+    src.channels.forEach(function(c){
+      var b = document.createElement("button");
+      b.className = "tag" + (state.filters.channel === c.key ? " on" : "");
+      b.textContent = c.label;
+      b.dataset.fbKey = "channel"; b.dataset.fbValue = c.key; b.dataset.fbPlatform = c.platform;
+      b.setAttribute("aria-pressed", state.filters.channel === c.key ? "true" : "false");
+      b.addEventListener("click", function(){
+        var hadFocus = document.activeElement === b;
+        state.filters.channel = c.key;
+        state.filters.platform = c.platform; // 推導顯示；explicit 不變，清單不縮小
+        state.showCount = 30; render(); updateFilterBar();
+        if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
+      });
+      clist._chanChips.push(b);
+      rows[0].appendChild(b);
+    });
+    sec.appendChild(clist);
+    return sec;
+  }
+  // 局部更新來源組：切換按鈕文字／active、清單顯示、chip 選中態、
+  // 明確平台時頻道範圍（重排兩列接續）。不重建面板。
+  function syncSource(){
     if (!_fb || !_fb._sheet) return;
-    var toggle = _fb._sheet.querySelector("[data-fb-chan-toggle]");
-    if (!toggle) return;
-    var label = toggle.querySelector(".fb-chan-label");
-    if (label) {
-      label.textContent = "";
-      label.appendChild(document.createTextNode("頻道"));
-      if (state.filters.channel && !state.chanOpen) {
-        label.appendChild(document.createTextNode("："));
-        var nm = document.createElement("span"); nm.className = "fb-chan-name";
-        nm.textContent = state.filters.channel;
-        label.appendChild(nm);
+    var sheet = _fb._sheet;
+    sheet.querySelectorAll("[data-fb-source-tab]").forEach(function(t){
+      var view = t.dataset.fbSourceTab;
+      var sel = view === "platform" ? state.filters.platform : channelAuthor(state.filters.channel);
+      t.textContent = "";
+      t.appendChild(document.createTextNode(view === "platform" ? "平台" : "頻道"));
+      if (sel) {
+        var sp = document.createElement("span"); sp.className = "fb-sel";
+        sp.textContent = "：" + sel; t.appendChild(sp);
+      }
+      t.title = (view === "platform" ? "平台" : "頻道") + (sel ? "：" + sel : "");
+      t.classList.toggle("active", state.sourceView === view);
+      t.setAttribute("aria-pressed", state.sourceView === view ? "true" : "false");
+    });
+    var viewChanged = _fb._srcViewShown !== state.sourceView;
+    _fb._srcViewShown = state.sourceView;
+    sheet.querySelectorAll("[data-fb-source-list]").forEach(function(list){
+      var show = list.dataset.fbSourceList === state.sourceView;
+      list.style.display = show ? "" : "none";
+      if (show && viewChanged) { list.style.animation = "none"; void list.offsetWidth; list.style.animation = ""; }
+    });
+    var clist = sheet.querySelector("[data-fb-source-list='channel']");
+    if (clist && clist._chanChips) {
+      var scope = state.platformExplicit ? state.filters.platform : "";
+      if (_fb._chanScope !== scope) {
+        _fb._chanScope = scope;
+        var visible = clist._chanChips.filter(function(b){ return !scope || b.dataset.fbPlatform === scope; });
+        var split = Math.ceil((visible.length + 1) / 2); // 含重置，接續兩列
+        clist._rows[0].appendChild(clist._reset);
+        visible.forEach(function(b, i){
+          b.style.display = "";
+          clist._rows[i + 1 < split ? 0 : 1].appendChild(b);
+        });
+        clist._chanChips.forEach(function(b){
+          if (scope && b.dataset.fbPlatform !== scope) { b.style.display = "none"; clist._rows[1].appendChild(b); }
+        });
+        clist.scrollLeft = 0;
       }
     }
-    toggle.setAttribute("aria-expanded", state.chanOpen ? "true" : "false");
-    var wrap = _fb._sheet.querySelector(".fb-chan-wrap");
-    if (wrap) wrap.classList.toggle("open", !!state.chanOpen);
   }
   function syncFilterChips(){
     if (!_fb || !_fb._sheet) return;
     var chips = _fb._sheet.querySelectorAll("[data-fb-key],[data-fb-tag]");
     chips.forEach(function(c){
+      if (c.dataset.fbKey === "reset") return; // 重置是動作，永遠不亮
       var on = c.dataset.fbTag !== undefined
         ? state.tags.indexOf(c.dataset.fbTag) !== -1
         : state.filters[c.dataset.fbKey] === c.dataset.fbValue;
       c.classList.toggle("on", on);
       c.setAttribute("aria-pressed", on ? "true" : "false");
     });
-    syncChanToggle();
+    syncSource();
   }
   var _searchEl = null, _composing = false;
   function searchEl(){
@@ -5603,7 +5686,7 @@
       aboutSection("菜單與採買",
         "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。加入菜單的料理最新加入的排最上方。搭配不錯的菜單按「儲存」存進已存菜單，最新儲存的排最上方，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列有反應與留言圖示（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列有反應與留言圖示（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「標記」可篩出有人標過的料理。進階篩選的「來源」可在平台與頻道之間切換：先選平台，頻道只剩該平台的；先選頻道，平台會跟著顯示，頻道清單維持全部，點「重置」清除來源篩選。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("相似料理",
         "料理頁下方、留言區上方會列出相似料理，點了直接進該料理頁。相似程度即時計算：料理名稱有共同詞組（例如多種雞湯）權重最高，主食材相同其次，再加烹調方式與其他標籤；只共享「家常」這類一般標籤的不會硬湊進來。已封存的料理不列入。");
       aboutSection("留言",
@@ -5817,7 +5900,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v368</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v369</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
