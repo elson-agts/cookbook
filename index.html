@@ -441,16 +441,18 @@
   .fb-chips-channel .fb-chan-row{display:flex;gap:6px;width:max-content;align-items:center}
   .fb-chips-channel .tag{flex:none}
   .fb-chips-channel::-webkit-scrollbar{display:none}
-  /* 來源組：標題右側平台／頻道小文字切換，只顯示一份清單；
-     按鈕顯示已選名稱，長名刪節號。頻道兩行接續橫捲（見上）。 */
-  .fb-source-h{display:flex;align-items:baseline;gap:10px}
-  .fb-source-tabs{margin-left:auto;display:flex;gap:2px;min-width:0}
-  .fb-source-tab{background:none;border:none;padding:2px 5px;font-size:13px;color:var(--muted);cursor:pointer;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:2px solid transparent}
-  .fb-source-tab.active{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
-  .fb-source-tab .fb-sel{color:var(--accent);font-weight:600}
-  /* 刪節號由按鈕本身的 color 渲染：有已選名稱時按鈕 color 設 accent，
+  /* 來源組：平台／頻道小文字切換在「來源」字標旁邊，中間以 › 分隔
+     但表示關聯；只顯示一份清單，按鈕顯示已選名稱，長名刪節號。
+     底線白色、名稱不用搶眼色、字級略小（v386）。 */
+  .fb-source-h{display:flex;align-items:baseline;gap:6px}
+  .fb-source-sep{color:var(--muted);font-weight:400}
+  .fb-source-tabs{display:flex;gap:2px;min-width:0}
+  .fb-source-tab{background:none;border:none;padding:2px 5px;font-size:12px;color:var(--muted);cursor:pointer;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:2px solid transparent}
+  .fb-source-tab.active{color:var(--ink);font-weight:600;border-bottom-color:#ffffff}
+  .fb-source-tab .fb-sel{color:var(--muted);font-weight:400}
+  /* 刪節號由按鈕本身的 color 渲染：有已選名稱時按鈕 color 設 muted，
      刪節號隨名稱同色；「平台／頻道」前綴維持 muted／active ink */
-  .fb-source-tab.has-sel{color:var(--accent)}
+  .fb-source-tab.has-sel{color:var(--muted)}
   .fb-source-tab .fb-tab-name{color:var(--muted)}
   .fb-source-tab.active .fb-tab-name{color:var(--ink)}
   /* 重置無邊框：上下 padding 各多 1px 補 chip 的 1px 邊框，列高與 chip 相同 */
@@ -461,11 +463,10 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  /* 清除篩選：面板裡貼底靠右（絕對定位於展開區 clip 下緣，面板捲動時
-     固定在底部不跟著捲），只有面板開啟且已選篩選時出現；
-     icon＋文字、不用藥丸（v384 樣式、v385 移入面板）。底色用 --bg 蓋住
-     捲到下方的 chip 保持可讀。收起再點篩選 icon。 */
-  .fb-clear-all{position:absolute;bottom:4px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:none;padding:4px 4px;font-size:13px;color:var(--accent);cursor:pointer}
+  /* 清除篩選：浮在面板右上角（絕對定位於展開區 clip 上緣，面板捲動時
+     固定不跟著捲），只有面板開啟且已選篩選時出現；圓角矩形、
+     深色半透明背景、icon＋文字（v386）。收起再點篩選 icon。 */
+  .fb-clear-all{position:absolute;top:6px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:rgba(43,33,24,.72);border:none;border-radius:10px;padding:6px 10px;font-size:13px;color:#ffffff;cursor:pointer;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
   .fb-clear-all svg{width:15px;height:15px;flex:none}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
@@ -5053,7 +5054,7 @@
       state.tags = []; state.showCount = 30; render(); updateFilterBar();
       if (hadFocus && _fb._adv) _fb._adv.focus({ preventScroll: true });
     });
-    clip.appendChild(clear); // 面板裡貼底靠右
+    clip.appendChild(clear); // 面板右上角浮動
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet; _fb._clear = clear;
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
@@ -5212,6 +5213,7 @@
     var sec = document.createElement("div"); sec.className = "fb-sec";
     var h = document.createElement("p"); h.className = "fb-sec-h fb-source-h";
     var title = document.createElement("span"); title.textContent = "來源"; h.appendChild(title);
+    var sep = document.createElement("span"); sep.className = "fb-source-sep"; sep.textContent = "›"; sep.setAttribute("aria-hidden","true"); h.appendChild(sep);
     var tabs = document.createElement("span"); tabs.className = "fb-source-tabs";
     ["platform","channel"].forEach(function(view){
       var t = document.createElement("button");
@@ -6010,7 +6012,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v385</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v386</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
