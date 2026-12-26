@@ -483,9 +483,10 @@
   .list-tools:has(.fb-expand.open){z-index:35}
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
-  /* 面板開啟時工具列底色只留搜尋列高度（上內距14+搜尋48=62px），
-     面板區透明，捲動的食譜卡片才能從半透明面板透出（v389） */
-  .list-tools-inner:has(.fb-expand.open){background:linear-gradient(var(--bg) 0 62px,transparent 62px)}
+  /* 面板開啟時工具列底色留搜尋列高度（上內距14+搜尋48=62px）
+     再加面板上邊距 10px：間隙補搜尋列背景，不完全透明穿透（v390）；
+     72px 以下面板區透明，捲動的食譜卡片才能從半透明面板透出（v389） */
+  .list-tools-inner:has(.fb-expand.open){background:linear-gradient(var(--bg) 0 72px,transparent 72px)}
   /* 擠掉時標籤列上下 padding 同步動畫收至 0：不瞬間歸零（不上跳），
      收完不殘留高度，面板下邊貼齊分隔線（v366 殘留 20px 的回歸修正） */
   .tag-slot.squeezed .tags{padding-top:0;padding-bottom:0}
@@ -6020,7 +6021,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v389</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v390</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
