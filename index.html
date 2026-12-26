@@ -461,10 +461,11 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  /* 清除全部：面板外黏在面板下方靠右浮動（絕對定位於工具列下緣，
+  /* 清除篩選：面板外貼近面板下方靠右浮動（絕對定位於工具列下緣，
      隨面板展開／收合高度移動），只有面板開啟且已選篩選時出現；
-     頂部同列方案在選頻道時擺不下（v382 否決）。收起再點篩選 icon。 */
-  .fb-clear-all{position:absolute;top:calc(100% + 8px);right:16px;z-index:36;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;color:var(--accent);cursor:pointer;box-shadow:var(--shadow)}
+     icon＋文字、不用藥丸（v384）。收起再點篩選 icon。 */
+  .fb-clear-all{position:absolute;top:calc(100% + 2px);right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:none;border:none;padding:4px 4px;font-size:13px;color:var(--accent);cursor:pointer}
+  .fb-clear-all svg{width:15px;height:15px;flex:none}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
@@ -5043,7 +5044,7 @@
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
     clip.appendChild(sheet); expand.appendChild(clip);
-    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.textContent = "清除全部";
+    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M3 5h18l-7 8v5l-4 2v-7z'/><path d='m16.5 15.5 5 5M21.5 15.5l-5 5'/></svg>清除篩選";
     clear.style.display = "none";
     clear.addEventListener("click", function(){
       var hadFocus = document.activeElement === clear;
@@ -6008,7 +6009,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v383</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v384</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
