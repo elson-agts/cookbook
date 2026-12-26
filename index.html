@@ -461,11 +461,10 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  /* 清除全部：面板頂部第一組標題同列右側小文字按鈕，有篩選才出現，不增高；
-     收起面板再點一次篩選 icon，不另放收起按鈕 */
-  .fb-sec-h-flex{display:flex;align-items:baseline;gap:10px}
-  .fb-clear-all{margin-left:auto;flex:none;background:none;border:none;padding:2px 0;font-size:13px;color:var(--accent);cursor:pointer}
-  .fb-source-h .fb-clear-all{margin-left:0}
+  /* 清除全部：面板外黏在面板下方靠右浮動（絕對定位於工具列下緣，
+     隨面板展開／收合高度移動），只有面板開啟且已選篩選時出現；
+     頂部同列方案在選頻道時擺不下（v382 否決）。收起再點篩選 icon。 */
+  .fb-clear-all{position:absolute;top:calc(100% + 8px);right:16px;z-index:36;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;color:var(--accent);cursor:pointer;box-shadow:var(--shadow)}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   .list-tools-inner{background-color:var(--bg);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
@@ -4908,6 +4907,7 @@
     _tagSlot = document.createElement("div"); _tagSlot.className = "tag-slot";
     _toolsInner.appendChild(_tagSlot); // 展開時標籤列被擠掉（收合至 0），不與面板標籤並存
     _toolsEl.appendChild(_toolsInner);
+    if (_fb && _fb._clear) _toolsEl.appendChild(_fb._clear); // 面板外浮動，黏工具列（面板）下緣
     if (window.ResizeObserver) {
       var _roAppH = -1;
       var ro = new ResizeObserver(function(entries){
@@ -5043,7 +5043,16 @@
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
     clip.appendChild(sheet); expand.appendChild(clip);
-    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet;
+    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.textContent = "清除全部";
+    clear.style.display = "none";
+    clear.addEventListener("click", function(){
+      var hadFocus = document.activeElement === clear;
+      state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
+      state.platformExplicit = false;
+      state.tags = []; state.showCount = 30; render(); updateFilterBar();
+      if (hadFocus && _fb._adv) _fb._adv.focus({ preventScroll: true });
+    });
+    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet; _fb._clear = clear;
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
         state.advOpen = false; updateFilterBar(); syncToolsState();
@@ -5089,6 +5098,7 @@
       if (state.advOpen) _tagSlot.setAttribute("aria-hidden", "true"); else _tagSlot.removeAttribute("aria-hidden");
       if ("inert" in _tagSlot) _tagSlot.inert = !!state.advOpen;
     }
+    if (_fb._clear) _fb._clear.style.display = (state.advOpen && fc > 0) ? "" : "none";
     if (!state.advOpen) return;
     // 局部更新：結構簽名只看選項集合（不含選取狀態）。選項沒變時只切換
     // chip 的選中態，不重建面板，捲動位置與焦點自然保留；選項集合改變
@@ -5178,17 +5188,6 @@
       });
       sec.appendChild(flow); sheet.appendChild(sec);
     }
-    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.textContent = "清除全部";
-    clear.style.display = activeFilterCount() ? "" : "none";
-    clear.addEventListener("click", function(){
-      var hadFocus = document.activeElement === clear;
-      state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
-      state.platformExplicit = false;
-      state.tags = []; state.showCount = 30; render(); updateFilterBar();
-      if (hadFocus && _fb._adv) _fb._adv.focus({ preventScroll: true });
-    });
-    var firstH = sheet.querySelector(".fb-sec-h");
-    if (firstH) { firstH.classList.add("fb-sec-h-flex"); firstH.appendChild(clear); }
     syncSource();
     sheet.scrollTop = keepScroll;
     var newChan = sheet.querySelector(".fb-chips-channel");
@@ -5355,8 +5354,7 @@
         if (String(n) !== c.dataset.fbTagCount) { c.dataset.fbTagCount = n; c.innerHTML = tagLabel(c.dataset.fbTag, counts); }
       }
     });
-    var clearBtn = _fb._sheet.querySelector(".fb-clear-all");
-    if (clearBtn) clearBtn.style.display = activeFilterCount() ? "" : "none";
+    if (_fb._clear) _fb._clear.style.display = (state.advOpen && activeFilterCount() > 0) ? "" : "none";
     syncSource();
   }
   var _searchEl = null, _composing = false;
@@ -6010,7 +6008,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v382</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v383</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
