@@ -469,9 +469,9 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  /* 清除篩選條件：數量列的藥丸按鈕，icon＋文字（v397）；
-     篩選面板內的「清除」同版移除，清除入口只留這一顆。 */
-  .clear-cond-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:999px;padding:5px 12px;margin:-4px 0;min-height:30px;font-size:13px;line-height:1.2;color:var(--accent);cursor:pointer;white-space:nowrap}
+  /* 清除篩選條件：數量列右側低調藥丸（v398 靠右、無底色細描邊 muted；
+     v397 起清除入口只留這一顆）。 */
+  .clear-cond-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 11px;margin:-4px 0;min-height:30px;font-size:13px;line-height:1.2;color:var(--muted);cursor:pointer;white-space:nowrap}
   .clear-cond-btn svg{width:14px;height:14px;flex:none}
   .clear-cond-btn:active{opacity:.7}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
@@ -6109,7 +6109,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v397</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v398</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6842,13 +6842,15 @@
         if (_searchEl) _searchEl.value = "";
         state.showCount = 30; render(); updateFilterBar();
       });
-      metaLeft.appendChild(clearCondBtn);
     }
     metaRow.appendChild(metaLeft);
     var archUndoBtn = $('<button class="text-btn" style="min-height:36px;padding:6px 8px;margin:-6px -8px -6px 0">' + UNDO_ICON + '復原</button>');
     if (!hasArchiveUndo()) { archUndoBtn.style.visibility = "hidden"; archUndoBtn.style.pointerEvents = "none"; archUndoBtn.setAttribute("aria-hidden","true"); archUndoBtn.tabIndex = -1; }
     archUndoBtn.addEventListener("click", function(){ undoArchive(); });
-    metaRow.appendChild(archUndoBtn); // 常駐佔位：復原出現時不推移頁面
+    var metaRight = $('<span style="display:inline-flex;align-items:center;gap:8px"></span>');
+    metaRight.appendChild(archUndoBtn); // 常駐佔位：復原出現時不推移頁面
+    if (hasFilter) { archUndoBtn.style.marginRight = "0"; metaRight.appendChild(clearCondBtn); } // 清除靠右（v398）
+    metaRow.appendChild(metaRight);
     app.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && state.needsPick)
