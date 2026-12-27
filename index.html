@@ -421,9 +421,9 @@
   /* 標籤列左右貼齊畫面邊緣（v395）：全寬由 tag-slot 負邊距達成，
      tags 本身 margin 0；原 tags 負邊距被 tag-slot overflow:hidden 裁掉，
      左右各留 16px 間隙。chip 初始內距仍 16px，橫捲時可碰邊。 */
-  .tag-slot{display:grid;grid-template-rows:1fr;overflow:hidden;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
-  .tag-slot>*{min-height:0;align-self:end}
-  .tag-slot.squeezed{grid-template-rows:0fr;visibility:hidden;pointer-events:none;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s}
+  .tag-slot{position:relative;overflow:hidden;margin:0 -16px;height:var(--tag-h,52px);transition:height .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
+  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0}
+  .tag-slot.squeezed{height:0;visibility:hidden;pointer-events:none;transition:height .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s}
   .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1)}
   .fb-expand.open{grid-template-rows:1fr}
   .fb-expand-clip{position:relative;overflow:hidden;min-height:0;contain:layout paint}
@@ -484,8 +484,8 @@
   .list-tools:has(.fb-expand.open){z-index:35}
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
-  /* v402：標籤列消失／出現改淡出淡入，位置始終貼工具列下緣
-     （align-self:end 錨底，padding 不再收放，chip 不上下漂移） */
+  /* v403：標籤列絕對定位錨底淡出淡入，槽高明確歸零，
+     padding 不殘留間隙（v402 grid 列殘留約 20px） */
   .tag-slot.squeezed .tags{opacity:0}
   /* v401：篩選面板隨頁面下捲同步收起（捲多少收多少），上捲同步展開，
      完全收完即關閉；搜尋工具列本身固定不動。收起期間關閉高度過渡，
@@ -494,6 +494,7 @@
      最後一段才開始長回＋淡入（工具列高度快恢復時），之前不佔空位。 */
   .fb-expand.scroll-collapsing,.tag-slot.scroll-restoring,.list-tools-inner.scroll-collapsing{transition:none}
   .tag-slot.scroll-restoring{visibility:visible;pointer-events:none}
+  .tag-slot.scroll-restoring>.tags{transition:none}
 </style>
 </head>
 <body>
@@ -4975,7 +4976,7 @@
   function clearCollapseStyles(){
     if (_fb && _fb._expand) { _fb._expand.style.height = ""; _fb._expand.classList.remove("scroll-collapsing"); }
     if (_tagSlot) {
-      _tagSlot.style.height = ""; _tagSlot.classList.remove("scroll-restoring");
+      _tagSlot.style.removeProperty("height"); _tagSlot.classList.remove("scroll-restoring");
       var tags = _tagSlot.firstElementChild;
       if (tags) { tags.style.opacity = ""; }
     }
@@ -5002,7 +5003,7 @@
       _fb._expand.style.height = "0px";
       if (_tagSlot && _tagFullH) {
         _tagSlot.classList.add("scroll-restoring");
-        _tagSlot.style.height = _tagFullH + "px";
+        _tagSlot.style.setProperty("height", _tagFullH + "px", "important");
         var tags0 = _tagSlot.firstElementChild;
         if (tags0) { tags0.style.opacity = "1"; }
       }
@@ -5024,7 +5025,7 @@
     var tagProg = _tagFullH ? Math.max(0, Math.min(1, (_collapseAmt - (_collapseFull - _tagFullH)) / _tagFullH)) : 0;
     if (_tagSlot && _tagFullH) {
       _tagSlot.classList.add("scroll-restoring");
-      _tagSlot.style.height = (tagProg * _tagFullH) + "px";
+      _tagSlot.style.setProperty("height", (tagProg * _tagFullH) + "px", "important");
       var tags = _tagSlot.firstElementChild;
       if (tags) { tags.style.opacity = String(tagProg); }
     }
@@ -6055,7 +6056,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v402</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v403</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6767,7 +6768,9 @@
         tagBar.appendChild(b);
       });
       _tagSlot.appendChild(tagBar);
-    }
+      _tagFullH = tagBar.offsetHeight;
+      _tagSlot.style.setProperty("--tag-h", _tagFullH + "px");
+    } else { _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); }
 
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
