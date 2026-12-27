@@ -4978,7 +4978,7 @@
   // 收起量歸零時錨點跟隨目前位置，之後下捲立刻再收起（無死區、雙向）。
   // 收滿＝正式關閉，標籤槽全程保留高度，關閉當下無任何版面跳動。
   var _collapseAmt = 0, _collapseFull = 0, _tagFullH = 0, _spacerSpace = 0;
-  var _collapseAnchorY = 0, _collapseRaf = false, _scrollClosing = false, _panelAnim = null, _panelClosing = false;
+  var _collapseAnchorY = 0, _collapseRaf = false, _scrollClosing = false, _panelAnim = null, _panelClosing = false, _panelOpening = false;
   function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function syncPanelGeometry(){
     if (!_fb || !_fb._sheet) return;
@@ -4990,7 +4990,7 @@
       _toolsInner.style.setProperty("--tag-h", (_tagFullH || 0) + "px");
     }
     _spacerSpace = Math.max(0, _collapseFull - (_tagFullH || 0));
-    if (state.advOpen && !_panelAnim) _fb._expand.style.height = _spacerSpace + "px"; // 內容高度變化時間隔同步
+    if (state.advOpen && !_panelAnim && !_panelOpening) _fb._expand.style.height = _spacerSpace + "px"; // 內容高度變化時間隔同步；開啟動畫待啟動時不可先設全高，否則推擠直接跳開無過渡（v408）
     if (_collapseAmt > _collapseFull) _collapseAmt = _collapseFull;
   }
   function currentSheetTy(){
@@ -5006,6 +5006,7 @@
   // 開／關動畫：間隔高度與面板位移同步，列表被推下／拉回與面板下緣同速。
   function animatePanel(opening, fromSpacerH, fromTy){
     syncPanelGeometry();
+    _panelOpening = false;
     var toSpacerH = opening ? _spacerSpace : 0;
     var toTy = opening ? 0 : -_collapseFull;
     _fb._expand.style.height = toSpacerH + "px";
@@ -5028,7 +5029,7 @@
   }
   function applyCollapseVisual(){
     if (!_fb || !_fb._sheet) return;
-    _fb._sheet.style.transform = _collapseAmt ? "translate3d(0," + (-_collapseAmt) + "px,0)" : "";
+    if (!_panelOpening) _fb._sheet.style.transform = _collapseAmt ? "translate3d(0," + (-_collapseAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
     var tags = _tagSlot && _tagSlot.firstElementChild;
     if (!tags) return;
     if (state.advOpen && _collapseAmt > 0 && _collapseFull && _tagFullH) {
@@ -5179,6 +5180,7 @@
           _fb._expand.classList.add("open");
           if (_toolsInner) _toolsInner.classList.add("panel-open");
           if (!wasClosing) { curOpen.spacerH = 0; curOpen.ty = -9999; }
+          _panelOpening = true; // 直到下一幀 animatePanel 才放行，期間 sync/apply 不得把間隔與面板設回全高
           _fb._expand.style.height = curOpen.spacerH + "px";
           _fb._sheet.style.transform = "translate3d(0," + curOpen.ty + "px,0)"; // 內容建好後下一幀滑入＋推擠，避免先閃全高
           requestAnimationFrame(function(){
@@ -6135,7 +6137,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v407</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v408</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
