@@ -5009,6 +5009,7 @@
   var _collapseAnchorY = 0, _collapseRaf = false, _scrollClosing = false, _panelAnim = null, _panelClosing = false, _panelOpening = false;
   // v413：淡出段停止捲動自動跑完漸變；面板收到中途暫停時轉內部捲動模式
   var _collapseDir = 1, _scrollStopTimer = null, _fadeFinishing = false, _fadeFinishRaf = null, _fadeFinishY = 0;
+  var _pageTouching = false, _inertiaRaf = null, _inertiaLastY = 0, _inertiaStableAt = 0; // v415 停捲偵測
   var _sheetInternal = false, _sheetVirtualScroll = 0, _sheetExpectedScroll = -1, _prevCollapseAmt = 0; // v414 統一內部捲動模型
   function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function syncPanelGeometry(){
@@ -5187,8 +5188,41 @@
     _scrollStopTimer = null;
     if (_panelAnim || _panelOpening) { scheduleScrollStop(); return; } // v414 動畫中先不跑，稍後再檢查，不漏掉停捲
     if (!state.advOpen || state.view !== "list" || _fadeFinishing) return;
+    // v415 停捲當下以目前 scrollY 重算收起量，不靠最後一幀 rAF 是否已跑：
+    // scrollend／慣性停止觸發時 _collapseAmt 可能還是舊值而漏判淡出段。
+    if (_collapseFull) {
+      var amtNow = (window.scrollY || 0) - _collapseAnchorY;
+      if (amtNow > 0 && amtNow < _collapseFull && Math.abs(amtNow - _collapseAmt) > 0.5) {
+        if (amtNow > _collapseAmt) _collapseDir = 1; else _collapseDir = -1;
+        _collapseAmt = amtNow;
+        applyCollapseVisual();
+      }
+    }
     if (_collapseAmt > _spacerSpace && _collapseAmt < _collapseFull) startFadeFinish();
     else if (_collapseAmt > 0 && _collapseAmt <= _spacerSpace) enterSheetInternal();
+  }
+  // v415 停捲偵測以 scrollend 為主：Safari 26.2（iOS 26.2）起支援，
+  // 舊版 iOS 沒有此事件。備援不靠固定延時猜測：touchend 後逐幀監看
+  // scrollY，慣性捲動期間位置持續變化就重置穩定計時，位置連續
+  // 90ms 不變才判定停捲（手指還按著時不判定，touchstart 取消監看）。
+  function stopInertiaWatch(){
+    if (_inertiaRaf) cancelAnimationFrame(_inertiaRaf);
+    _inertiaRaf = null;
+  }
+  function startInertiaWatch(){
+    stopInertiaWatch();
+    _inertiaLastY = window.scrollY || 0;
+    _inertiaStableAt = performance.now();
+    var tick = function(){
+      _inertiaRaf = null;
+      if (_pageTouching || !state.advOpen || state.view !== "list") return;
+      var y = window.scrollY || 0;
+      var now = performance.now();
+      if (Math.abs(y - _inertiaLastY) > 0.5) { _inertiaLastY = y; _inertiaStableAt = now; }
+      else if (now - _inertiaStableAt >= 90) { onScrollStop(); return; }
+      _inertiaRaf = requestAnimationFrame(tick);
+    };
+    _inertiaRaf = requestAnimationFrame(tick);
   }
   function scheduleScrollStop(){
     if (_scrollStopTimer) clearTimeout(_scrollStopTimer);
@@ -5239,9 +5273,22 @@
     _collapseRaf = true;
     requestAnimationFrame(applyCollapse);
   }, { passive: true });
-  // v414 停捲多重觸發：scrollend／手指離開也排檢查，淡出段必跑完
-  window.addEventListener("scrollend", function(){ if (state.advOpen && state.view === "list") scheduleScrollStop(); }, { passive: true });
-  window.addEventListener("touchend", function(){ if (state.advOpen && state.view === "list") scheduleScrollStop(); }, { passive: true });
+  // v415 停捲以 scrollend 為主（document 層級、直接判定不再延時排程，
+  // 面板內部捲動的 scrollend 不算頁面停捲）；touchend 後啟動慣性監看
+  // 備援舊版 iOS。scroll 的 150ms 延時檢查保留給鍵盤／滑鼠捲動。
+  document.addEventListener("scrollend", function(e){
+    if (e.target !== document) return;
+    stopInertiaWatch();
+    if (state.advOpen && state.view === "list") onScrollStop();
+  }, { passive: true });
+  window.addEventListener("touchstart", function(){ _pageTouching = true; stopInertiaWatch(); }, { passive: true });
+  window.addEventListener("touchend", function(e){
+    _pageTouching = false;
+    if (!state.advOpen || state.view !== "list") return;
+    if (e.target && e.target.closest && e.target.closest(".fb-sheet")) return; // 面板內觸控不算頁面捲動
+    startInertiaWatch();
+  }, { passive: true });
+  window.addEventListener("touchcancel", function(){ _pageTouching = false; }, { passive: true });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -6316,7 +6363,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v414</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v415</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
