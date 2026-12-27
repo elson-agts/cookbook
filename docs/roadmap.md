@@ -2,7 +2,7 @@
 
 最後更新：2026-12-27（v416）
 
-篩選面板重構（issue #14，阿點 P0）：三邊界照推薦（淡出段正常 sticky、按住不 settle 放開才跑、短列表手動關閉）；隔離 fixture `fixture-filter.html`（持久 shell、單一 q、單一背景、開關推擠過渡底邊同速、長／短列表、連按、Esc、reduced motion、模糊 A/B），真機驗證後再接原生捲動收起與淡出 settle，未整合正式版。
+篩選面板重構（issue #14，阿點 P0）：三邊界照推薦（淡出段正常 sticky、按住不 settle 放開才跑、短列表手動關閉）；隔離 fixture `fixture-filter.html`（持久 shell、單一 q、單一背景、開關推擠過渡底邊同速、長／短列表、連按、Esc、reduced motion、模糊 A/B）；阿點複查兩 P0 已修 fixture：`overflow-anchor:none` 中段推擠、兩段 opacity（標籤先淡出面板再淡入、隱藏層 inert）、log ring buffer，真機驗證後再接原生捲動收起與淡出 settle，未整合正式版。
 
 這頁是「還有什麼沒做」的唯一索引。記錄方式（2026-12-25 定案）：
 

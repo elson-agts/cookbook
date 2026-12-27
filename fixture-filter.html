@@ -11,7 +11,8 @@
     --search-h:56px; --tag-h:52px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
-  html{scroll-behavior:auto}
+  html{scroll-behavior:auto; overflow-anchor:none} /* 中段開關時不讓 scroll anchoring 抵消推擠（阿點 P0，Safari 待真機驗） */
+  body,.reserve,main{overflow-anchor:none}
   body{margin:0; background:var(--bg); color:var(--ink);
     font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
   header{padding:14px 16px 8px}
@@ -69,7 +70,7 @@
 <body class="blur">
 <header>
   <h1>篩選面板 P0 fixture</h1>
-  <p>單一 q 幾何：推擠量、背景底邊、面板下緣、標籤淡出全部由 q 推算。點「篩選」開關，連按、Esc、長／短列表、模糊開關都可試。</p>
+  <p>單一 q 幾何：推擠量、背景底邊、面板下緣、標籤先淡出、面板再淡入全部由 q 推算。點「篩選」開關，連按、Esc、長／短列表、模糊開關都可試。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -103,7 +104,9 @@
      背景底邊     = Bc + D × q
      clip 下緣    = Bc + D × q         （與背景、列表頂同速）
      sheet 位移   = −D × (1 − q)       （sheet 底邊恆貼 clip 下緣）
-     標籤 opacity = 1 − q（完整型態，只淡出）
+     兩段 opacity：q 0→0.5 標籤完整淡出（面板 opacity 0），
+                    q 0.5→1 面板淡入（標籤已全淡出）；關閉反向。
+                    隱藏層 inert + visibility，不可聚焦／點按。
    一個 rAF 排程；反向從目前 q 開始；generation 防交錯。 */
 var SEARCH_H = 56, TAG_H = 52, GAP = 12; /* GAP：消失邊際，clip 上緣在搜尋列下 12px */
 var Bc = SEARCH_H + TAG_H;
@@ -167,6 +170,7 @@ function measure(){
 /* ── 單一狀態控制器 ── */
 var q = 0, target = 0, rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
 var forceReduced = false;
+var logRing = [], lastLogQ = -1;
 function reducedMotion(){
   return forceReduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -176,16 +180,32 @@ function apply(v){
   reserve.style.height = (D * q) + "px";
   surface.style.height = bottom + "px";
   clip.style.height = Math.max(0, bottom - SEARCH_H - GAP) + "px";
-  clip.style.visibility = q > 0 ? "visible" : "hidden";
+  /* 兩段 opacity：先標籤完整淡出，再面板淡入，兩層不同時可見 */
+  var tagOp = Math.max(0, 1 - q / 0.5);
+  var panelOp = Math.max(0, Math.min(1, (q - 0.5) / 0.5));
+  clip.style.visibility = panelOp > 0 ? "visible" : "hidden";
   sheet.style.transform = "translateY(" + (-D * (1 - q)) + "px)";
-  tagRow.style.opacity = String(1 - q);
-  tagRow.style.pointerEvents = q > 0.5 ? "none" : "";
-  tagRow.setAttribute("aria-hidden", q > 0.5 ? "true" : "false");
+  sheet.style.opacity = String(panelOp);
+  tagRow.style.opacity = String(tagOp);
+  tagRow.style.visibility = tagOp > 0 ? "visible" : "hidden";
+  tagRow.style.pointerEvents = q > 0 ? "none" : "";
+  tagRow.setAttribute("aria-hidden", q > 0 ? "true" : "false");
+  if ("inert" in tagRow) tagRow.inert = q > 0;
+  if ("inert" in clip) clip.inert = q < 1;
   sheet.classList.toggle("scrollable", q === 1);
-  logEl.textContent = "q=" + q.toFixed(2) + " 底邊=" + Math.round(bottom) +
-    "px 推擠=" + Math.round(D * q) + "px D=" + Math.round(D) + "px";
+  /* log ring buffer：每幀只寫陣列，DOM 顯示節流（q 變化 ≥0.01 或到端點） */
+  logRing.push({q:q, bottom:bottom});
+  if (logRing.length > 100) logRing.shift();
+  if (Math.abs(q - lastLogQ) >= 0.01 || q === 0 || q === 1){
+    lastLogQ = q;
+    logEl.textContent = "q=" + q.toFixed(2) + " 底邊=" + Math.round(bottom) +
+      "px 推擠=" + Math.round(D * q) + "px D=" + Math.round(D) +
+      "px 標籤=" + tagOp.toFixed(2) + " 面板=" + panelOp.toFixed(2) +
+      " log=" + logRing.length + "/100";
+  }
 }
 function setTarget(t){
+  if (t === 1 && target === 0) sheet.scrollTop = 0; /* 重開從頂部，規則明定 */
   target = t;
   btn.setAttribute("aria-expanded", t === 1 ? "true" : "false");
   var gen = ++generation;
