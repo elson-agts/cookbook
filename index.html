@@ -479,22 +479,14 @@
   /* 搜尋工具列與篩選面板同一半透明模糊（v391）：整條工具列一層
      --bg 68%＋blur，搜尋列、面板間隙、面板透出程度一致；
      搜尋框與按鈕本身維持 --card 實色，文字可讀。 */
-  .list-tools-inner{background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);padding:14px 16px 6px;border-bottom:1px solid var(--line);transform:translate3d(0,0,0);will-change:transform;transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
-  .list-tools.fallback .list-tools-inner{transition:transform .15s ease,padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
-  .list-tools.tools-hidden .list-tools-inner{transform:translate3d(0,calc(-100% - 4px),0);pointer-events:none}
-  .list-tools.tools-locked .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
-  .list-tools:has(.fb-search input:focus) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important}
+  /* v400：取消隨捲動收起／出現，工具列固定 sticky 不動（Yeh 真機回報不穩定） */
+  .list-tools-inner{background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);padding:14px 16px 6px;border-bottom:1px solid var(--line);transition:padding-bottom .34s cubic-bezier(.32,.72,.24,1)}
   .list-tools:has(.fb-expand.open){z-index:35}
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
   /* 擠掉時標籤列上下 padding 同步動畫收至 0：不瞬間歸零（不上跳），
      收完不殘留高度，面板下邊貼齊分隔線（v366 殘留 20px 的回歸修正） */
   .tag-slot.squeezed .tags{padding-top:0;padding-bottom:0}
-  .list-tools:has(.fb-expand.open) .list-tools-inner{animation:none !important;transform:none !important;pointer-events:auto !important;will-change:auto}
-  @keyframes tools-hide{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,calc(-100% - 4px),0)}}
-  @supports (animation-timeline: scroll()){
-    .list-tools.sda .list-tools-inner{animation:tools-hide linear both;animation-timeline:scroll(root block);animation-range:var(--tools-range,0px 96px)}
-  }
 </style>
 </head>
 <body>
@@ -4940,78 +4932,18 @@
   }
 
   var _fb = null;
-  // 搜尋＋標籤列（dot 診斷混合方案）：工具列為重用節點，外層 sticky 佔位、內層 transform。
-  // 支援 scroll-driven animations 時由 CSS 跟捲動走（捲多少收多少、任意位置反向即回），
-  // JS 只在超端點反向時重設 animation-range 區間；不支援走短動畫退路。
-  var _toolsEl = null, _toolsInner = null, _tagSlot = null, _advAnimUntil = 0;
-  var _toolsH = 96, _rangeStart = 0, _rangeEnd = 96, _lastY = null, _scrollAccum = 0, _toolsHidden = false, _wasLocked = false;
-  var _maxScroll = 0, _headerH = 0, _lockedState = null, _pointerNone = false, _revAccum = 0, _allowShortLock = true, _shortMode = null;
-  var _sda = !!(window.CSS && CSS.supports && CSS.supports("animation-timeline: scroll()"));
+  // 搜尋＋標籤列：工具列為重用節點，sticky 固定不隨捲動收起（v400，
+  // Yeh 真機回報捲動收放不穩定，取消該設計；面板開啟也不需鎖定）。
+  var _toolsEl = null, _toolsInner = null, _tagSlot = null;
+  var _headerH = 0;
   function syncHeaderHeight(){
     var h = document.querySelector("header");
     if (h) { var hh = h.getBoundingClientRect().height; if (Math.abs(hh - _headerH) > 0.01) { _headerH = hh; document.documentElement.style.setProperty("--header-h", hh.toFixed(2) + "px"); } }
   }
-  // maxScroll 只在列表渲染完成／resize／RO 時量測快取，scroll handler 不讀 scrollHeight（避免每幀 reflow 抖動）。
-  // 上限改變代表尺寸變動而非手勢：清掉上一筆座標與反向累積，下一筆捲動不誤算 delta。
-  // 短頁模式遲滯（dot 建議）：可捲距離 < H-8 進短頁、> H+8 出短頁，中間保留原狀，
-  // iOS 工具列收放讓 innerHeight 變動時不在門檻附近反覆切換鎖定露出。
-  function updateShortMode(){
-    if (_shortMode === null) _shortMode = _maxScroll < _toolsH;
-    else if (_maxScroll < _toolsH - 8) _shortMode = true;
-    else if (_maxScroll > _toolsH + 8) _shortMode = false;
-  }
-  function refreshMaxScroll(){
-    var next = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    if (Math.abs(next - _maxScroll) > 1) { _lastY = null; _revAccum = 0; _scrollAccum = 0; }
-    _maxScroll = next;
-    updateShortMode();
-    return _maxScroll;
-  }
-  function clampY(y){ return Math.min(Math.max(y, 0), _maxScroll); }
-  function setLockedClass(locked){
-    if (locked === _lockedState) return;
-    _lockedState = locked;
-    if (_toolsEl) _toolsEl.classList.toggle("tools-locked", locked);
-  }
-  function isToolsLocked(y){
-    // 短列表不再鎖定：一捲就立刻同步移動，消除起步死區。
-    return toolsLocked();
-  }
-  function toolsLocked(){
-    return state.view !== "list" || state.advOpen || (typeof _composing !== "undefined" && _composing)
-      || (typeof _searchEl !== "undefined" && _searchEl && document.activeElement === _searchEl);
-  }
-  var _appliedRange = "";
-  function applyRange(){
-    if (!_toolsInner) return;
-    var key = _rangeStart.toFixed(2) + "px " + _rangeEnd.toFixed(2) + "px";
-    if (key === _appliedRange) return;
-    _appliedRange = key;
-    _toolsInner.style.setProperty("--tools-range", key);
-  }
-  function resetRangeAt(y){ _rangeStart = y; _rangeEnd = y + _toolsH; applyRange(); }
-  function setToolsHidden(h){
-    _toolsHidden = h;
-    if (_toolsEl) _toolsEl.classList.toggle("tools-hidden", h);
-  }
-  function setPointerNone(pn){
-    if (pn === _pointerNone) return;
-    _pointerNone = pn;
-    if (_toolsInner) _toolsInner.style.pointerEvents = pn ? "none" : "";
-  }
-  // 鎖定 class、解除鎖定時重設區間、點擊狀態在同一次更新處理：
-  // 失焦／關面板後不捲頁也能直接點，不留 pointer-events:none 到下一筆捲動。
-  function applyToolsLock(y, locked){
-    setLockedClass(locked);
-    if (locked) { setToolsHidden(false); _scrollAccum = 0; _revAccum = 0; }
-    else if (_wasLocked) { resetRangeAt(y); _scrollAccum = 0; _revAccum = 0; }
-    _wasLocked = locked;
-    setPointerNone(!locked && _sda && y >= _rangeEnd);
-  }
   function toolsEl(){
     if (_toolsEl) return _toolsEl;
     _toolsEl = document.createElement("div");
-    _toolsEl.className = "list-tools " + (_sda ? "sda" : "fallback");
+    _toolsEl.className = "list-tools";
     _toolsInner = document.createElement("div");
     _toolsInner.className = "list-tools-inner";
     _toolsInner.appendChild(filterBar());
@@ -5020,89 +4952,14 @@
     _toolsInner.appendChild(_tagSlot); // 展開時標籤列被擠掉（收合至 0），不與面板標籤並存
     _toolsEl.appendChild(_toolsInner);
     if (window.ResizeObserver) {
-      var _roAppH = -1;
-      var ro = new ResizeObserver(function(entries){
-        // 進階篩選展開／收合動畫期間工具列高度每幀變化，RO 若每幀重算
-        // scrollHeight 與鎖定會強制 reflow 造成卡頓；動畫結束後由計時器補一次同步。
-        if (Date.now() < _advAnimUntil) return;
-        var appChanged = false;
-        entries.forEach(function(en){
-          if (en.target.id === "app") {
-            var ah = en.contentRect.height;
-            if (Math.abs(ah - _roAppH) > 0.5) { _roAppH = ah; appChanged = true; }
-          } else appChanged = true;
-        });
-        if (!appChanged) return;
-        syncHeaderHeight();
-        refreshMaxScroll();
-        var h = _toolsInner.getBoundingClientRect().height;
-        if (h && Math.abs(h - _toolsH) > 0.5) {
-          // 高度改變時保持目前進度，transform 連續不跳
-          var prog = _toolsH ? Math.min(1, Math.max(0, (clampY(window.scrollY || 0) - _rangeStart) / _toolsH)) : 0;
-          _toolsH = h;
-          _rangeStart = clampY(window.scrollY || 0) - prog * _toolsH;
-          _rangeEnd = _rangeStart + _toolsH;
-          applyRange();
-          updateShortMode();
-        }
-        if (state.view === "list") syncToolsState();
-      });
-      ro.observe(_toolsInner);
+      var ro = new ResizeObserver(function(){ syncHeaderHeight(); });
       var hd = document.querySelector("header");
       if (hd) ro.observe(hd);
-      // 結果容器高度晚到變化（卡片數、圖片、字體）也要更新上限與鎖定，
-      // 不能只靠工具列/header 高度變化觸發。RO 不在 scroll handler 內量測。
-      var appEl = document.getElementById("app");
-      if (appEl) ro.observe(appEl);
     }
-    applyRange();
+    syncHeaderHeight();
     return _toolsEl;
   }
-  function syncToolsState(){
-    if (!_toolsEl || state.view !== "list") return;
-    refreshMaxScroll();
-    var y = clampY(window.scrollY || 0);
-    if (y === 0 && _rangeStart !== 0) resetRangeAt(0);
-    applyToolsLock(y, isToolsLocked(y));
-    _lastY = y;
-  }
-  window.addEventListener("resize", function(){ refreshMaxScroll(); syncHeaderHeight(); updateStatusPill(); }, { passive: true });
-  window.addEventListener("scroll", function(){
-    if (state.view !== "list" || !_toolsEl) { _lastY = null; return; }
-    var y = clampY(window.scrollY || 0);
-    var delta = (_lastY === null) ? 0 : y - _lastY;
-    _lastY = y;
-    var locked = isToolsLocked(y);
-    if (locked || _wasLocked) { applyToolsLock(y, locked); return; }
-    if (!delta) return;
-    if (_sda) {
-      // 區間內完全交給 CSS，JS 不寫任何 style。
-      // 超端點反向需累積滿 6px 才錨在當下 y 重設區間：回彈與微反向不讓
-      // progress 退回露出；錨在當下位置使重設前後 transform 連續、不跳。
-      if (y > _rangeEnd) {
-        if (delta < 0) { _revAccum += -delta; if (_revAccum >= 6) { _rangeEnd = y; _rangeStart = y - _toolsH; applyRange(); _revAccum = 0; } }
-        else _revAccum = 0;
-      } else if (y < _rangeStart) {
-        if (delta > 0) { _revAccum += delta; if (_revAccum >= 6) { resetRangeAt(y); _revAccum = 0; } }
-        else _revAccum = 0;
-      } else _revAccum = 0;
-      setPointerNone(y >= _rangeEnd);
-    } else {
-      if ((_scrollAccum > 0 && delta < 0) || (_scrollAccum < 0 && delta > 0)) _scrollAccum = 0;
-      _scrollAccum += delta;
-      if (!_toolsHidden && _scrollAccum > 6) { setToolsHidden(true); _scrollAccum = 0; }
-      else if (_toolsHidden && _scrollAccum < -6) { setToolsHidden(false); _scrollAccum = 0; }
-    }
-  }, { passive: true });
-  document.addEventListener("focusin", function(e){
-    if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) syncToolsState();
-  });
-  document.addEventListener("focusout", function(e){
-    if (typeof _searchEl !== "undefined" && _searchEl && e.target === _searchEl) {
-      // 等焦點更新完再同步：若焦點已離開搜尋框，立即解鎖並恢復點擊。
-      setTimeout(syncToolsState, 0);
-    }
-  });
+  window.addEventListener("resize", function(){ syncHeaderHeight(); updateStatusPill(); }, { passive: true });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -5145,7 +5002,7 @@
     bar.appendChild(rnd);
     var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選");
     adv.setAttribute("aria-expanded", "false"); adv.innerHTML = filterIcon;
-    adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; updateFilterBar(); syncToolsState(); });
+    adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; updateFilterBar(); });
     bar.appendChild(adv);
     wrap.appendChild(bar);
     // 展開區：由 toolsEl 掛在搜尋列與標籤列之間（版面流內）往下展開
@@ -5157,7 +5014,7 @@
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet;
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
-        state.advOpen = false; updateFilterBar(); syncToolsState();
+        state.advOpen = false; updateFilterBar();
         if (_fb._adv) _fb._adv.focus();
       }
     });
@@ -5190,8 +5047,6 @@
       _fb._wasOpen = !!state.advOpen;
       if (!firstToggle) {
         if (state.advOpen) state.sourceView = state.filters.channel ? "channel" : "platform";
-        _advAnimUntil = Date.now() + 380;
-        setTimeout(function(){ if (state.view === "list") syncToolsState(); }, 400);
       }
     }
     _fb._expand.classList.toggle("open", !!state.advOpen);
@@ -5713,7 +5568,6 @@
     if (state.view !== "list" && !(state.view === "detail" && state.detailFrom === "list") && !(state.view === "comments" && state.commentFrom === "list")) clearArchiveUndo();
     if (state.view !== "archived" && !(state.view === "detail" && state.detailFrom === "archived") && !(state.view === "comments" && state.commentFrom === "archived")) clearUnarchiveUndo();
     syncHeaderHeight();
-    if (state.view !== "list") { _toolsHidden = false; _lastY = null; _scrollAccum = 0; }
     var loggedIn = !!token();
     updateStatusPill();
     var cartN = loadMenu().length;
@@ -6116,7 +5970,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v399</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v400</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6891,8 +6745,6 @@
     }
     restoreFilterScroll(keepFilterScroll);
     if (keepFilterScroll && window.requestAnimationFrame) requestAnimationFrame(function(){ restoreFilterScroll(keepFilterScroll); });
-    // 卡片都插回 DOM 後才量整頁高度與鎖定，長短列表判定才正確。
-    syncToolsState();
     layoutNotifyStack(); // DOM 建好後再排訊息條：進／出整頁留言時輸入列錨點才正確（updateStatusPill 在重建前）
   }
 
