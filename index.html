@@ -431,10 +431,9 @@
      標籤列完整型態只淡入淡出、錨定下緣、層級在面板之上不被裁切。 */
   .tag-slot.squeezed{pointer-events:none}
   .fb-expand{position:relative;z-index:2;height:0;pointer-events:none}
-  /* v409 開／關過渡用 CSS transition（間隔高度＋面板位移同步 0.34s）：
-     WAAPI 版真機仍直接跳開，改 transition 並在動畫期間禁止捲動收起接手。 */
-  .fb-expand.panel-animating{transition:height .34s cubic-bezier(.32,.72,.24,1)}
-  .fb-expand.panel-animating .fb-sheet{transition:transform .34s cubic-bezier(.32,.72,.24,1)}
+  /* v410 開／關過渡用 WAAPI（間隔高度＋面板位移同步 0.34s）：
+     v409 CSS transition 版真機面板不出現，改 WAAPI 且終點先寫入
+     inline style，動畫失敗／被取消時面板仍停在終點，不會消失。 */
   .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px));height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none}
   .fb-expand.open .fb-expand-clip{display:block}
   /* 面板半透明由祖先工具列統一提供（v391，見下方 list-tools-inner）：
@@ -4986,7 +4985,9 @@
   function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function syncPanelGeometry(){
     if (!_fb || !_fb._sheet) return;
+    _fb._sheet.style.height = ""; // 先清固定高再量，內容變化時量到新高度
     if (_fb._sheet.offsetHeight) _collapseFull = _fb._sheet.offsetHeight;
+    if (_collapseFull) { _fb._clip.style.height = _collapseFull + "px"; _fb._sheet.style.height = _collapseFull + "px"; }
     var top = _fb.offsetTop + _fb._bar.offsetHeight;
     if (_toolsInner) {
       _toolsInner.style.setProperty("--panel-top", top + "px");
@@ -5001,9 +5002,11 @@
     if (!_fb || !_fb._sheet || !_fb._clip) return -_collapseFull;
     return _fb._sheet.getBoundingClientRect().top - _fb._clip.getBoundingClientRect().top;
   }
+  var _panelAnims = [];
   function stopPanelAnim(){
     if (_panelAnim) { clearTimeout(_panelAnim); _panelAnim = null; }
-    if (_fb && _fb._expand) { _fb._expand.classList.remove("panel-animating"); _fb._expand.style.transitionDuration = ""; if (_fb._sheet) _fb._sheet.style.transitionDuration = ""; }
+    _panelAnims.forEach(function(a){ try { a.cancel(); } catch(e){} });
+    _panelAnims = [];
   }
   function cancelPanelAnim(){
     var spacerH = _fb && _fb._expand ? _fb._expand.offsetHeight : 0;
@@ -5011,40 +5014,38 @@
     stopPanelAnim();
     return { spacerH: spacerH, ty: ty };
   }
-  // 開／關動畫：間隔高度與面板位移同步 CSS transition，列表被推下／
-  // 拉回與面板下緣同速（v409）。先以無 transition 寫入起點並強制
-  // reflow，再掛 transition 寫入終點，確保真的漸變而非直接跳開；
-  // 動畫期間 applyCollapse 不接手（見下方），免捲動事件取消動畫定格。
+  // 開／關動畫：間隔高度與面板位移同步 WAAPI 0.34s，列表被推下／
+  // 拉回與面板下緣同速（v410）。終點先寫入 inline style，WAAPI 只負責
+  // 過渡視覺；動畫被取消或失敗時面板仍停在終點（開啟必出現），
+  // timeout 再強制落點一次。動畫期間 applyCollapse 不接手（見下方），
+  // 免捲動事件取消動畫定格（v408 直接跳開的根因）。
   function animatePanel(opening, fromSpacerH, fromTy){
     syncPanelGeometry();
     _panelOpening = false;
     stopPanelAnim();
     var toSpacerH = opening ? _spacerSpace : 0;
     var toTy = opening ? 0 : -_collapseFull;
-    _fb._expand.style.height = fromSpacerH + "px";
-    _fb._sheet.style.transform = "translate3d(0," + fromTy + "px,0)";
-    void _fb._expand.offsetHeight; // 強制 style flush，起點生效
-    if (reducedMotion() || Math.abs(toSpacerH - fromSpacerH) < 1 && Math.abs(toTy - fromTy) < 1) {
-      _fb._expand.style.height = toSpacerH + "px";
-      _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
-      _collapseAnchorY = window.scrollY || 0;
-      if (!opening) { _panelClosing = false; updateFilterBar(); }
-      return;
-    }
-    var dur = Math.max(120, 340 * Math.max(Math.abs(toSpacerH - fromSpacerH) / Math.max(1,_spacerSpace), Math.abs(toTy - fromTy) / Math.max(1,_collapseFull)));
-    _fb._expand.classList.add("panel-animating");
-    _fb._expand.style.transitionDuration = dur + "ms";
-    _fb._sheet.style.transitionDuration = dur + "ms";
-    void _fb._expand.offsetHeight;
+    // 終點先落 inline：這是面板一定出現的保證，不依賴動畫完成
     _fb._expand.style.height = toSpacerH + "px";
-    _fb._sheet.style.transform = "translate3d(0," + toTy + "px,0)";
-    _panelAnim = setTimeout(function(){
+    _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
+    var settle = function(){
       _panelAnim = null;
       stopPanelAnim();
-      if (opening) _fb._sheet.style.transform = "";
+      _fb._expand.style.height = toSpacerH + "px";
+      _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
       _collapseAnchorY = window.scrollY || 0; // 動畫後重新錨定，捲動收起從現在算
       if (!state.advOpen && _panelClosing) { _panelClosing = false; updateFilterBar(); }
-    }, dur + 40);
+    };
+    if (reducedMotion() || !_fb._expand.animate || Math.abs(toSpacerH - fromSpacerH) < 1 && Math.abs(toTy - fromTy) < 1) { settle(); return; }
+    var dur = Math.max(120, 340 * Math.max(Math.abs(toSpacerH - fromSpacerH) / Math.max(1,_spacerSpace), Math.abs(toTy - fromTy) / Math.max(1,_collapseFull)));
+    var ease = "cubic-bezier(.32,.72,.24,1)";
+    try {
+      _panelAnims = [
+        _fb._expand.animate([{ height: fromSpacerH + "px" }, { height: toSpacerH + "px" }], { duration: dur, easing: ease, fill: "forwards" }),
+        _fb._sheet.animate([{ transform: "translate3d(0," + fromTy + "px,0)" }, { transform: "translate3d(0," + toTy + "px,0)" }], { duration: dur, easing: ease, fill: "forwards" })
+      ];
+    } catch(e) { _panelAnims = []; }
+    _panelAnim = setTimeout(settle, dur + 40);
   }
   function applyCollapseVisual(){
     if (!_fb || !_fb._sheet) return;
@@ -6157,7 +6158,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v409</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v410</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
