@@ -4973,6 +4973,11 @@
   // v401 面板捲動同步收起：下捲 delta 直接換成面板收起量，上捲反向展開；
   // 收滿（等於面板全高）就正式關閉，標籤列在過程中依進度同步長回，
   // 關閉當下高度已對齊、不跳動。工具列（搜尋列）固定不動。
+  // v405 捲動補償：面板在版面流內收高會讓列表文件位置上移 delta，
+  // 加上頁面本身捲動 delta，列表相對畫面移動兩倍速、比面板下緣
+  // （交界）快，卡片隱沒入面板下。收起／展開實際變化量多少，
+  // 就把 scrollY 反向補回多少：捲動量被面板收起消耗，列表只跟
+  // 交界同速移動；收滿後超出量不補償，照常捲列表。
   var _collapseAmt = 0, _collapseFull = 0, _tagFullH = 0;
   var _lastScrollY = window.scrollY || 0, _pendingDelta = 0, _collapseRaf = false, _scrollClosing = false;
   function clearCollapseStyles(){
@@ -4989,13 +4994,21 @@
     _lastScrollY = window.scrollY || 0;
     clearCollapseStyles();
   }
+  function compensateScroll(amtChange){
+    if (!amtChange) return;
+    var target = Math.max(0, (window.scrollY || 0) - amtChange);
+    _lastScrollY = target; // 先更新基準，補償觸發的 scroll 事件 delta 為 0，不反向展開
+    window.scrollTo(0, target);
+  }
   function applyCollapse(){
     _collapseRaf = false;
     if (!_fb || !state.advOpen || state.view !== "list") { _pendingDelta = 0; return; }
     if (!_collapseFull) _collapseFull = _fb._sheet.offsetHeight + 10; // + sheet margin-top
     if (!_collapseFull) { _pendingDelta = 0; return; }
+    var prevAmt = _collapseAmt;
     _collapseAmt = Math.max(0, Math.min(_collapseFull, _collapseAmt + _pendingDelta));
     _pendingDelta = 0;
+    var amtChange = _collapseAmt - prevAmt;
     if (_collapseAmt >= _collapseFull) {
       // 完全收完＝關閉面板。先把 inline 高度推到終點（面板 0、標籤列全高、
       // 工具列下內距 6px，皆等於關閉後自然值），切換狀態後下一幀才清
@@ -5010,6 +5023,7 @@
         if (tags0) { tags0.style.opacity = "1"; }
       }
       if (_toolsInner) { _toolsInner.classList.add("scroll-collapsing"); _toolsInner.style.paddingBottom = "6px"; }
+      compensateScroll(amtChange); // 只補實際收起量，超出收滿的捲動量照常捲列表
       state.advOpen = false;
       _scrollClosing = true;
       updateFilterBar();
@@ -5019,7 +5033,7 @@
       if (ae && _fb._sheet.contains(ae) && _fb._adv) _fb._adv.focus({ preventScroll: true });
       return;
     }
-    if (_collapseAmt <= 0) { clearCollapseStyles(); return; }
+    if (_collapseAmt <= 0) { compensateScroll(amtChange); clearCollapseStyles(); return; }
     _fb._expand.classList.add("scroll-collapsing");
     _fb._expand.style.height = (_collapseFull - _collapseAmt) + "px";
     // 標籤列只在最後一段（面板剩餘高度 <= 標籤列全高、工具列高度
@@ -5035,6 +5049,7 @@
       _toolsInner.classList.add("scroll-collapsing");
       _toolsInner.style.paddingBottom = (tagProg * 6) + "px";
     }
+    compensateScroll(amtChange);
   }
   window.addEventListener("scroll", function(){
     var y = window.scrollY || 0;
@@ -6058,7 +6073,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v404</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v405</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
