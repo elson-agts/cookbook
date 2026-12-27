@@ -487,6 +487,11 @@
   /* 擠掉時標籤列上下 padding 同步動畫收至 0：不瞬間歸零（不上跳），
      收完不殘留高度，面板下邊貼齊分隔線（v366 殘留 20px 的回歸修正） */
   .tag-slot.squeezed .tags{padding-top:0;padding-bottom:0}
+  /* v401：篩選面板隨頁面下捲同步收起（捲多少收多少），上捲同步展開，
+     完全收完即關閉；搜尋工具列本身固定不動。收起期間關閉高度過渡，
+     高度直接跟捲動位置走，不做門檻動畫。標籤列依收起進度同步長回。 */
+  .fb-expand.scroll-collapsing,.tag-slot.scroll-restoring,.list-tools-inner.scroll-collapsing{transition:none}
+  .tag-slot.scroll-restoring{visibility:visible;pointer-events:none}
 </style>
 </head>
 <body>
@@ -4960,6 +4965,78 @@
     return _toolsEl;
   }
   window.addEventListener("resize", function(){ syncHeaderHeight(); updateStatusPill(); }, { passive: true });
+  // v401 面板捲動同步收起：下捲 delta 直接換成面板收起量，上捲反向展開；
+  // 收滿（等於面板全高）就正式關閉，標籤列在過程中依進度同步長回，
+  // 關閉當下高度已對齊、不跳動。工具列（搜尋列）固定不動。
+  var _collapseAmt = 0, _collapseFull = 0, _tagFullH = 0;
+  var _lastScrollY = window.scrollY || 0, _pendingDelta = 0, _collapseRaf = false, _scrollClosing = false;
+  function clearCollapseStyles(){
+    if (_fb && _fb._expand) { _fb._expand.style.height = ""; _fb._expand.classList.remove("scroll-collapsing"); }
+    if (_tagSlot) {
+      _tagSlot.style.height = ""; _tagSlot.classList.remove("scroll-restoring");
+      var tags = _tagSlot.firstElementChild;
+      if (tags) { tags.style.paddingTop = ""; tags.style.paddingBottom = ""; }
+    }
+    if (_toolsInner) { _toolsInner.style.paddingBottom = ""; _toolsInner.classList.remove("scroll-collapsing"); }
+  }
+  function resetCollapse(){
+    _collapseAmt = 0; _collapseFull = 0; _pendingDelta = 0;
+    _lastScrollY = window.scrollY || 0;
+    clearCollapseStyles();
+  }
+  function applyCollapse(){
+    _collapseRaf = false;
+    if (!_fb || !state.advOpen || state.view !== "list") { _pendingDelta = 0; return; }
+    if (!_collapseFull) _collapseFull = _fb._sheet.offsetHeight + 10; // + sheet margin-top
+    if (!_collapseFull) { _pendingDelta = 0; return; }
+    _collapseAmt = Math.max(0, Math.min(_collapseFull, _collapseAmt + _pendingDelta));
+    _pendingDelta = 0;
+    if (_collapseAmt >= _collapseFull) {
+      // 完全收完＝關閉面板。先把 inline 高度推到終點（面板 0、標籤列全高、
+      // 工具列下內距 6px，皆等於關閉後自然值），切換狀態後下一幀才清
+      // inline，避免標籤列從 0 重新動畫長回、推動列表。
+      var ae = document.activeElement;
+      _fb._expand.classList.add("scroll-collapsing");
+      _fb._expand.style.height = "0px";
+      if (_tagSlot && _tagFullH) {
+        _tagSlot.classList.add("scroll-restoring");
+        _tagSlot.style.height = _tagFullH + "px";
+        var tags0 = _tagSlot.firstElementChild;
+        if (tags0) { tags0.style.paddingTop = "14px"; tags0.style.paddingBottom = "6px"; }
+      }
+      if (_toolsInner) { _toolsInner.classList.add("scroll-collapsing"); _toolsInner.style.paddingBottom = "6px"; }
+      state.advOpen = false;
+      _scrollClosing = true;
+      updateFilterBar();
+      _scrollClosing = false;
+      _collapseAmt = 0; _collapseFull = 0; _pendingDelta = 0;
+      requestAnimationFrame(clearCollapseStyles);
+      if (ae && _fb._sheet.contains(ae) && _fb._adv) _fb._adv.focus({ preventScroll: true });
+      return;
+    }
+    if (_collapseAmt <= 0) { clearCollapseStyles(); return; }
+    var prog = _collapseAmt / _collapseFull;
+    _fb._expand.classList.add("scroll-collapsing");
+    _fb._expand.style.height = (_collapseFull - _collapseAmt) + "px";
+    if (_tagSlot && _tagFullH) {
+      _tagSlot.classList.add("scroll-restoring");
+      _tagSlot.style.height = (prog * _tagFullH) + "px";
+      var tags = _tagSlot.firstElementChild;
+      if (tags) { tags.style.paddingTop = (prog * 14) + "px"; tags.style.paddingBottom = (prog * 6) + "px"; }
+    }
+    if (_toolsInner) {
+      _toolsInner.classList.add("scroll-collapsing");
+      _toolsInner.style.paddingBottom = (prog * 6) + "px";
+    }
+  }
+  window.addEventListener("scroll", function(){
+    var y = window.scrollY || 0;
+    var delta = y - _lastScrollY;
+    _lastScrollY = y;
+    if (!state.advOpen || state.view !== "list" || !delta) return;
+    _pendingDelta += delta;
+    if (!_collapseRaf) { _collapseRaf = true; requestAnimationFrame(applyCollapse); }
+  }, { passive: true });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -5046,7 +5123,11 @@
       var firstToggle = _fb._wasOpen === undefined;
       _fb._wasOpen = !!state.advOpen;
       if (!firstToggle) {
-        if (state.advOpen) state.sourceView = state.filters.channel ? "channel" : "platform";
+        if (state.advOpen) {
+          state.sourceView = state.filters.channel ? "channel" : "platform";
+          if (_tagSlot && !_tagSlot.classList.contains("squeezed")) _tagFullH = _tagSlot.offsetHeight;
+        }
+        if (!_scrollClosing) resetCollapse();
       }
     }
     _fb._expand.classList.toggle("open", !!state.advOpen);
@@ -5970,7 +6051,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v400</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v401</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
