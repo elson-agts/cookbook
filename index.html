@@ -429,9 +429,9 @@
      面板背景＋下邊線由 clip 提供。三層同色同模糊，開關面板不再切換
      工具列本身的 background/backdrop/border，關閉後必然回到原樣。
      面板開啟時標籤背景淡出（clip 背景接手，不疊兩層變濃）。 */
-  .tag-slot::before{content:"";position:absolute;left:0;right:0;top:12px;bottom:-6px;z-index:-1;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);transition:opacity .34s cubic-bezier(.32,.72,.24,1);pointer-events:none}
-  .tag-slot.squeezed::before{opacity:0}
-  .tag-slot.bg-instant::before{transition:none}
+  /* v412 背景改單一常駐層（見 list-tools-inner::before）：v411 三層各自
+     backdrop-filter，相接處（搜尋列下／標籤列上、面板右上）必有交界線，
+     重疊處還會加深。單層高度由 JS 依狀態控制（--tools-bg-h）。 */
   /* v407：開啟面板要推擠列表（v406 純覆蓋被否決），但捲動收起維持
      transform 雙向高效。做法：標籤槽下方留一段版面流間隔（高度＝
      面板高－標籤列高），開啟時長出把列表往下推、關閉時收回；
@@ -447,7 +447,7 @@
      內容在此邊際消失，不再貼著搜尋元素；sheet padding-top 同步減 12，
      第一列位置不變。clip 高度由 JS 依捲動收起量控制（見 applyCollapseVisual）：
      下邊線隨收起上移、到原工具列下緣停止，內容持續上滑出。 */
-  .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px) + 12px);height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line)}
+  .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px) + 12px);height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none}
   .fb-expand.open .fb-expand-clip{display:block}
   /* 面板半透明由祖先工具列統一提供（v391，見下方 list-tools-inner）：
      搜尋列、間隙與面板同一層半透明模糊，不疊兩層變濃。
@@ -505,7 +505,7 @@
   .list-tools-inner{position:relative;pointer-events:none;padding:14px 16px 6px}
   /* v411 搜尋區常駐背景層：搜尋列下緣（--panel-top）再往下 12px 到
      面板消失邊際，開關面板都不切換；標籤區與面板背景見上方兩層。 */
-  .list-tools-inner::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(var(--panel-top,62px) + 12px);z-index:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);pointer-events:none}
+  .list-tools-inner::before{content:"";position:absolute;left:0;right:0;top:0;height:var(--tools-bg-h,100%);z-index:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);pointer-events:none}
   .list-tools:has(.list-tools-inner.panel-open){z-index:35}
   /* v403：標籤列絕對定位錨底淡出淡入，槽高明確歸零，
      padding 不殘留間隙（v402 grid 列殘留約 20px）。
@@ -4984,7 +4984,7 @@
     syncHeaderHeight();
     return _toolsEl;
   }
-  window.addEventListener("resize", function(){ syncHeaderHeight(); updateStatusPill(); if (state.advOpen) { syncPanelGeometry(); applyCollapseVisual(); } }, { passive: true });
+  window.addEventListener("resize", function(){ syncHeaderHeight(); updateStatusPill(); if (state.advOpen) { syncPanelGeometry(); applyCollapseVisual(); } else syncToolsBg(); }, { passive: true });
   // v406 面板隨捲收起重做（覆蓋式）：v405 在版面流內收高＋scrollY 補償
   // 會打斷 iOS 慣性、變單向且效能差，全部移除。面板絕對定位覆蓋列表，
   // 收起量由絕對捲動位置推導（scrollY - 錨點），只寫 sheet transform 與
@@ -4992,7 +4992,20 @@
   // 面板下緣上移量＝捲動量，與列表同速，交界保持一致；上捲即反向展開；
   // 收起量歸零時錨點跟隨目前位置，之後下捲立刻再收起（無死區、雙向）。
   // 收滿＝正式關閉，標籤槽全程保留高度，關閉當下無任何版面跳動。
-  var _collapseAmt = 0, _collapseFull = 0, _tagFullH = 0, _spacerSpace = 0;
+  var _collapseAmt = 0, _collapseFull = 0, _tagFullH = 0, _spacerSpace = 0, _panelTop = 0;
+  // v412 單一背景層高度：關閉＝工具列全高；開啟＝面板下緣
+  // （panelTop+12+clip 高），捲動收起時隨下邊線上移、到原工具列下緣停止。
+  function syncToolsBg(){
+    if (!_toolsInner) return;
+    var h;
+    if ((state.advOpen || _panelClosing) && _collapseFull) {
+      var clipH = _collapseFull - Math.min(_collapseAmt, _spacerSpace);
+      h = _panelTop + 12 + clipH;
+    } else {
+      h = _toolsInner.offsetHeight;
+    }
+    if (h) _toolsInner.style.setProperty("--tools-bg-h", h + "px");
+  }
   var _collapseAnchorY = 0, _collapseRaf = false, _scrollClosing = false, _panelAnim = null, _panelClosing = false, _panelOpening = false;
   function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function syncPanelGeometry(){
@@ -5001,6 +5014,7 @@
     if (_fb._sheet.offsetHeight) _collapseFull = _fb._sheet.offsetHeight;
     if (_collapseFull) { _fb._clip.style.height = (_collapseFull - Math.min(_collapseAmt, Math.max(0, _collapseFull - (_tagFullH || 0) + 6))) + "px"; _fb._sheet.style.height = _collapseFull + "px"; }
     var top = _fb.offsetTop + _fb._bar.offsetHeight;
+    _panelTop = top;
     if (_toolsInner) {
       _toolsInner.style.setProperty("--panel-top", top + "px");
       _toolsInner.style.setProperty("--panel-full", _collapseFull + "px");
@@ -5009,6 +5023,7 @@
     _spacerSpace = Math.max(0, _collapseFull - (_tagFullH || 0) + 6); // clip 上緣下移 12、工具列下內距 6：間隔＝面板高－標籤高＋6（v411）
     if (state.advOpen && !_panelAnim && !_panelOpening) _fb._expand.style.height = _spacerSpace + "px"; // 內容高度變化時間隔同步；開啟動畫待啟動時不可先設全高，否則推擠直接跳開無過渡（v408）
     if (_collapseAmt > _collapseFull) _collapseAmt = _collapseFull;
+    syncToolsBg();
   }
   function currentSheetTy(){
     if (!_fb || !_fb._sheet || !_fb._clip) return -_collapseFull;
@@ -5045,6 +5060,8 @@
       stopPanelAnim();
       _fb._expand.style.height = toSpacerH + "px";
       _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
+      _fb._sheet.style.opacity = "";
+      syncToolsBg();
       _collapseAnchorY = window.scrollY || 0; // 動畫後重新錨定，捲動收起從現在算
       if (!state.advOpen && _panelClosing) { _panelClosing = false; updateFilterBar(); }
     };
@@ -5061,16 +5078,22 @@
   }
   function applyCollapseVisual(){
     if (!_fb || !_fb._sheet) return;
-    if (!_panelOpening && !_panelAnim) _fb._sheet.style.transform = _collapseAmt ? "translate3d(0," + (-_collapseAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
-    // v411 下邊線停在原工具列下緣：clip 高度只在收起量 <= 間隔時縮短
-    // （下邊線隨收起上移），之後高度固定、內容持續上滑出 clip 上緣。
+    // v412 上滑關閉最後一段：下邊線到原工具列下緣停止（不變），
+    // 內容也停止上滑（位移停在間隔量）、改淡出，標籤列同步淡入。
+    var fadeProg = (_collapseFull && _tagFullH) ? Math.max(0, Math.min(1, (_collapseAmt - _spacerSpace) / Math.max(1, _tagFullH - 6))) : 0;
+    if (!_panelOpening && !_panelAnim) {
+      var tyAmt = Math.min(_collapseAmt, _spacerSpace);
+      _fb._sheet.style.transform = tyAmt ? "translate3d(0," + (-tyAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
+      _fb._sheet.style.opacity = fadeProg ? String(1 - fadeProg) : "";
+    }
     if (_collapseFull && !_panelAnim) _fb._clip.style.height = (_collapseFull - Math.min(_collapseAmt, _spacerSpace)) + "px";
+    syncToolsBg();
     var tags = _tagSlot && _tagSlot.firstElementChild;
     if (!tags) return;
     if (state.advOpen && _collapseAmt > 0 && _collapseFull && _tagFullH) {
       // 標籤列只在最後一段（面板剩餘高度 <= 標籤列全高、工具列快恢復）
       // 才淡入；完整型態、錨定下緣、只改 opacity，過渡停用免逐幀打架。
-      var prog = Math.max(0, Math.min(1, (_collapseAmt - _spacerSpace) / Math.max(1, _tagFullH - 6))); // 下邊線停住後才淡入（v411）
+      var prog = fadeProg; // 下邊線停住後才淡入，與內容淡出同步（v412）
       tags.style.transition = "none";
       tags.style.opacity = String(prog);
     } else {
@@ -5214,6 +5237,8 @@
           _collapseAmt = 0;
           _collapseAnchorY = window.scrollY || 0;
           _fb._expand.classList.add("open");
+          _fb._clip.style.display = "";
+          _fb._sheet.style.opacity = "";
           if (_toolsInner) _toolsInner.classList.add("panel-open");
           if (!wasClosing) { curOpen.spacerH = 0; curOpen.ty = -9999; }
           _panelOpening = true; // 直到下一幀 animatePanel 才放行，期間 sync/apply 不得把間隔與面板設回全高
@@ -5230,22 +5255,35 @@
           // 列表可見位置與標籤列位置都不跳；只此一次，不逐幀補償。
           _panelClosing = false;
           stopPanelAnim();
-          if (_tagSlot) { _tagSlot.classList.add("bg-instant"); _tagSlot.classList.remove("squeezed"); requestAnimationFrame(function(){ _tagSlot.classList.remove("bg-instant"); }); } // 標籤背景即刻接手 clip 背景，同色同線不閃（v411）
+          _fb._clip.style.display = "none";
+          _fb._sheet.style.opacity = "";
+          if (_tagSlot) _tagSlot.classList.remove("squeezed");
           var comp = _fb._expand.offsetHeight;
           _fb._expand.style.height = "0px";
           _collapseAmt = 0;
           applyCollapseVisual();
           if (comp) window.scrollBy(0, -comp);
+          syncToolsBg();
           _collapseAnchorY = window.scrollY || 0;
         } else {
-          // 點篩選 icon／Esc 關閉：間隔收回拉列表上來，面板同步上滑，
-          // 標籤列完整淡入，結束才卸下。
-          _panelClosing = true;
-          if (_tagSlot) _tagSlot.classList.remove("squeezed");
-          syncPanelGeometry();
-          var curClose = cancelPanelAnim();
+          // v412 點篩選 icon／Esc 關閉改確定性完全關閉：v411 內容消失
+          // 但面板背景與間隔還在（WAAPI 落點不可靠）。直接卸下 clip、
+          // 間隔歸零、標籤列恢復、背景回工具列全高，不依賴動畫完成。
+          _panelClosing = false;
+          _panelOpening = false;
+          stopPanelAnim();
           _collapseAmt = 0;
-          animatePanel(false, curClose.spacerH, Math.min(0, Math.max(-_collapseFull, curClose.ty)));
+          _fb._clip.style.display = "none";
+          _fb._expand.style.height = "0px";
+          _fb._sheet.style.transform = _collapseFull ? "translate3d(0," + (-_collapseFull) + "px,0)" : "";
+          _fb._sheet.style.opacity = "";
+          if (_tagSlot) {
+            _tagSlot.classList.remove("squeezed");
+            var tg = _tagSlot.firstElementChild;
+            if (tg) { tg.style.transition = ""; tg.style.opacity = ""; }
+          }
+          syncToolsBg();
+          _collapseAnchorY = window.scrollY || 0;
         }
       }
     }
@@ -6173,7 +6211,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v411</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v412</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
