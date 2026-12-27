@@ -5384,11 +5384,12 @@
           var wasClosing = _panelClosing;
           _panelClosing = false;
           var curOpen = cancelPanelAnim();
-          _sheetVirtualScroll = _fb._sheet.scrollTop; _sheetExpectedScroll = _fb._sheet.scrollTop; _prevCollapseAmt = 0;
+          if (!wasClosing) { _sheetVirtualScroll = 0; _fb._sheet.scrollTop = 0; _sheetExpectedScroll = 0; } else { _sheetVirtualScroll = _fb._sheet.scrollTop; _sheetExpectedScroll = _fb._sheet.scrollTop; } _prevCollapseAmt = 0; // v416 重開重置虛擬捲動殘留，免捲列表時內容跳動
           _collapseAmt = 0;
           _collapseAnchorY = window.scrollY || 0;
           _fb._expand.classList.add("open");
           _fb._clip.style.display = "";
+          if (!wasClosing) { _fb._sheet.scrollTop = 0; _sheetExpectedScroll = 0; } // clip 顯示後再歸零，隱藏時設定可能被 iOS 忽略（v416）
           _fb._sheet.style.opacity = "";
           if (_toolsInner) _toolsInner.classList.add("panel-open");
           if (!wasClosing) { curOpen.spacerH = 0; curOpen.ty = -9999; }
@@ -5423,7 +5424,7 @@
           _panelClosing = false;
           _panelOpening = false;
           stopPanelAnim();
-          _sheetVirtualScroll -= Math.min(_collapseAmt, _spacerSpace); _prevCollapseAmt = 0;
+          _sheetVirtualScroll = 0; _fb._sheet.scrollTop = 0; _sheetExpectedScroll = 0; _prevCollapseAmt = 0; // v416 關閉即清虛擬捲動殘留
           _collapseAmt = 0;
           _fb._clip.style.display = "none";
           _fb._expand.style.height = "0px";
@@ -6363,7 +6364,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v415</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v416</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
