@@ -423,6 +423,15 @@
      左右各留 16px 間隙。chip 初始內距仍 16px，橫捲時可碰邊。 */
   .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,52px)}
   .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0}
+  /* v411 工具列背景拆常駐層（修開關一次後背景變透明、邊線變細變色）：
+     搜尋區背景由 list-tools-inner::before 常駐，標籤區背景＋下邊線由
+     tag-slot::before 常駐（top 12px 以下，12px 以上歸搜尋區層），
+     面板背景＋下邊線由 clip 提供。三層同色同模糊，開關面板不再切換
+     工具列本身的 background/backdrop/border，關閉後必然回到原樣。
+     面板開啟時標籤背景淡出（clip 背景接手，不疊兩層變濃）。 */
+  .tag-slot::before{content:"";position:absolute;left:0;right:0;top:12px;bottom:-6px;z-index:-1;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);transition:opacity .34s cubic-bezier(.32,.72,.24,1);pointer-events:none}
+  .tag-slot.squeezed::before{opacity:0}
+  .tag-slot.bg-instant::before{transition:none}
   /* v407：開啟面板要推擠列表（v406 純覆蓋被否決），但捲動收起維持
      transform 雙向高效。做法：標籤槽下方留一段版面流間隔（高度＝
      面板高－標籤列高），開啟時長出把列表往下推、關閉時收回；
@@ -434,12 +443,16 @@
   /* v410 開／關過渡用 WAAPI（間隔高度＋面板位移同步 0.34s）：
      v409 CSS transition 版真機面板不出現，改 WAAPI 且終點先寫入
      inline style，動畫失敗／被取消時面板仍停在終點，不會消失。 */
-  .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px));height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none}
+  /* v411 消失邊際下移：clip 上緣在搜尋列下緣下方 12px，面板內捲動時
+     內容在此邊際消失，不再貼著搜尋元素；sheet padding-top 同步減 12，
+     第一列位置不變。clip 高度由 JS 依捲動收起量控制（見 applyCollapseVisual）：
+     下邊線隨收起上移、到原工具列下緣停止，內容持續上滑出。 */
+  .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px) + 12px);height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line)}
   .fb-expand.open .fb-expand-clip{display:block}
   /* 面板半透明由祖先工具列統一提供（v391，見下方 list-tools-inner）：
      搜尋列、間隙與面板同一層半透明模糊，不疊兩層變濃。
      面板內文維持原深色系（--ink/--muted/chip 原色），不改淺色。 */
-  .fb-sheet{max-height:min(36vh,350px);max-height:min(36svh,350px);overflow-y:auto;overscroll-behavior:contain;margin:0;padding:14px 16px 10px;scrollbar-width:none;pointer-events:auto;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);will-change:transform}
+  .fb-sheet{max-height:min(36vh,350px);max-height:min(36svh,350px);overflow-y:auto;overscroll-behavior:contain;margin:0;padding:2px 16px 10px;scrollbar-width:none;pointer-events:auto;background:transparent;will-change:transform}
   .fb-sheet::-webkit-scrollbar{display:none}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
@@ -489,12 +502,11 @@
      --bg 68%＋blur，搜尋列、面板間隙、面板透出程度一致；
      搜尋框與按鈕本身維持 --card 實色，文字可讀。 */
   /* v400：取消隨捲動收起／出現，工具列固定 sticky 不動（Yeh 真機回報不穩定） */
-  .list-tools-inner{position:relative;pointer-events:none;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);padding:14px 16px 6px;border-bottom:1px solid var(--line)}
+  .list-tools-inner{position:relative;pointer-events:none;padding:14px 16px 6px}
+  /* v411 搜尋區常駐背景層：搜尋列下緣（--panel-top）再往下 12px 到
+     面板消失邊際，開關面板都不切換；標籤區與面板背景見上方兩層。 */
+  .list-tools-inner::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(var(--panel-top,62px) + 12px);z-index:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);pointer-events:none}
   .list-tools:has(.list-tools-inner.panel-open){z-index:35}
-  /* 面板開啟時工具列半透明只留搜尋列高度（--panel-top 由 JS 量測），
-     以下由面板自己的半透明層覆蓋，不疊兩層變濃；工具列分隔線先隱藏，
-     改由面板下緣的線隨收起移動，關閉當下兩線位置對齊不跳。 */
-  .list-tools-inner.panel-open{background:linear-gradient(color-mix(in srgb,var(--bg) 68%,transparent) 0 var(--panel-top,62px),transparent var(--panel-top,62px));backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom-color:transparent}
   /* v403：標籤列絕對定位錨底淡出淡入，槽高明確歸零，
      padding 不殘留間隙（v402 grid 列殘留約 20px）。
      v404：槽不裁切（overflow visible），標籤列完整高度只改 opacity
@@ -4987,14 +4999,14 @@
     if (!_fb || !_fb._sheet) return;
     _fb._sheet.style.height = ""; // 先清固定高再量，內容變化時量到新高度
     if (_fb._sheet.offsetHeight) _collapseFull = _fb._sheet.offsetHeight;
-    if (_collapseFull) { _fb._clip.style.height = _collapseFull + "px"; _fb._sheet.style.height = _collapseFull + "px"; }
+    if (_collapseFull) { _fb._clip.style.height = (_collapseFull - Math.min(_collapseAmt, Math.max(0, _collapseFull - (_tagFullH || 0) + 6))) + "px"; _fb._sheet.style.height = _collapseFull + "px"; }
     var top = _fb.offsetTop + _fb._bar.offsetHeight;
     if (_toolsInner) {
       _toolsInner.style.setProperty("--panel-top", top + "px");
       _toolsInner.style.setProperty("--panel-full", _collapseFull + "px");
       _toolsInner.style.setProperty("--tag-h", (_tagFullH || 0) + "px");
     }
-    _spacerSpace = Math.max(0, _collapseFull - (_tagFullH || 0));
+    _spacerSpace = Math.max(0, _collapseFull - (_tagFullH || 0) + 6); // clip 上緣下移 12、工具列下內距 6：間隔＝面板高－標籤高＋6（v411）
     if (state.advOpen && !_panelAnim && !_panelOpening) _fb._expand.style.height = _spacerSpace + "px"; // 內容高度變化時間隔同步；開啟動畫待啟動時不可先設全高，否則推擠直接跳開無過渡（v408）
     if (_collapseAmt > _collapseFull) _collapseAmt = _collapseFull;
   }
@@ -5050,12 +5062,15 @@
   function applyCollapseVisual(){
     if (!_fb || !_fb._sheet) return;
     if (!_panelOpening && !_panelAnim) _fb._sheet.style.transform = _collapseAmt ? "translate3d(0," + (-_collapseAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
+    // v411 下邊線停在原工具列下緣：clip 高度只在收起量 <= 間隔時縮短
+    // （下邊線隨收起上移），之後高度固定、內容持續上滑出 clip 上緣。
+    if (_collapseFull && !_panelAnim) _fb._clip.style.height = (_collapseFull - Math.min(_collapseAmt, _spacerSpace)) + "px";
     var tags = _tagSlot && _tagSlot.firstElementChild;
     if (!tags) return;
     if (state.advOpen && _collapseAmt > 0 && _collapseFull && _tagFullH) {
       // 標籤列只在最後一段（面板剩餘高度 <= 標籤列全高、工具列快恢復）
       // 才淡入；完整型態、錨定下緣、只改 opacity，過渡停用免逐幀打架。
-      var prog = Math.max(0, Math.min(1, (_collapseAmt - (_collapseFull - _tagFullH)) / _tagFullH));
+      var prog = Math.max(0, Math.min(1, (_collapseAmt - _spacerSpace) / Math.max(1, _tagFullH - 6))); // 下邊線停住後才淡入（v411）
       tags.style.transition = "none";
       tags.style.opacity = String(prog);
     } else {
@@ -5215,7 +5230,7 @@
           // 列表可見位置與標籤列位置都不跳；只此一次，不逐幀補償。
           _panelClosing = false;
           stopPanelAnim();
-          if (_tagSlot) _tagSlot.classList.remove("squeezed");
+          if (_tagSlot) { _tagSlot.classList.add("bg-instant"); _tagSlot.classList.remove("squeezed"); requestAnimationFrame(function(){ _tagSlot.classList.remove("bg-instant"); }); } // 標籤背景即刻接手 clip 背景，同色同線不閃（v411）
           var comp = _fb._expand.offsetHeight;
           _fb._expand.style.height = "0px";
           _collapseAmt = 0;
@@ -6158,7 +6173,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v410</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v411</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
