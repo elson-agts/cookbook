@@ -52,7 +52,7 @@
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;transition:padding-top .34s cubic-bezier(.32,.72,.24,1),padding-bottom .34s cubic-bezier(.32,.72,.24,1)}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;transition:opacity .34s cubic-bezier(.32,.72,.24,1)}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}.tag-count{font-size:.78em;opacity:.62;margin-left:3px;font-weight:400}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -422,7 +422,7 @@
      tags 本身 margin 0；原 tags 負邊距被 tag-slot overflow:hidden 裁掉，
      左右各留 16px 間隙。chip 初始內距仍 16px，橫捲時可碰邊。 */
   .tag-slot{display:grid;grid-template-rows:1fr;overflow:hidden;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
-  .tag-slot>*{min-height:0}
+  .tag-slot>*{min-height:0;align-self:end}
   .tag-slot.squeezed{grid-template-rows:0fr;visibility:hidden;pointer-events:none;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s}
   .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1)}
   .fb-expand.open{grid-template-rows:1fr}
@@ -484,12 +484,14 @@
   .list-tools:has(.fb-expand.open){z-index:35}
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
-  /* 擠掉時標籤列上下 padding 同步動畫收至 0：不瞬間歸零（不上跳），
-     收完不殘留高度，面板下邊貼齊分隔線（v366 殘留 20px 的回歸修正） */
-  .tag-slot.squeezed .tags{padding-top:0;padding-bottom:0}
+  /* v402：標籤列消失／出現改淡出淡入，位置始終貼工具列下緣
+     （align-self:end 錨底，padding 不再收放，chip 不上下漂移） */
+  .tag-slot.squeezed .tags{opacity:0}
   /* v401：篩選面板隨頁面下捲同步收起（捲多少收多少），上捲同步展開，
      完全收完即關閉；搜尋工具列本身固定不動。收起期間關閉高度過渡，
-     高度直接跟捲動位置走，不做門檻動畫。標籤列依收起進度同步長回。 */
+     高度直接跟捲動位置走，不做門檻動畫。
+     v402：標籤列改淡入淡出貼下緣；捲動收起時面板剩標籤列高度的
+     最後一段才開始長回＋淡入（工具列高度快恢復時），之前不佔空位。 */
   .fb-expand.scroll-collapsing,.tag-slot.scroll-restoring,.list-tools-inner.scroll-collapsing{transition:none}
   .tag-slot.scroll-restoring{visibility:visible;pointer-events:none}
 </style>
@@ -4975,7 +4977,7 @@
     if (_tagSlot) {
       _tagSlot.style.height = ""; _tagSlot.classList.remove("scroll-restoring");
       var tags = _tagSlot.firstElementChild;
-      if (tags) { tags.style.paddingTop = ""; tags.style.paddingBottom = ""; }
+      if (tags) { tags.style.opacity = ""; }
     }
     if (_toolsInner) { _toolsInner.style.paddingBottom = ""; _toolsInner.classList.remove("scroll-collapsing"); }
   }
@@ -5002,7 +5004,7 @@
         _tagSlot.classList.add("scroll-restoring");
         _tagSlot.style.height = _tagFullH + "px";
         var tags0 = _tagSlot.firstElementChild;
-        if (tags0) { tags0.style.paddingTop = "14px"; tags0.style.paddingBottom = "6px"; }
+        if (tags0) { tags0.style.opacity = "1"; }
       }
       if (_toolsInner) { _toolsInner.classList.add("scroll-collapsing"); _toolsInner.style.paddingBottom = "6px"; }
       state.advOpen = false;
@@ -5015,18 +5017,20 @@
       return;
     }
     if (_collapseAmt <= 0) { clearCollapseStyles(); return; }
-    var prog = _collapseAmt / _collapseFull;
     _fb._expand.classList.add("scroll-collapsing");
     _fb._expand.style.height = (_collapseFull - _collapseAmt) + "px";
+    // 標籤列只在最後一段（面板剩餘高度 <= 標籤列全高、工具列高度
+    // 快恢復時）才長回並淡入；之前高度 0、不佔空位。位置錨底貼下緣。
+    var tagProg = _tagFullH ? Math.max(0, Math.min(1, (_collapseAmt - (_collapseFull - _tagFullH)) / _tagFullH)) : 0;
     if (_tagSlot && _tagFullH) {
       _tagSlot.classList.add("scroll-restoring");
-      _tagSlot.style.height = (prog * _tagFullH) + "px";
+      _tagSlot.style.height = (tagProg * _tagFullH) + "px";
       var tags = _tagSlot.firstElementChild;
-      if (tags) { tags.style.paddingTop = (prog * 14) + "px"; tags.style.paddingBottom = (prog * 6) + "px"; }
+      if (tags) { tags.style.opacity = String(tagProg); }
     }
     if (_toolsInner) {
       _toolsInner.classList.add("scroll-collapsing");
-      _toolsInner.style.paddingBottom = (prog * 6) + "px";
+      _toolsInner.style.paddingBottom = (tagProg * 6) + "px";
     }
   }
   window.addEventListener("scroll", function(){
@@ -6051,7 +6055,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v401</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v402</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
