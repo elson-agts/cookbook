@@ -469,12 +469,11 @@
      不用 CSS animation：render() 卸下再掛回工具列會讓 CSS 動畫重播，
      點任何篩選項目來源清單都閃一下（v372 修） */
   .fb-source-list{padding-top:2px;padding-bottom:6px}
-  /* 清除：浮在面板右上角，上緣貼齊面板內容上滑消失的裁切邊際
-     （fb-sheet margin-top 10px 處），面板捲動時固定不跟著捲，
-     只有面板開啟且已選篩選時出現；圓角矩形、底色同搜尋功能列（--bg 實色）、深色系文字（v389）、
-     icon＋文字（v387）。收起再點篩選 icon。 */
-  .fb-clear-all{position:absolute;top:10px;right:12px;z-index:36;display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;color:var(--ink);cursor:pointer}
-  .fb-clear-all svg{width:15px;height:15px;flex:none}
+  /* 清除篩選條件：數量列的藥丸按鈕，icon＋文字（v397）；
+     篩選面板內的「清除」同版移除，清除入口只留這一顆。 */
+  .clear-cond-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:999px;padding:5px 12px;margin:-4px 0;min-height:30px;font-size:13px;line-height:1.2;color:var(--accent);cursor:pointer;white-space:nowrap}
+  .clear-cond-btn svg{width:14px;height:14px;flex:none}
+  .clear-cond-btn:active{opacity:.7}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   /* 搜尋工具列與篩選面板同一半透明模糊（v391）：整條工具列一層
@@ -5155,17 +5154,7 @@
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
     clip.appendChild(sheet); expand.appendChild(clip);
-    var clear = document.createElement("button"); clear.className = "fb-clear-all"; clear.innerHTML = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M3 5h18l-7 8v5l-4 2v-7z'/><path d='m16.5 15.5 5 5M21.5 15.5l-5 5'/></svg>清除";
-    clear.style.display = "none";
-    clear.addEventListener("click", function(){
-      var hadFocus = document.activeElement === clear;
-      state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
-      state.platformExplicit = false;
-      state.tags = []; state.showCount = 30; render(); updateFilterBar();
-      if (hadFocus && _fb._adv) _fb._adv.focus({ preventScroll: true });
-    });
-    clip.appendChild(clear); // 面板右上角浮動
-    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet; _fb._clear = clear;
+    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._sheet = sheet;
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
         state.advOpen = false; updateFilterBar(); syncToolsState();
@@ -5211,7 +5200,6 @@
       if (state.advOpen) _tagSlot.setAttribute("aria-hidden", "true"); else _tagSlot.removeAttribute("aria-hidden");
       if ("inert" in _tagSlot) _tagSlot.inert = !!state.advOpen;
     }
-    if (_fb._clear) _fb._clear.style.display = (state.advOpen && fc > 0) ? "" : "none";
     if (!state.advOpen) return;
     // 局部更新：結構簽名只看選項集合（不含選取狀態）。選項沒變時只切換
     // chip 的選中態，不重建面板，捲動位置與焦點自然保留；選項集合改變
@@ -5468,7 +5456,6 @@
         if (String(n) !== c.dataset.fbTagCount) { c.dataset.fbTagCount = n; c.innerHTML = tagLabel(c.dataset.fbTag, counts); }
       }
     });
-    if (_fb._clear) _fb._clear.style.display = (state.advOpen && activeFilterCount() > 0) ? "" : "none";
     syncSource();
   }
   var _searchEl = null, _composing = false;
@@ -6122,7 +6109,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v396</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v397</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6844,10 +6831,10 @@
     var hasFilter = activeFilterCount() > 0 || !!state.query.trim();
     var metaText = hasFilter ? "符合條件 " + list.length + " 道" : "共 " + activeCount + " 道";
     var metaRow = $('<div class="meta" style="display:flex;justify-content:space-between;align-items:center"></div>');
-    var metaLeft = $('<span style="display:inline-flex;align-items:center;gap:4px"></span>');
+    var metaLeft = $('<span style="display:inline-flex;align-items:center;gap:8px"></span>');
     metaLeft.innerHTML = "<span>" + esc(metaText) + "</span>";
     if (hasFilter) {
-      var clearCondBtn = $('<button class="text-btn" type="button" style="min-height:36px;padding:6px 8px;margin:-6px 0;color:var(--accent);font-size:13px">清除篩選條件</button>');
+      var clearCondBtn = $('<button class="clear-cond-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/><path d="m16.5 15.5 5 5M21.5 15.5l-5 5"/></svg>清除篩選條件</button>');
       clearCondBtn.addEventListener("click", function(){
         state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
         state.platformExplicit = false;
