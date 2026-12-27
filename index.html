@@ -421,7 +421,7 @@
   /* 標籤列左右貼齊畫面邊緣（v395）：全寬由 tag-slot 負邊距達成，
      tags 本身 margin 0；原 tags 負邊距被 tag-slot overflow:hidden 裁掉，
      左右各留 16px 間隙。chip 初始內距仍 16px，橫捲時可碰邊。 */
-  .tag-slot{position:relative;overflow:hidden;margin:0 -16px;height:var(--tag-h,52px);transition:height .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
+  .tag-slot{position:relative;overflow:visible;margin:0 -16px;height:var(--tag-h,52px);transition:height .34s cubic-bezier(.32,.72,.24,1),visibility 0s}
   .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0}
   .tag-slot.squeezed{height:0;visibility:hidden;pointer-events:none;transition:height .34s cubic-bezier(.32,.72,.24,1),visibility 0s linear .34s}
   .fb-expand{display:grid;grid-template-rows:0fr;margin:0 -16px;transition:grid-template-rows .34s cubic-bezier(.32,.72,.24,1)}
@@ -485,7 +485,9 @@
   /* 展開時面板下邊貼齊工具列分隔線：拿掉工具列下內距與被擠掉標籤列的邊距 */
   .list-tools-inner:has(.fb-expand.open){padding-bottom:0}
   /* v403：標籤列絕對定位錨底淡出淡入，槽高明確歸零，
-     padding 不殘留間隙（v402 grid 列殘留約 20px） */
+     padding 不殘留間隙（v402 grid 列殘留約 20px）。
+     v404：槽不裁切（overflow visible），標籤列完整高度只改 opacity
+     淡入淡出，不被槽高裁成半截與面板重疊。 */
   .tag-slot.squeezed .tags{opacity:0}
   /* v401：篩選面板隨頁面下捲同步收起（捲多少收多少），上捲同步展開，
      完全收完即關閉；搜尋工具列本身固定不動。收起期間關閉高度過渡，
@@ -6056,7 +6058,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v403</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v404</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
