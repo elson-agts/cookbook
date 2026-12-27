@@ -6122,7 +6122,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v395</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v396</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6839,10 +6839,25 @@
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
     var activeCount = state.recipes.filter(function(r){ return !r.archived; }).length;
-    var metaText = "共 " + activeCount + " 道";
-    if (list.length !== activeCount) metaText += "・符合 " + list.length + " 道";
+    // 有篩選條件（進階／標籤／搜尋字）時只寫符合數，後面放清除按鈕；
+    // 清除一併清搜尋字，否則按了列表還回不去全部。無篩選維持「共 n 道」。
+    var hasFilter = activeFilterCount() > 0 || !!state.query.trim();
+    var metaText = hasFilter ? "符合條件 " + list.length + " 道" : "共 " + activeCount + " 道";
     var metaRow = $('<div class="meta" style="display:flex;justify-content:space-between;align-items:center"></div>');
-    metaRow.innerHTML = "<span>" + esc(metaText) + "</span>";
+    var metaLeft = $('<span style="display:inline-flex;align-items:center;gap:4px"></span>');
+    metaLeft.innerHTML = "<span>" + esc(metaText) + "</span>";
+    if (hasFilter) {
+      var clearCondBtn = $('<button class="text-btn" type="button" style="min-height:36px;padding:6px 8px;margin:-6px 0;color:var(--accent);font-size:13px">清除篩選條件</button>');
+      clearCondBtn.addEventListener("click", function(){
+        state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
+        state.platformExplicit = false;
+        state.tags = []; state.query = "";
+        if (_searchEl) _searchEl.value = "";
+        state.showCount = 30; render(); updateFilterBar();
+      });
+      metaLeft.appendChild(clearCondBtn);
+    }
+    metaRow.appendChild(metaLeft);
     var archUndoBtn = $('<button class="text-btn" style="min-height:36px;padding:6px 8px;margin:-6px -8px -6px 0">' + UNDO_ICON + '復原</button>');
     if (!hasArchiveUndo()) { archUndoBtn.style.visibility = "hidden"; archUndoBtn.style.pointerEvents = "none"; archUndoBtn.setAttribute("aria-hidden","true"); archUndoBtn.tabIndex = -1; }
     archUndoBtn.addEventListener("click", function(){ undoArchive(); });
