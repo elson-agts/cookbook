@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 P0 fixture 第二階段</title>
+<title>篩選面板 P0 fixture 第三階段 3a</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -53,7 +53,7 @@
   .sheet-content{padding:16px 16px 20px}
   .probe{position:absolute; visibility:hidden; pointer-events:none;
     height:min(36vh,350px); height:min(36svh,350px); width:1px}
-  .sheet.scrollable{overflow-y:auto; -webkit-overflow-scrolling:touch}
+  .sheet.scrollable{overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain}
   .sheet h2{font-size:13px; color:var(--muted); margin:14px 0 8px; font-weight:600}
   .sheet h2:first-child{margin-top:0}
   .chips{display:flex; flex-wrap:wrap; gap:8px}
@@ -72,8 +72,8 @@
 </head>
 <body class="blur">
 <header>
-  <h1>篩選面板 fixture 第二階段</h1>
-  <p>按鈕開關用 q 推擠；開啟後捲動列表用 c 同步收起（reserve 定格、雙向、慣性），c 到 D 後邊線停在標籤列下緣、內容淡出標籤淡入。部分收合按篩選為即時正式關閉（settle 下一階段）。</p>
+  <h1>篩選面板 fixture 第三階段 3a</h1>
+  <p>按鈕開關用 q 推擠；捲動列表用 c 同步收起（只計 sticky 後 effectiveY、1:1）。面板收起到一半停捲或碰面板，切原生 panel-scroll 可完整捲內容；再滑列表切回 transform 不跳。c 到 D 後淡出（settle 3b 未做），部分收合按篩選即時正式關閉。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -179,11 +179,14 @@ function measure(reason){
   sheet.style.height = sheetH + "px";
   clip.style.top = (SEARCH_H + GAP) + "px";
   maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  stickyStart = shell.offsetTop;
   renderCurrent();
 }
 
 /* ── 單一狀態控制器：q（按鈕）與 c（列表捲動）互斥 phase ── */
-var q = 0, target = 0, c = 0, lastY = 0, scrollRaf = 0;
+var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
+var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
+var panelScroll = 0, panelMode = "transform"; /* 3a：同一 contentScroll 座標，transform 與原生 panel-scroll 互斥交接 */
 var rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
 var forceReduced = false;
 var logRing = [], lastLogKey = "", lastReserve = -1;
@@ -196,17 +199,23 @@ function render(v){
   surface.style.height = v.edge + "px";
   clip.style.height = Math.max(0, v.edge - SEARCH_H - GAP) + "px";
   clip.style.visibility = v.panelOp > 0 ? "visible" : "hidden";
-  sheet.style.transform = "translateY(" + v.panelOffset + "px)";
+  if (panelMode === "native"){ /* 原生模式：sheet 高＝可見 clip 高＋GAP，位移歸零，不逐幀寫 scrollTop */
+    sheet.style.height = (Math.max(0, v.edge - SEARCH_H - GAP) + GAP) + "px";
+    sheet.style.transform = "translateY(0px)";
+  } else {
+    sheet.style.height = sheetH + "px";
+    sheet.style.transform = "translateY(" + v.panelOffset + "px)";
+  }
   sheet.style.opacity = String(v.panelOp);
   tagRow.style.opacity = String(v.tagOp);
   tagRow.style.visibility = v.tagOp > 0 ? "visible" : "hidden";
   tagRow.style.pointerEvents = v.tagUsable ? "" : "none";
   tagRow.setAttribute("aria-hidden", v.tagOp > 0 ? "false" : "true");
   if ("inert" in tagRow) tagRow.inert = !v.tagUsable;
-  /* inert 依 phase：motion 中不可操作；open idle（c=0）面板可內部捲動 */
-  var panelUsable = phase === "open" && c === 0 && v.panelOp > 0;
+  /* inert 依 phase：淡出段（f>0）不可操作；半收合（c<=D）保留 hit-test 供碰面板交接原生捲動 */
+  var panelUsable = v.panelUsable && v.panelOp > 0;
   if ("inert" in clip) clip.inert = !panelUsable;
-  sheet.classList.toggle("scrollable", panelUsable);
+  sheet.classList.toggle("scrollable", panelMode === "native");
   var key = phase + "|" + q.toFixed(2) + "|" + Math.round(c) + "|" + Math.round(v.edge);
   logRing.push(key); if (logRing.length > 100) logRing.shift();
   if (key !== lastLogKey){
@@ -214,44 +223,65 @@ function render(v){
     logEl.textContent = "phase=" + phase + " q=" + q.toFixed(2) + " c=" + Math.round(c) +
       "/" + Math.round(Dsnap) + " 底邊=" + Math.round(v.edge) + " reserve=" + Math.round(v.reserve) +
       " D=" + Math.round(Dsnap) + " 標籤=" + v.tagOp.toFixed(2) + " 面板=" + v.panelOp.toFixed(2) +
+      " eff=" + Math.round(lastEff) + " mode=" + panelMode + " s=" + Math.round(panelScroll) +
       (pendingGeometry ? " pendingGeo" : "") + " [" + measureLog + "]";
   }
 }
 function renderQ(v){
   q = v;
-  render({ reserve: Dsnap * q, edge: Bc + Dsnap * q, panelOffset: -Dsnap * (1 - q),
+  render({ reserve: Dsnap * q, edge: Bc + Dsnap * q, panelOffset: -(Dsnap * (1 - q) + panelScroll),
     tagOp: Math.max(0, 1 - q / 0.5),
-    panelOp: Math.max(0, Math.min(1, (q - 0.5) / 0.5)), tagUsable: phase === "closed" && q === 0 });
+    panelOp: Math.max(0, Math.min(1, (q - 0.5) / 0.5)), tagUsable: phase === "closed" && q === 0,
+    panelUsable: phase === "open" });
 }
 function renderC(){
   var m = Math.min(c, Dsnap), f = Dsnap >= 0 ? Math.max(0, Math.min(1, (c - Dsnap) / TAG_H)) : 1;
-  render({ reserve: Dsnap, edge: Bc + Dsnap - m, panelOffset: -m,
-    tagOp: Math.max(0, (f - 0.5) / 0.5), panelOp: Math.max(0, 1 - f / 0.5), tagUsable: f >= 1 });
+  render({ reserve: Dsnap, edge: Bc + Dsnap - m, panelOffset: -panelScroll,
+    tagOp: Math.max(0, (f - 0.5) / 0.5), panelOp: Math.max(0, 1 - f / 0.5), tagUsable: f >= 1,
+    panelUsable: f === 0 });
 }
 function renderCurrent(){ if (phase === "open" || phase === "scrolling") renderC(); else renderQ(q); }
 function clampedY(){ return Math.max(0, Math.min(maxScroll, window.scrollY)); }
+function effectiveY(){ return Math.max(0, clampedY() - stickyStart); }
+/* 3a 交接：進原生時 sheet 高改可見高、scrollTop=panelScroll，內容位置不變；
+   出原生時讀回 scrollTop、還原全高＋transform，同一座標不跳。只在模式進出讀寫。 */
+function enterNative(){
+  if (panelMode === "native" || c > Dsnap) return;
+  panelMode = "native";
+  renderC();
+  sheet.scrollTop = panelScroll;
+}
+function exitNative(){
+  if (panelMode !== "native") return;
+  panelScroll = sheet.scrollTop;
+  panelMode = "transform";
+}
 function finishOpen(){
   phase = "open"; c = 0;
   maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  lastY = clampedY(); /* baseline 用開啟完成當下真實 y */
-  renderC();
+  stickyStart = shell.offsetTop;
+  lastEff = effectiveY(); /* baseline 用開啟完成當下 effectiveY */
+  panelMode = "transform"; renderC(); enterNative();
 }
 function formalClose(compensate){
   generation++; cancelAnimationFrame(rafId);
+  cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer); /* 舊 scroll rAF 不得恢復已關面板 */
+  panelMode = "transform"; panelScroll = 0;
   if (clip.contains(document.activeElement)) btn.focus();
   var y = window.scrollY;
   phase = "closed"; target = 0; q = 0; c = 0;
   btn.setAttribute("aria-expanded", "false");
   renderQ(0); /* reserve 歸零回收 */
   if (compensate) window.scrollTo(0, Math.max(0, y - Dsnap));
-  lastY = clampedY();
+  lastEff = effectiveY();
   if (pendingGeometry){ pendingGeometry = false; measure("pending-applied"); }
 }
 function setTarget(t){
   if (t === 0 && (phase === "scrolling" || c > 0)){ formalClose(true); return; }
   if (t === 1 && phase === "closed"){ /* 只在真正 closed→opening 歸零，反向中途保留位置 */
-    sheet.scrollTop = 0; Dsnap = D; c = 0;
+    sheet.scrollTop = 0; panelScroll = 0; Dsnap = D; c = 0;
   }
+  exitNative(); cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer);
   target = t;
   phase = t === 1 ? "opening" : "closing";
   btn.setAttribute("aria-expanded", t === 1 ? "true" : "false");
@@ -276,17 +306,41 @@ function setTarget(t){
   };
   rafId = requestAnimationFrame(step);
 }
-/* 列表捲動收起：只累加有效 dy 到 c，reserve 定格、不讀 layout、不動 sheet scrollTop。
-   端點多餘 dy 不累積（lastY 永遠更新），反向立即展開、無死區；回彈以 clampedY 計。 */
-window.addEventListener("scroll", function(){
+/* 列表捲動收起：c 只累加 sticky 後 effectiveY 的 dy（1:1），reserve 定格。
+   panelScroll 隨 m 同量增減（夾 >=0：內容在頂時展開不露空白）；淡出段 m 定格、內容停住淡出。
+   停捲 160ms 或碰面板 → enterNative 半收合可完整捲；再滑列表先 exitNative 同座標接續。 */
+window.addEventListener("scroll", function(e){
+  if (e.target !== document) return; /* 面板原生捲動不算列表捲動 */
   if (phase !== "open" && phase !== "scrolling") return;
-  var y = clampedY(), dy = y - lastY;
-  lastY = y;
+  var eff = effectiveY(), dy = eff - lastEff;
+  lastEff = eff;
   if (dy === 0) return;
+  exitNative();
   phase = "scrolling";
+  var oldM = Math.min(c, Dsnap);
   c = Math.max(0, Math.min(Dsnap + TAG_H, c + dy));
-  if (!scrollRaf) scrollRaf = requestAnimationFrame(function(){ scrollRaf = 0; renderC(); });
+  var dm = Math.min(c, Dsnap) - oldM;
+  panelScroll = Math.max(0, panelScroll + dm);
+  var gen = generation;
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(function(){
+    scrollRaf = 0;
+    if (gen !== generation || (phase !== "open" && phase !== "scrolling")) return;
+    renderC();
+  });
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(function(){
+    if (gen !== generation || phase !== "scrolling" || c > Dsnap) return;
+    enterNative(); /* 停捲交接原生，半收合可捲回頂／底 */
+  }, 160);
 }, { passive: true });
+sheet.addEventListener("scroll", function(){
+  if (panelMode === "native") panelScroll = sheet.scrollTop;
+}, { passive: true });
+["pointerdown","wheel"].forEach(function(type){
+  clip.addEventListener(type, function(){
+    if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
+  }, { passive: true });
+});
 btn.addEventListener("click", function(){ setTarget(target === 1 ? 0 : 1); });
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && target === 1) setTarget(0);

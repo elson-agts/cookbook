@@ -2,7 +2,7 @@
 
 最後更新：2026-12-27（v416）
 
-篩選面板重構（issue #14，阿點 P0）：三邊界照推薦（淡出段正常 sticky、按住不 settle 放開才跑、短列表手動關閉）；隔離 fixture `fixture-filter.html`（持久 shell、單一 q、單一背景、開關推擠過渡底邊同速、長／短列表、連按、Esc、reduced motion、模糊 A/B）；阿點複查兩 P0 已修 fixture：`overflow-anchor:none` 中段推擠、兩段 opacity（標籤先淡出面板再淡入、隱藏層 inert）、log ring buffer，真機驗證 P0 第一階段通過（中段真推擠、兩段淡化）；第二階段 fixture 已接 c 捲動收起（D probe 快照、重開歸零時機、inert 依 phase、reserve 定格、雙向慣性、c=D 邊界後 f 淡出），待真機驗與阿點複查，淡出 settle 與面板交接下一階段，未整合正式版。
+篩選面板重構（issue #14，阿點 P0）：三邊界照推薦（淡出段正常 sticky、按住不 settle 放開才跑、短列表手動關閉）；隔離 fixture `fixture-filter.html`（持久 shell、單一 q、單一背景、開關推擠過渡底邊同速、長／短列表、連按、Esc、reduced motion、模糊 A/B）；阿點複查兩 P0 已修 fixture：`overflow-anchor:none` 中段推擠、兩段 opacity（標籤先淡出面板再淡入、隱藏層 inert）、log ring buffer，真機驗證 P0 第一階段通過（中段真推擠、兩段淡化）；第二階段 fixture 已接 c 捲動收起（D probe 快照、重開歸零時機、inert 依 phase、reserve 定格、雙向慣性、c=D 邊界後 f 淡出）；真機發現收起快過捲動（shell 未 sticky 前 2 倍速）與半收合面板不能捲，阿點定序先修座標再交接：fixture 已修 effectiveY 只計 sticky 後位移＋舊 scroll rAF generation guard，並接 3a 面板原生交接（停捲／碰面板切 native panel-scroll 半收合可完整捲、再滑列表同 contentScroll 座標切回 transform 不跳），待真機驗與阿點複查；3b 淡出 settle 未做，未整合正式版。
 
 這頁是「還有什麼沒做」的唯一索引。記錄方式（2026-12-25 定案）：
 
