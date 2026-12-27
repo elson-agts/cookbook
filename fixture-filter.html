@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>篩選面板 P0 fixture</title>
+<style>
+  :root{
+    --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
+    --line:#ddd3c2; --accent:#b4552d; --chip:#efe7d8;
+    --search-h:56px; --tag-h:52px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:auto}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+  header{padding:14px 16px 8px}
+  header h1{font-size:19px; margin:0 0 4px}
+  header p{margin:0; color:var(--muted); font-size:13px}
+  .controls{display:flex; flex-wrap:wrap; gap:8px; padding:10px 16px 14px}
+  .controls button{border:1px solid var(--line); background:var(--card); color:var(--ink);
+    border-radius:999px; padding:7px 13px; font-size:14px}
+  .controls button[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+
+  /* ── 持久 shell：永遠掛載，開關只改 q 推算出的值 ── */
+  .shell{position:sticky; top:0; z-index:10; height:calc(var(--search-h) + var(--tag-h))}
+  /* 單一背景層：一層半透明模糊＋下邊線，高度由 q 推算 */
+  .surface{position:absolute; left:0; right:0; top:0; z-index:0;
+    background:rgba(247,242,233,.68); border-bottom:1px solid var(--line)}
+  body.blur .surface{-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
+  .search-row{position:relative; z-index:3; height:var(--search-h);
+    display:flex; align-items:center; gap:10px; padding:8px 16px}
+  .search-box{flex:1; height:40px; border-radius:12px; background:var(--card);
+    border:1px solid var(--line); display:flex; align-items:center; padding:0 14px; color:var(--muted)}
+  .filter-btn{flex:none; width:44px; height:40px; border-radius:12px; border:1px solid var(--line);
+    background:var(--card); font-size:15px; color:var(--ink)}
+  .filter-btn[aria-expanded="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+
+  /* 標籤列：完整型態，只改 opacity，不縮高、不裁切 */
+  .tag-row{position:absolute; z-index:2; left:0; right:0; top:var(--search-h); height:var(--tag-h);
+    display:flex; align-items:center; gap:8px; padding:0 16px; overflow-x:auto; scrollbar-width:none}
+  .tag-row::-webkit-scrollbar{display:none}
+  .chip{flex:none; border:1px solid var(--line); background:var(--chip); color:var(--ink);
+    border-radius:999px; padding:6px 13px; font-size:14px; white-space:nowrap}
+  .chip.on{background:var(--accent); border-color:var(--accent); color:#fff}
+
+  /* 面板 clip：上緣在搜尋列下緣下方 12px（消失邊際），下緣由 q 推算 */
+  .clip{position:absolute; z-index:1; left:0; right:0; overflow:hidden; visibility:hidden}
+  /* sheet：高度固定（量測值），只改 transform；開啟完成後可內部捲動 */
+  .sheet{position:absolute; left:0; right:0; top:-12px; overflow:hidden; padding:16px 16px 20px;
+    will-change:transform}
+  .sheet.scrollable{overflow-y:auto; -webkit-overflow-scrolling:touch}
+  .sheet h2{font-size:13px; color:var(--muted); margin:14px 0 8px; font-weight:600}
+  .sheet h2:first-child{margin-top:0}
+  .chips{display:flex; flex-wrap:wrap; gap:8px}
+
+  /* 唯一推擠量：高度 = D × q */
+  .reserve{height:0}
+  main{padding:6px 16px 40px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:16px; margin:12px 0}
+  .card h3{margin:0 0 4px; font-size:17px}
+  .card p{margin:0; color:var(--muted); font-size:14px}
+  .log{position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom));
+    z-index:20; background:rgba(46,42,36,.92); color:#f3ead9; border-radius:12px;
+    padding:9px 13px; font:12px/1.6 ui-monospace,monospace; pointer-events:none}
+</style>
+</head>
+<body class="blur">
+<header>
+  <h1>篩選面板 P0 fixture</h1>
+  <p>單一 q 幾何：推擠量、背景底邊、面板下緣、標籤淡出全部由 q 推算。點「篩選」開關，連按、Esc、長／短列表、模糊開關都可試。</p>
+</header>
+<div class="controls">
+  <button id="btn-long" aria-pressed="true">長列表</button>
+  <button id="btn-short" aria-pressed="false">短列表</button>
+  <button id="btn-blur" aria-pressed="true">模糊開</button>
+  <button id="btn-motion" aria-pressed="false">強制減少動態</button>
+</div>
+
+<div class="shell" id="shell">
+  <div class="surface" id="surface"></div>
+  <div class="search-row">
+    <div class="search-box">搜尋食譜</div>
+    <button class="filter-btn" id="filter-btn" aria-expanded="false" aria-controls="clip">篩選</button>
+  </div>
+  <div class="tag-row" id="tag-row" aria-hidden="false"></div>
+  <div class="clip" id="clip">
+    <div class="sheet" id="sheet"></div>
+  </div>
+</div>
+<div class="reserve" id="reserve"></div>
+<main id="list"></main>
+<div class="log" id="log">q=0.00</div>
+
+<script>
+"use strict";
+/* ── 幾何模型（issue #14 P0）─────────────────────────────
+   Bc = 搜尋列 + 標籤列（關閉底邊）
+   Bo = Bc + D（完整開啟底邊），D = 面板內容高 − 標籤列高
+   唯一進度 q ∈ [0,1]，所有視覺由 q 推算：
+     reserve 高   = D × q              （列表被推下 D×q）
+     背景底邊     = Bc + D × q
+     clip 下緣    = Bc + D × q         （與背景、列表頂同速）
+     sheet 位移   = −D × (1 − q)       （sheet 底邊恆貼 clip 下緣）
+     標籤 opacity = 1 − q（完整型態，只淡出）
+   一個 rAF 排程；反向從目前 q 開始；generation 防交錯。 */
+var SEARCH_H = 56, TAG_H = 52, GAP = 12; /* GAP：消失邊際，clip 上緣在搜尋列下 12px */
+var Bc = SEARCH_H + TAG_H;
+
+var shell = document.getElementById("shell"),
+    surface = document.getElementById("surface"),
+    tagRow = document.getElementById("tag-row"),
+    clip = document.getElementById("clip"),
+    sheet = document.getElementById("sheet"),
+    reserve = document.getElementById("reserve"),
+    btn = document.getElementById("filter-btn"),
+    list = document.getElementById("list"),
+    logEl = document.getElementById("log");
+
+var GROUPS = [
+  ["來源", ["YouTube","Threads","Facebook","Instagram","部落格","家人分享"]],
+  ["收錄時間", ["今天","昨天","上週","上個月","去年","更早"]],
+  ["反應", ["喜歡","不喜歡","成功","再挑戰","太難了","下次煮"]],
+  ["標籤", ["雞肉","豬肉","牛肉","海鮮","蔬菜","湯品","煎","炒","燉","蒸","烤","台式","日式","家常","快速","宴客"]]
+];
+GROUPS.forEach(function(g){
+  var h = document.createElement("h2"); h.textContent = g[0]; sheet.appendChild(h);
+  var wrap = document.createElement("div"); wrap.className = "chips";
+  g[1].forEach(function(name){
+    var c = document.createElement("button"); c.className = "chip"; c.textContent = name;
+    c.addEventListener("click", function(){ c.classList.toggle("on"); }); /* 只 patch 自己，不重建 */
+    wrap.appendChild(c);
+  });
+  sheet.appendChild(wrap);
+});
+["全部","雞肉","湯品","快速","台式","家常","海鮮","燉","宴客","蔬菜"].forEach(function(name, i){
+  var c = document.createElement("button");
+  c.className = "chip" + (i === 0 ? " on" : ""); c.textContent = name;
+  c.addEventListener("click", function(){ c.classList.toggle("on"); });
+  tagRow.appendChild(c);
+});
+
+function renderList(n){
+  list.textContent = "";
+  for (var i = 1; i <= n; i++){
+    var card = document.createElement("article"); card.className = "card";
+    var h = document.createElement("h3"); h.textContent = "食譜 " + i;
+    var p = document.createElement("p");
+    p.textContent = "第一張卡的頂邊應該與面板下緣、背景邊線全程同速移動。";
+    card.appendChild(h); card.appendChild(p); list.appendChild(card);
+  }
+}
+renderList(30);
+
+/* 量測：面板內容高（上限 36svh／350px，與正式版一致） */
+var D = 0, sheetH = 0;
+function measure(){
+  var cap = Math.min(window.innerHeight * 0.36, 350);
+  sheetH = Math.max(TAG_H + 40, Math.min(sheet.scrollHeight, cap));
+  D = sheetH - TAG_H;
+  sheet.style.height = sheetH + "px";
+  clip.style.top = (SEARCH_H + GAP) + "px";
+  apply(q);
+}
+
+/* ── 單一狀態控制器 ── */
+var q = 0, target = 0, rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
+var forceReduced = false;
+function reducedMotion(){
+  return forceReduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function apply(v){
+  q = v;
+  var bottom = Bc + D * q;                       /* 背景／clip／列表頂共用底邊 */
+  reserve.style.height = (D * q) + "px";
+  surface.style.height = bottom + "px";
+  clip.style.height = Math.max(0, bottom - SEARCH_H - GAP) + "px";
+  clip.style.visibility = q > 0 ? "visible" : "hidden";
+  sheet.style.transform = "translateY(" + (-D * (1 - q)) + "px)";
+  tagRow.style.opacity = String(1 - q);
+  tagRow.style.pointerEvents = q > 0.5 ? "none" : "";
+  tagRow.setAttribute("aria-hidden", q > 0.5 ? "true" : "false");
+  sheet.classList.toggle("scrollable", q === 1);
+  logEl.textContent = "q=" + q.toFixed(2) + " 底邊=" + Math.round(bottom) +
+    "px 推擠=" + Math.round(D * q) + "px D=" + Math.round(D) + "px";
+}
+function setTarget(t){
+  target = t;
+  btn.setAttribute("aria-expanded", t === 1 ? "true" : "false");
+  var gen = ++generation;
+  cancelAnimationFrame(rafId);
+  if (reducedMotion() || q === t){ apply(t); return; }
+  animFrom = q; animStart = performance.now();
+  animDur = Math.max(90, 340 * Math.abs(t - q));
+  var step = function(now){
+    if (gen !== generation) return;              /* 舊動畫不接手 */
+    var p = Math.min(1, (now - animStart) / animDur);
+    var e = 1 - Math.pow(1 - p, 3);              /* easeOutCubic */
+    apply(animFrom + (t - animFrom) * e);
+    if (p < 1) rafId = requestAnimationFrame(step);
+  };
+  rafId = requestAnimationFrame(step);
+}
+btn.addEventListener("click", function(){ setTarget(target === 1 ? 0 : 1); });
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape" && target === 1) setTarget(0);
+});
+
+/* 控制項 */
+function press(id, on){
+  var el = document.getElementById(id);
+  el.setAttribute("aria-pressed", on ? "true" : "false");
+  return el;
+}
+document.getElementById("btn-long").addEventListener("click", function(){
+  press("btn-long", true); press("btn-short", false); renderList(30);
+});
+document.getElementById("btn-short").addEventListener("click", function(){
+  press("btn-long", false); press("btn-short", true); renderList(3);
+});
+document.getElementById("btn-blur").addEventListener("click", function(){
+  var on = document.body.classList.toggle("blur");
+  press("btn-blur", on).textContent = on ? "模糊開" : "模糊關";
+});
+document.getElementById("btn-motion").addEventListener("click", function(){
+  forceReduced = !forceReduced; press("btn-motion", forceReduced);
+  if (forceReduced) setTarget(target);           /* 立即落點 */
+});
+var resizeTimer = 0;
+window.addEventListener("resize", function(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(measure, 120);        /* 動畫中不量測，停下再量 */
+});
+measure();
+</script>
+</body>
+</html>
