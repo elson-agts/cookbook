@@ -5009,14 +5009,13 @@
   var _collapseAnchorY = 0, _collapseRaf = false, _scrollClosing = false, _panelAnim = null, _panelClosing = false, _panelOpening = false;
   // v413：淡出段停止捲動自動跑完漸變；面板收到中途暫停時轉內部捲動模式
   var _collapseDir = 1, _scrollStopTimer = null, _fadeFinishing = false, _fadeFinishRaf = null, _fadeFinishY = 0;
-  var _sheetInternal = false, _sheetIntAmt = 0, _sheetIntBase = 0, _sheetIntConv = 0, _sheetIntPauseY = 0;
+  var _sheetInternal = false, _sheetVirtualScroll = 0, _sheetExpectedScroll = -1, _prevCollapseAmt = 0; // v414 統一內部捲動模型
   function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function syncPanelGeometry(){
     if (!_fb || !_fb._sheet) return;
-    if (_sheetInternal) { exitSheetInternal(); _collapseAnchorY = (window.scrollY || 0) - _collapseAmt; scheduleScrollStop(); } // 量測前先轉回位移模式（視覺不變），量完由暫停偵測再轉回內部捲動
-    _fb._sheet.style.height = ""; // 先清固定高再量，內容變化時量到新高度
+    _fb._sheet.style.height = ""; // 先清固定高再量，內容變化時量到新高度（v414 不轉模式，虛擬捲動量保留）
     if (_fb._sheet.offsetHeight) _collapseFull = _fb._sheet.offsetHeight;
-    if (_collapseFull) { _fb._clip.style.height = (_collapseFull - Math.min(_collapseAmt, Math.max(0, _collapseFull - (_tagFullH || 0) + 6))) + "px"; _fb._sheet.style.height = _collapseFull + "px"; }
+    if (_collapseFull) { var _clipH0 = _collapseFull - Math.min(_collapseAmt, Math.max(0, _collapseFull - (_tagFullH || 0) + 6)); _fb._clip.style.height = _clipH0 + "px"; _fb._sheet.style.height = ((state.advOpen && _collapseAmt > 0) ? _clipH0 : _collapseFull) + "px"; if (state.advOpen && _collapseAmt > 0) { _fb._sheet.scrollTop = _sheetVirtualScroll; _sheetExpectedScroll = _fb._sheet.scrollTop; } }
     var top = _fb.offsetTop + _fb._bar.offsetHeight;
     _panelTop = top;
     if (_toolsInner) {
@@ -5068,7 +5067,7 @@
       _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
       _fb._sheet.style.opacity = "";
       syncToolsBg();
-      _collapseAnchorY = window.scrollY || 0; // 動畫後重新錨定，捲動收起從現在算
+      _prevCollapseAmt = _collapseAmt; _collapseAnchorY = window.scrollY || 0; // 動畫後重新錨定，捲動收起從現在算
       if (!state.advOpen && _panelClosing) { _panelClosing = false; updateFilterBar(); }
     };
     if (reducedMotion() || !_fb._expand.animate || Math.abs(toSpacerH - fromSpacerH) < 1 && Math.abs(toTy - fromTy) < 1) { settle(); return; }
@@ -5087,12 +5086,22 @@
     // v412 上滑關閉最後一段：下邊線到原工具列下緣停止（不變），
     // 內容也停止上滑（位移停在間隔量）、改淡出，標籤列同步淡入。
     var fadeProg = (_collapseFull && _tagFullH) ? Math.max(0, Math.min(1, (_collapseAmt - _spacerSpace) / Math.max(1, _tagFullH - 6))) : 0;
-    if (!_panelOpening && !_panelAnim && !_sheetInternal) {
-      var tyAmt = Math.min(_collapseAmt, _spacerSpace);
-      _fb._sheet.style.transform = tyAmt ? "translate3d(0," + (-tyAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
+    if (!_panelOpening && !_panelAnim && _collapseFull) {
+      // v414 統一模型：sheet 高度恆等於可見 clip 高，收起量變化以
+      // scrollTop 同量增減呈現（內容與下邊線同速）；面板內捲動只改
+      // 虛擬捲動量、不改收起量，之後頁面捲動接續不需模式轉換、不跳。
+      var clipH = _collapseFull - Math.min(_collapseAmt, _spacerSpace);
+      var moveDelta = Math.min(_collapseAmt, _spacerSpace) - Math.min(_prevCollapseAmt, _spacerSpace);
+      _sheetVirtualScroll += moveDelta;
+      _prevCollapseAmt = _collapseAmt;
+      _fb._clip.style.height = clipH + "px";
+      _fb._sheet.style.height = clipH + "px";
+      _fb._sheet.style.transform = "";
       _fb._sheet.style.opacity = fadeProg ? String(1 - fadeProg) : "";
+      _fb._sheet.scrollTop = _sheetVirtualScroll;
+      _sheetExpectedScroll = _fb._sheet.scrollTop;
+      _sheetInternal = _collapseAmt > 0;
     }
-    if (_collapseFull && !_panelAnim) _fb._clip.style.height = (_collapseFull - Math.min(_collapseAmt, _spacerSpace)) + "px";
     syncToolsBg();
     var tags = _tagSlot && _tagSlot.firstElementChild;
     if (!tags) return;
@@ -5116,28 +5125,13 @@
   // 位移模式時以等效收起量接續（夾在 0 與間隔之間，超出部分留在
   // scrollTop），頁面再捲動時不跳。
   function enterSheetInternal(){
-    if (_sheetInternal || !_fb || !_fb._sheet || !state.advOpen) return;
-    if (!_collapseFull || _collapseAmt <= 0 || _collapseAmt > _spacerSpace) return;
-    _sheetIntAmt = _collapseAmt;
-    _sheetIntBase = _fb._sheet.scrollTop;
-    _sheetIntPauseY = window.scrollY || 0;
-    _fb._sheet.style.height = (_collapseFull - _collapseAmt) + "px";
-    _fb._sheet.style.transform = "";
-    _fb._sheet.style.opacity = "";
-    _fb._sheet.scrollTop = _sheetIntBase + _collapseAmt;
-    _sheetIntConv = _fb._sheet.scrollTop;
-    _sheetInternal = true;
+    // v414 已是統一內部捲動模型（sheet 高＝可見高），暫停／碰面板
+    // 不需轉換，直接同步視覺即可完整捲回頂部與底部。
+    if (!state.advOpen || !_collapseFull) return;
+    applyCollapseVisual();
   }
   function exitSheetInternal(){
-    if (!_sheetInternal) return { amt: _collapseAmt, pauseY: window.scrollY || 0 };
-    var raw = _sheetIntAmt + (_fb._sheet.scrollTop - _sheetIntConv);
-    var amt = Math.max(0, Math.min(_spacerSpace, raw));
-    var base = Math.max(0, _fb._sheet.scrollTop - amt);
-    _sheetInternal = false;
-    _fb._sheet.style.height = _collapseFull + "px";
-    _fb._sheet.scrollTop = base;
-    _collapseAmt = amt;
-    return { amt: amt, pauseY: _sheetIntPauseY };
+    return { amt: _collapseAmt, pauseY: window.scrollY || 0 };
   }
   function closePanelFromScroll(){
     _collapseAmt = _collapseFull;
@@ -5191,7 +5185,8 @@
   }
   function onScrollStop(){
     _scrollStopTimer = null;
-    if (!state.advOpen || state.view !== "list" || _panelAnim || _panelOpening || _fadeFinishing) return;
+    if (_panelAnim || _panelOpening) { scheduleScrollStop(); return; } // v414 動畫中先不跑，稍後再檢查，不漏掉停捲
+    if (!state.advOpen || state.view !== "list" || _fadeFinishing) return;
     if (_collapseAmt > _spacerSpace && _collapseAmt < _collapseFull) startFadeFinish();
     else if (_collapseAmt > 0 && _collapseAmt <= _spacerSpace) enterSheetInternal();
   }
@@ -5202,6 +5197,8 @@
   function resetCollapse(){
     stopFadeFinish();
     _sheetInternal = false;
+    _sheetVirtualScroll -= Math.min(_collapseAmt, _spacerSpace);
+    _prevCollapseAmt = 0;
     _collapseAmt = 0;
     _collapseAnchorY = window.scrollY || 0;
     stopPanelAnim();
@@ -5218,14 +5215,7 @@
       if (Math.abs(y - _fadeFinishY) <= 2) return; // 漸變自動跑完中，捲動位置沒變不接手
       stopFadeFinish(); // 使用者再捲動：取消自動跑完，回到跟手
     }
-    var amt;
-    if (_sheetInternal) {
-      var ex = exitSheetInternal(); // 面板內捲動位置換算等效收起量，再加頁面捲動量
-      amt = ex.amt + (y - ex.pauseY);
-      _collapseAnchorY = y - amt;
-    } else {
-      amt = y - _collapseAnchorY;
-    }
+    var amt = y - _collapseAnchorY; // v414 面板內捲動不改收起量，錨點不變，接續頁面捲動不跳
     if (amt > _collapseAmt) _collapseDir = 1;
     else if (amt < _collapseAmt) _collapseDir = -1;
     if (amt <= 0) {
@@ -5239,6 +5229,7 @@
     if (amt >= _collapseFull) { closePanelFromScroll(); return; }
     _collapseAmt = amt;
     applyCollapseVisual();
+    scheduleScrollStop(); // v414 amt 更新後再排停捲檢查，免計時先於 rAF 觸發而漏跑淡出
   }
   window.addEventListener("scroll", function(e){
     if (e.target && e.target !== document && e.target !== window) return; // 面板內部捲動不算頁面捲動
@@ -5248,6 +5239,9 @@
     _collapseRaf = true;
     requestAnimationFrame(applyCollapse);
   }, { passive: true });
+  // v414 停捲多重觸發：scrollend／手指離開也排檢查，淡出段必跑完
+  window.addEventListener("scrollend", function(){ if (state.advOpen && state.view === "list") scheduleScrollStop(); }, { passive: true });
+  window.addEventListener("touchend", function(){ if (state.advOpen && state.view === "list") scheduleScrollStop(); }, { passive: true });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -5299,7 +5293,7 @@
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
     clip.appendChild(sheet); expand.appendChild(clip);
-    sheet.addEventListener("pointerdown", function(){ enterSheetInternal(); }, { passive: true }); // 中途暫停時碰面板先轉內部捲動，完整可捲（v413）
+    sheet.addEventListener("scroll", function(){ if (Math.abs(sheet.scrollTop - _sheetExpectedScroll) > 1) { _sheetVirtualScroll = sheet.scrollTop; _sheetExpectedScroll = sheet.scrollTop; } }, { passive: true }); // v414 面板內捲動只更新虛擬捲動量，不改收起量
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._clip = clip; _fb._sheet = sheet;
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
@@ -5343,6 +5337,7 @@
           var wasClosing = _panelClosing;
           _panelClosing = false;
           var curOpen = cancelPanelAnim();
+          _sheetVirtualScroll = _fb._sheet.scrollTop; _sheetExpectedScroll = _fb._sheet.scrollTop; _prevCollapseAmt = 0;
           _collapseAmt = 0;
           _collapseAnchorY = window.scrollY || 0;
           _fb._expand.classList.add("open");
@@ -5381,6 +5376,7 @@
           _panelClosing = false;
           _panelOpening = false;
           stopPanelAnim();
+          _sheetVirtualScroll -= Math.min(_collapseAmt, _spacerSpace); _prevCollapseAmt = 0;
           _collapseAmt = 0;
           _fb._clip.style.display = "none";
           _fb._expand.style.height = "0px";
@@ -6320,7 +6316,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v413</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v414</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
