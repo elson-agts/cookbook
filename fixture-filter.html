@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 P0 fixture</title>
+<title>篩選面板 P0 fixture 第二階段</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -48,8 +48,11 @@
   /* 面板 clip：上緣在搜尋列下緣下方 12px（消失邊際），下緣由 q 推算 */
   .clip{position:absolute; z-index:1; left:0; right:0; overflow:hidden; visibility:hidden}
   /* sheet：高度固定（量測值），只改 transform；開啟完成後可內部捲動 */
-  .sheet{position:absolute; left:0; right:0; top:-12px; overflow:hidden; padding:16px 16px 20px;
+  .sheet{position:absolute; left:0; right:0; top:-12px; overflow:hidden;
     will-change:transform}
+  .sheet-content{padding:16px 16px 20px}
+  .probe{position:absolute; visibility:hidden; pointer-events:none;
+    height:min(36vh,350px); height:min(36svh,350px); width:1px}
   .sheet.scrollable{overflow-y:auto; -webkit-overflow-scrolling:touch}
   .sheet h2{font-size:13px; color:var(--muted); margin:14px 0 8px; font-weight:600}
   .sheet h2:first-child{margin-top:0}
@@ -69,8 +72,8 @@
 </head>
 <body class="blur">
 <header>
-  <h1>篩選面板 P0 fixture</h1>
-  <p>單一 q 幾何：推擠量、背景底邊、面板下緣、標籤先淡出、面板再淡入全部由 q 推算。點「篩選」開關，連按、Esc、長／短列表、模糊開關都可試。</p>
+  <h1>篩選面板 fixture 第二階段</h1>
+  <p>按鈕開關用 q 推擠；開啟後捲動列表用 c 同步收起（reserve 定格、雙向、慣性），c 到 D 後邊線停在標籤列下緣、內容淡出標籤淡入。部分收合按篩選為即時正式關閉（settle 下一階段）。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -87,7 +90,7 @@
   </div>
   <div class="tag-row" id="tag-row" aria-hidden="false"></div>
   <div class="clip" id="clip">
-    <div class="sheet" id="sheet"></div>
+    <div class="sheet" id="sheet"><div class="sheet-content" id="sheet-content"></div></div><div class="probe" id="probe"></div>
   </div>
 </div>
 <div class="reserve" id="reserve"></div>
@@ -116,6 +119,8 @@ var shell = document.getElementById("shell"),
     tagRow = document.getElementById("tag-row"),
     clip = document.getElementById("clip"),
     sheet = document.getElementById("sheet"),
+    sheetContent = document.getElementById("sheet-content"),
+    probe = document.getElementById("probe"),
     reserve = document.getElementById("reserve"),
     btn = document.getElementById("filter-btn"),
     list = document.getElementById("list"),
@@ -128,14 +133,14 @@ var GROUPS = [
   ["標籤", ["雞肉","豬肉","牛肉","海鮮","蔬菜","湯品","煎","炒","燉","蒸","烤","台式","日式","家常","快速","宴客"]]
 ];
 GROUPS.forEach(function(g){
-  var h = document.createElement("h2"); h.textContent = g[0]; sheet.appendChild(h);
+  var h = document.createElement("h2"); h.textContent = g[0]; sheetContent.appendChild(h);
   var wrap = document.createElement("div"); wrap.className = "chips";
   g[1].forEach(function(name){
     var c = document.createElement("button"); c.className = "chip"; c.textContent = name;
     c.addEventListener("click", function(){ c.classList.toggle("on"); }); /* 只 patch 自己，不重建 */
     wrap.appendChild(c);
   });
-  sheet.appendChild(wrap);
+  sheetContent.appendChild(wrap);
 });
 ["全部","雞肉","湯品","快速","台式","家常","海鮮","燉","宴客","蔬菜"].forEach(function(name, i){
   var c = document.createElement("button");
@@ -156,72 +161,132 @@ function renderList(n){
 }
 renderList(30);
 
-/* 量測：面板內容高（上限 36svh／350px，與正式版一致） */
-var D = 0, sheetH = 0;
-function measure(){
-  var cap = Math.min(window.innerHeight * 0.36, 350);
-  sheetH = Math.max(TAG_H + 40, Math.min(sheet.scrollHeight, cap));
-  D = sheetH - TAG_H;
+/* 量測：CSS probe min(36svh,350px) 為唯一 cap 來源；內容量自然高度 wrapper。
+   一次手勢／動畫只用一份 D 快照（Dsnap）；同寬 resize（工具列伸縮）不改 D，
+   寬度變化標記 pendingGeometry，回到 closed 才套用。 */
+var D = 0, Dsnap = 0, sheetH = 0, capH = 0, contentH = 0, maxScroll = 0;
+var phase = "closed"; /* closed|opening|open|scrolling|closing */
+var pendingGeometry = false, lastWidth = window.innerWidth, measureLog = "";
+function measure(reason){
+  capH = probe.offsetHeight;
+  contentH = sheetContent.offsetHeight;
+  sheetH = Math.min(contentH, capH);
+  var newD = Math.max(0, sheetH - TAG_H);
+  measureLog = reason + " probe=" + Math.round(capH) + " content=" + Math.round(contentH) +
+    " innerH=" + window.innerHeight;
+  if (phase !== "closed"){ pendingGeometry = true; return; }
+  D = newD; Dsnap = D;
   sheet.style.height = sheetH + "px";
   clip.style.top = (SEARCH_H + GAP) + "px";
-  apply(q);
+  maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  renderCurrent();
 }
 
-/* ── 單一狀態控制器 ── */
-var q = 0, target = 0, rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
+/* ── 單一狀態控制器：q（按鈕）與 c（列表捲動）互斥 phase ── */
+var q = 0, target = 0, c = 0, lastY = 0, scrollRaf = 0;
+var rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
 var forceReduced = false;
-var logRing = [], lastLogQ = -1;
+var logRing = [], lastLogKey = "", lastReserve = -1;
 function reducedMotion(){
   return forceReduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-function apply(v){
-  q = v;
-  var bottom = Bc + D * q;                       /* 背景／clip／列表頂共用底邊 */
-  reserve.style.height = (D * q) + "px";
-  surface.style.height = bottom + "px";
-  clip.style.height = Math.max(0, bottom - SEARCH_H - GAP) + "px";
-  /* 兩段 opacity：先標籤完整淡出，再面板淡入，兩層不同時可見 */
-  var tagOp = Math.max(0, 1 - q / 0.5);
-  var panelOp = Math.max(0, Math.min(1, (q - 0.5) / 0.5));
-  clip.style.visibility = panelOp > 0 ? "visible" : "hidden";
-  sheet.style.transform = "translateY(" + (-D * (1 - q)) + "px)";
-  sheet.style.opacity = String(panelOp);
-  tagRow.style.opacity = String(tagOp);
-  tagRow.style.visibility = tagOp > 0 ? "visible" : "hidden";
-  tagRow.style.pointerEvents = q > 0 ? "none" : "";
-  tagRow.setAttribute("aria-hidden", q > 0 ? "true" : "false");
-  if ("inert" in tagRow) tagRow.inert = q > 0;
-  if ("inert" in clip) clip.inert = q < 1;
-  sheet.classList.toggle("scrollable", q === 1);
-  /* log ring buffer：每幀只寫陣列，DOM 顯示節流（q 變化 ≥0.01 或到端點） */
-  logRing.push({q:q, bottom:bottom});
-  if (logRing.length > 100) logRing.shift();
-  if (Math.abs(q - lastLogQ) >= 0.01 || q === 0 || q === 1){
-    lastLogQ = q;
-    logEl.textContent = "q=" + q.toFixed(2) + " 底邊=" + Math.round(bottom) +
-      "px 推擠=" + Math.round(D * q) + "px D=" + Math.round(D) +
-      "px 標籤=" + tagOp.toFixed(2) + " 面板=" + panelOp.toFixed(2) +
-      " log=" + logRing.length + "/100";
+/* 統一 renderer：reserve 只在值改變時寫入（捲動收起期間定格 D，不逐幀寫） */
+function render(v){
+  if (v.reserve !== lastReserve){ reserve.style.height = v.reserve + "px"; lastReserve = v.reserve; }
+  surface.style.height = v.edge + "px";
+  clip.style.height = Math.max(0, v.edge - SEARCH_H - GAP) + "px";
+  clip.style.visibility = v.panelOp > 0 ? "visible" : "hidden";
+  sheet.style.transform = "translateY(" + v.panelOffset + "px)";
+  sheet.style.opacity = String(v.panelOp);
+  tagRow.style.opacity = String(v.tagOp);
+  tagRow.style.visibility = v.tagOp > 0 ? "visible" : "hidden";
+  tagRow.style.pointerEvents = v.tagUsable ? "" : "none";
+  tagRow.setAttribute("aria-hidden", v.tagOp > 0 ? "false" : "true");
+  if ("inert" in tagRow) tagRow.inert = !v.tagUsable;
+  /* inert 依 phase：motion 中不可操作；open idle（c=0）面板可內部捲動 */
+  var panelUsable = phase === "open" && c === 0 && v.panelOp > 0;
+  if ("inert" in clip) clip.inert = !panelUsable;
+  sheet.classList.toggle("scrollable", panelUsable);
+  var key = phase + "|" + q.toFixed(2) + "|" + Math.round(c) + "|" + Math.round(v.edge);
+  logRing.push(key); if (logRing.length > 100) logRing.shift();
+  if (key !== lastLogKey){
+    lastLogKey = key;
+    logEl.textContent = "phase=" + phase + " q=" + q.toFixed(2) + " c=" + Math.round(c) +
+      "/" + Math.round(Dsnap) + " 底邊=" + Math.round(v.edge) + " reserve=" + Math.round(v.reserve) +
+      " D=" + Math.round(Dsnap) + " 標籤=" + v.tagOp.toFixed(2) + " 面板=" + v.panelOp.toFixed(2) +
+      (pendingGeometry ? " pendingGeo" : "") + " [" + measureLog + "]";
   }
 }
+function renderQ(v){
+  q = v;
+  render({ reserve: Dsnap * q, edge: Bc + Dsnap * q, panelOffset: -Dsnap * (1 - q),
+    tagOp: Math.max(0, 1 - q / 0.5),
+    panelOp: Math.max(0, Math.min(1, (q - 0.5) / 0.5)), tagUsable: phase === "closed" && q === 0 });
+}
+function renderC(){
+  var m = Math.min(c, Dsnap), f = Dsnap >= 0 ? Math.max(0, Math.min(1, (c - Dsnap) / TAG_H)) : 1;
+  render({ reserve: Dsnap, edge: Bc + Dsnap - m, panelOffset: -m,
+    tagOp: Math.max(0, (f - 0.5) / 0.5), panelOp: Math.max(0, 1 - f / 0.5), tagUsable: f >= 1 });
+}
+function renderCurrent(){ if (phase === "open" || phase === "scrolling") renderC(); else renderQ(q); }
+function clampedY(){ return Math.max(0, Math.min(maxScroll, window.scrollY)); }
+function finishOpen(){
+  phase = "open"; c = 0;
+  maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  lastY = clampedY(); /* baseline 用開啟完成當下真實 y */
+  renderC();
+}
+function formalClose(compensate){
+  generation++; cancelAnimationFrame(rafId);
+  if (clip.contains(document.activeElement)) btn.focus();
+  var y = window.scrollY;
+  phase = "closed"; target = 0; q = 0; c = 0;
+  btn.setAttribute("aria-expanded", "false");
+  renderQ(0); /* reserve 歸零回收 */
+  if (compensate) window.scrollTo(0, Math.max(0, y - Dsnap));
+  lastY = clampedY();
+  if (pendingGeometry){ pendingGeometry = false; measure("pending-applied"); }
+}
 function setTarget(t){
-  if (t === 1 && target === 0) sheet.scrollTop = 0; /* 重開從頂部，規則明定 */
+  if (t === 0 && (phase === "scrolling" || c > 0)){ formalClose(true); return; }
+  if (t === 1 && phase === "closed"){ /* 只在真正 closed→opening 歸零，反向中途保留位置 */
+    sheet.scrollTop = 0; Dsnap = D; c = 0;
+  }
   target = t;
+  phase = t === 1 ? "opening" : "closing";
   btn.setAttribute("aria-expanded", t === 1 ? "true" : "false");
+  if (t === 0 && clip.contains(document.activeElement)) btn.focus();
   var gen = ++generation;
   cancelAnimationFrame(rafId);
-  if (reducedMotion() || q === t){ apply(t); return; }
+  if (reducedMotion() || q === t){
+    renderQ(t);
+    if (t === 1) finishOpen(); else formalClose(false);
+    return;
+  }
   animFrom = q; animStart = performance.now();
   animDur = Math.max(90, 340 * Math.abs(t - q));
   var step = function(now){
-    if (gen !== generation) return;              /* 舊動畫不接手 */
+    if (gen !== generation) return;
     var p = Math.min(1, (now - animStart) / animDur);
-    var e = 1 - Math.pow(1 - p, 3);              /* easeOutCubic */
-    apply(animFrom + (t - animFrom) * e);
+    var e = 1 - Math.pow(1 - p, 3);
+    renderQ(animFrom + (t - animFrom) * e);
     if (p < 1) rafId = requestAnimationFrame(step);
+    else if (t === 1) finishOpen();
+    else formalClose(false);
   };
   rafId = requestAnimationFrame(step);
 }
+/* 列表捲動收起：只累加有效 dy 到 c，reserve 定格、不讀 layout、不動 sheet scrollTop。
+   端點多餘 dy 不累積（lastY 永遠更新），反向立即展開、無死區；回彈以 clampedY 計。 */
+window.addEventListener("scroll", function(){
+  if (phase !== "open" && phase !== "scrolling") return;
+  var y = clampedY(), dy = y - lastY;
+  lastY = y;
+  if (dy === 0) return;
+  phase = "scrolling";
+  c = Math.max(0, Math.min(Dsnap + TAG_H, c + dy));
+  if (!scrollRaf) scrollRaf = requestAnimationFrame(function(){ scrollRaf = 0; renderC(); });
+}, { passive: true });
 btn.addEventListener("click", function(){ setTarget(target === 1 ? 0 : 1); });
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && target === 1) setTarget(0);
@@ -234,10 +299,10 @@ function press(id, on){
   return el;
 }
 document.getElementById("btn-long").addEventListener("click", function(){
-  press("btn-long", true); press("btn-short", false); renderList(30);
+  press("btn-long", true); press("btn-short", false); renderList(30); maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight); if(phase==='closed')measure('list-long');
 });
 document.getElementById("btn-short").addEventListener("click", function(){
-  press("btn-long", false); press("btn-short", true); renderList(3);
+  press("btn-long", false); press("btn-short", true); renderList(3); maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight); if(phase==='closed')measure('list-short');
 });
 document.getElementById("btn-blur").addEventListener("click", function(){
   var on = document.body.classList.toggle("blur");
@@ -250,9 +315,13 @@ document.getElementById("btn-motion").addEventListener("click", function(){
 var resizeTimer = 0;
 window.addEventListener("resize", function(){
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(measure, 120);        /* 動畫中不量測，停下再量 */
+  resizeTimer = setTimeout(function(){
+    if (window.innerWidth === lastWidth){ measureLog = "same-width-resize-ignored innerH=" + window.innerHeight; renderCurrent(); return; }
+    lastWidth = window.innerWidth;
+    measure("width-change");
+  }, 120);
 });
-measure();
+measure('init');
 </script>
 </body>
 </html>
