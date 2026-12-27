@@ -5368,8 +5368,15 @@
       b.setAttribute("aria-pressed", state.filters.channel === c.key ? "true" : "false");
       b.addEventListener("click", function(){
         var hadFocus = document.activeElement === b;
-        state.filters.channel = c.key;
-        state.filters.platform = c.platform; // 推導顯示；explicit 不變，清單不縮小
+        if (state.filters.channel === c.key) {
+          // 再點一次已選頻道取消（v399）：明確選的平台保留，
+          // 推導平台隨頻道一起清，回到未選來源。
+          state.filters.channel = "";
+          if (!state.platformExplicit) state.filters.platform = "";
+        } else {
+          state.filters.channel = c.key;
+          state.filters.platform = c.platform; // 推導顯示；explicit 不變，清單不縮小
+        }
         state.showCount = 30; render(); updateFilterBar();
         if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
       });
@@ -6109,7 +6116,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v398</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v399</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6782,7 +6789,7 @@
         cancel: function(){ ff.platform = ""; ff.channel = ""; state.platformExplicit = false; } });
     }
     ff.editor.forEach(function(v){
-      selChips.push({ html: editorAvatarHtml(v) + "<span>" + esc(v) + "</span>", icon: true, label: "收錄者：" + v,
+      selChips.push({ html: editorAvatarHtml(v) + "<span>" + esc(v) + " 收錄</span>", icon: true, label: "收錄者：" + v,
         cancel: function(){ ff.editor = ff.editor.filter(function(x){ return x !== v; }); } });
     });
     var timeLabelMap = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -6790,7 +6797,7 @@
       var lab = v.indexOf("date:") === 0
         ? (+v.slice(5,9) === new Date().getFullYear() ? "日期：" + (+v.slice(10,12)) + "/" + (+v.slice(13,15)) : v.slice(5,9) + "/" + (+v.slice(10,12)) + "/" + (+v.slice(13,15)))
         : (timeLabelMap[v] || v);
-      selChips.push({ html: esc(lab), icon: false, label: "收錄時間：" + lab,
+      selChips.push({ html: esc(lab) + " 收錄", icon: false, label: "收錄時間：" + lab,
         cancel: function(){ ff.time = ff.time.filter(function(x){ return x !== v; }); } });
     });
     ff.mark.forEach(function(v){
