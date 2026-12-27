@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 P0 fixture 第三階段 3a</title>
+<title>篩選面板 fixture P0 修正＋E0/E1</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -24,6 +24,8 @@
   .controls button[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
 
   /* ── 持久 shell：永遠掛載，開關只改 q 推算出的值 ── */
+  .sentinel{height:0}
+  .edge-line{position:absolute; left:0; right:0; top:0; height:2px; z-index:4; background:var(--accent); visibility:hidden; will-change:transform}
   .shell{position:sticky; top:0; z-index:10; height:calc(var(--search-h) + var(--tag-h))}
   /* 單一背景層：一層半透明模糊＋下邊線，高度由 q 推算 */
   .surface{position:absolute; left:0; right:0; top:0; z-index:0;
@@ -48,9 +50,8 @@
   /* 面板 clip：上緣在搜尋列下緣下方 12px（消失邊際），下緣由 q 推算 */
   .clip{position:absolute; z-index:1; left:0; right:0; overflow:hidden; visibility:hidden}
   /* sheet：高度固定（量測值），只改 transform；開啟完成後可內部捲動 */
-  .sheet{position:absolute; left:0; right:0; top:-12px; overflow:hidden;
-    will-change:transform}
-  .sheet-content{padding:16px 16px 20px}
+  .sheet{position:absolute; left:0; right:0; top:-12px; overflow:hidden}
+  .sheet-content{padding:16px 16px 20px; will-change:transform}
   .probe{position:absolute; visibility:hidden; pointer-events:none;
     height:min(36vh,350px); height:min(36svh,350px); width:1px}
   .sheet.scrollable{overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain}
@@ -72,17 +73,22 @@
 </head>
 <body class="blur">
 <header>
-  <h1>篩選面板 fixture 第三階段 3a</h1>
-  <p>按鈕開關用 q 推擠；捲動列表用 c 同步收起（只計 sticky 後 effectiveY、1:1）。面板收起到一半停捲或碰面板，切原生 panel-scroll 可完整捲內容；再滑列表切回 transform 不跳。c 到 D 後淡出（settle 3b 未做），部分收合按篩選即時正式關閉。</p>
+  <h1>篩選面板 fixture P0 修正＋E0/E1</h1>
+  <p>按鈕開關用 q 推擠；捲動列表用 c 同步收起（只計 sticky 後 effectiveY、1:1）。面板收起到一半，放開且捲動停止（或碰面板）才切原生 panel-scroll 可完整捲內容；再滑列表切回 content 平面 transform 不跳。E0＝原生捲動 baseline（面板不跟捲）；E1＝只動一條 edge 線；完整＝現行跟手。c 到 D 後淡出（settle 3b 未做）。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
   <button id="btn-short" aria-pressed="false">短列表</button>
   <button id="btn-blur" aria-pressed="true">模糊開</button>
   <button id="btn-motion" aria-pressed="false">強制減少動態</button>
+  <button id="btn-exp-full" aria-pressed="true">完整</button>
+  <button id="btn-exp-e0" aria-pressed="false">E0 原生</button>
+  <button id="btn-exp-e1" aria-pressed="false">E1 edge 線</button>
 </div>
 
+<div class="sentinel" id="sentinel" aria-hidden="true"></div>
 <div class="shell" id="shell">
+  <div class="edge-line" id="edge-line"></div>
   <div class="surface" id="surface"></div>
   <div class="search-row">
     <div class="search-box">搜尋食譜</div>
@@ -115,6 +121,8 @@ var SEARCH_H = 56, TAG_H = 52, GAP = 12; /* GAP：消失邊際，clip 上緣在�
 var Bc = SEARCH_H + TAG_H;
 
 var shell = document.getElementById("shell"),
+    sentinel = document.getElementById("sentinel"),
+    edgeLine = document.getElementById("edge-line"),
     surface = document.getElementById("surface"),
     tagRow = document.getElementById("tag-row"),
     clip = document.getElementById("clip"),
@@ -176,54 +184,63 @@ function measure(reason){
     " innerH=" + window.innerHeight;
   if (phase !== "closed"){ pendingGeometry = true; return; }
   D = newD; Dsnap = D;
-  sheet.style.height = sheetH + "px";
   clip.style.top = (SEARCH_H + GAP) + "px";
   maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  stickyStart = shell.offsetTop;
+  stickyStart = sentinel.offsetTop; /* 零高 normal-flow sentinel：sticky 門檻，不用 sticky 元素 offsetTop */
   renderCurrent();
 }
 
 /* ── 單一狀態控制器：q（按鈕）與 c（列表捲動）互斥 phase ── */
 var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
 var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
-var panelScroll = 0, panelMode = "transform"; /* 3a：同一 contentScroll 座標，transform 與原生 panel-scroll 互斥交接 */
+var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 平面 translate 與原生 scrollTop 互斥，永不同時計入 */
+var expMode = "full"; /* full|E0|E1 效能分離實驗 */
+var fingerDown = false, lastScrollAt = 0;
 var rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
 var forceReduced = false;
 var logRing = [], lastLogKey = "", lastReserve = -1;
 function reducedMotion(){
   return forceReduced || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-/* 統一 renderer：reserve 只在值改變時寫入（捲動收起期間定格 D，不逐幀寫） */
+/* 統一 renderer：值有變才寫 DOM；aria/inert 只在可用性改變時寫；log DOM 節流。
+   sheet 是 viewport（高＝可見高），content 是自然高度平面：
+   transform 模式 content translateY(-panelScroll)、sheet.scrollTop=0；
+   native 模式 content 位移 0、sheet.scrollTop=panelScroll。outer clip 是唯一遮罩。 */
+var _rc = {}, _lastLogAt = 0;
+function setStyle(el, prop, val){ if (_rc[prop] !== val){ _rc[prop] = val; el.style[prop] = val; } }
 function render(v){
   if (v.reserve !== lastReserve){ reserve.style.height = v.reserve + "px"; lastReserve = v.reserve; }
-  surface.style.height = v.edge + "px";
-  clip.style.height = Math.max(0, v.edge - SEARCH_H - GAP) + "px";
-  clip.style.visibility = v.panelOp > 0 ? "visible" : "hidden";
-  if (panelMode === "native"){ /* 原生模式：sheet 高＝可見 clip 高＋GAP，位移歸零，不逐幀寫 scrollTop */
-    sheet.style.height = (Math.max(0, v.edge - SEARCH_H - GAP) + GAP) + "px";
-    sheet.style.transform = "translateY(0px)";
+  var clipH = Math.max(0, v.edge - SEARCH_H - GAP);
+  setStyle(surface, "height", v.edge + "px");
+  setStyle(clip, "height", clipH + "px");
+  setStyle(clip, "visibility", v.panelOp > 0 ? "visible" : "hidden");
+  setStyle(sheet, "height", (clipH + GAP) + "px");
+  if (panelMode === "native"){
+    setStyle(sheetContent, "transform", "translateY(0px)");
   } else {
-    sheet.style.height = sheetH + "px";
-    sheet.style.transform = "translateY(" + v.panelOffset + "px)";
+    setStyle(sheetContent, "transform", "translateY(" + v.panelOffset + "px)");
   }
-  sheet.style.opacity = String(v.panelOp);
-  tagRow.style.opacity = String(v.tagOp);
-  tagRow.style.visibility = v.tagOp > 0 ? "visible" : "hidden";
-  tagRow.style.pointerEvents = v.tagUsable ? "" : "none";
-  tagRow.setAttribute("aria-hidden", v.tagOp > 0 ? "false" : "true");
-  if ("inert" in tagRow) tagRow.inert = !v.tagUsable;
-  /* inert 依 phase：淡出段（f>0）不可操作；半收合（c<=D）保留 hit-test 供碰面板交接原生捲動 */
+  setStyle(sheet, "opacity", String(v.panelOp));
+  setStyle(tagRow, "opacity", String(v.tagOp));
+  setStyle(tagRow, "visibility", v.tagOp > 0 ? "visible" : "hidden");
+  setStyle(tagRow, "pointerEvents", v.tagUsable ? "" : "none");
+  var tagAria = v.tagOp > 0 ? "false" : "true";
+  if (_rc.tagAria !== tagAria){ _rc.tagAria = tagAria; tagRow.setAttribute("aria-hidden", tagAria); }
+  if (_rc.tagUsable !== v.tagUsable){ _rc.tagUsable = v.tagUsable; if ("inert" in tagRow) tagRow.inert = !v.tagUsable; }
   var panelUsable = v.panelUsable && v.panelOp > 0;
-  if ("inert" in clip) clip.inert = !panelUsable;
-  sheet.classList.toggle("scrollable", panelMode === "native");
+  if (_rc.panelUsable !== panelUsable){ _rc.panelUsable = panelUsable; if ("inert" in clip) clip.inert = !panelUsable; }
+  var scrollable = panelMode === "native";
+  if (_rc.scrollable !== scrollable){ _rc.scrollable = scrollable; sheet.classList.toggle("scrollable", scrollable); }
   var key = phase + "|" + q.toFixed(2) + "|" + Math.round(c) + "|" + Math.round(v.edge);
   logRing.push(key); if (logRing.length > 100) logRing.shift();
-  if (key !== lastLogKey){
-    lastLogKey = key;
+  var now = performance.now();
+  if (key !== lastLogKey && now - _lastLogAt >= 200){
+    lastLogKey = key; _lastLogAt = now;
     logEl.textContent = "phase=" + phase + " q=" + q.toFixed(2) + " c=" + Math.round(c) +
       "/" + Math.round(Dsnap) + " 底邊=" + Math.round(v.edge) + " reserve=" + Math.round(v.reserve) +
       " D=" + Math.round(Dsnap) + " 標籤=" + v.tagOp.toFixed(2) + " 面板=" + v.panelOp.toFixed(2) +
-      " eff=" + Math.round(lastEff) + " mode=" + panelMode + " s=" + Math.round(panelScroll) +
+      " eff=" + Math.round(lastEff) + " sticky=" + Math.round(stickyStart) + " mode=" + panelMode +
+      " s=" + Math.round(panelScroll) + " exp=" + expMode +
       (pendingGeometry ? " pendingGeo" : "") + " [" + measureLog + "]";
   }
 }
@@ -246,27 +263,30 @@ function effectiveY(){ return Math.max(0, clampedY() - stickyStart); }
 /* 3a 交接：進原生時 sheet 高改可見高、scrollTop=panelScroll，內容位置不變；
    出原生時讀回 scrollTop、還原全高＋transform，同一座標不跳。只在模式進出讀寫。 */
 function enterNative(){
-  if (panelMode === "native" || c > Dsnap) return;
+  if (panelMode === "native" || c > Dsnap || expMode === "E1") return; /* E0 面板維持原生捲動 */
   panelMode = "native";
-  renderC();
+  renderC(); /* content 位移歸零先行 */
   sheet.scrollTop = panelScroll;
 }
 function exitNative(){
   if (panelMode !== "native") return;
   panelScroll = sheet.scrollTop;
   panelMode = "transform";
+  sheet.scrollTop = 0; /* 清除原生 offset，避免與 content translate 雙重計入 */
 }
 function finishOpen(){
   phase = "open"; c = 0;
   maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-  stickyStart = shell.offsetTop;
-  lastEff = effectiveY(); /* baseline 用開啟完成當下 effectiveY */
-  panelMode = "transform"; renderC(); enterNative();
+  /* stickyStart 不在 finishOpen 重量（中段開啟會把門檻改成當下 scrollY 形成死區） */
+  lastEff = effectiveY();
+  panelMode = "transform"; sheet.scrollTop = 0; renderC(); enterNative();
+  if (expMode === "E1"){ edgeLine.style.visibility = "visible"; edgeLine.style.transform = "translateY(" + (Bc + Dsnap) + "px)"; }
 }
 function formalClose(compensate){
   generation++; cancelAnimationFrame(rafId);
   cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer); /* 舊 scroll rAF 不得恢復已關面板 */
-  panelMode = "transform"; panelScroll = 0;
+  panelMode = "transform"; panelScroll = 0; sheet.scrollTop = 0;
+  edgeLine.style.visibility = "hidden";
   if (clip.contains(document.activeElement)) btn.focus();
   var y = window.scrollY;
   phase = "closed"; target = 0; q = 0; c = 0;
@@ -307,14 +327,33 @@ function setTarget(t){
   rafId = requestAnimationFrame(step);
 }
 /* 列表捲動收起：c 只累加 sticky 後 effectiveY 的 dy（1:1），reserve 定格。
-   panelScroll 隨 m 同量增減（夾 >=0：內容在頂時展開不露空白）；淡出段 m 定格、內容停住淡出。
-   停捲 160ms 或碰面板 → enterNative 半收合可完整捲；再滑列表先 exitNative 同座標接續。 */
+   模式切換只在手勢邊界：碰面板（pointerdown/wheel on clip）進 native；
+   列表手勢開始捲動出 native；放開且捲動停止（scrollend 或 180ms 無捲動 fallback）進 native。
+   手指按住暫停不切換。E0：不做任何跟手寫入；E1：只寫 edge 線 transform。 */
+function scheduleIdleEnter(){
+  clearTimeout(idleTimer);
+  var gen = generation;
+  idleTimer = setTimeout(function(){
+    if (gen !== generation || fingerDown) return;
+    if (performance.now() - lastScrollAt < 160){ scheduleIdleEnter(); return; }
+    if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
+  }, 180);
+}
 window.addEventListener("scroll", function(e){
-  if (e.target !== document) return; /* 面板原生捲動不算列表捲動 */
+  if (e.target !== document) return;
   if (phase !== "open" && phase !== "scrolling") return;
+  lastScrollAt = performance.now();
   var eff = effectiveY(), dy = eff - lastEff;
   lastEff = eff;
+  if (expMode === "E0") return; /* 原生 baseline：零跟手寫入 */
   if (dy === 0) return;
+  if (expMode === "E1"){
+    c = Math.max(0, Math.min(Dsnap + TAG_H, c + dy));
+    var m1 = Math.min(c, Dsnap);
+    edgeLine.style.transform = "translateY(" + (Bc + Dsnap - m1) + "px)";
+    if (!fingerDown) scheduleIdleEnter();
+    return;
+  }
   exitNative();
   phase = "scrolling";
   var oldM = Math.min(c, Dsnap);
@@ -327,12 +366,19 @@ window.addEventListener("scroll", function(e){
     if (gen !== generation || (phase !== "open" && phase !== "scrolling")) return;
     renderC();
   });
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(function(){
-    if (gen !== generation || phase !== "scrolling" || c > Dsnap) return;
-    enterNative(); /* 停捲交接原生，半收合可捲回頂／底 */
-  }, 160);
+  if (!fingerDown) scheduleIdleEnter(); /* 慣性/鍵盤/滑鼠：停捲後才交接 */
 }, { passive: true });
+document.addEventListener("scrollend", function(e){
+  if (e.target !== document || fingerDown) return;
+  if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
+}, { passive: true });
+document.addEventListener("pointerdown", function(){ fingerDown = true; clearTimeout(idleTimer); }, { passive: true });
+["pointerup","pointercancel"].forEach(function(type){
+  document.addEventListener(type, function(){
+    fingerDown = false;
+    if ((phase === "open" || phase === "scrolling") && c <= Dsnap) scheduleIdleEnter();
+  }, { passive: true });
+});
 sheet.addEventListener("scroll", function(){
   if (panelMode === "native") panelScroll = sheet.scrollTop;
 }, { passive: true });
@@ -366,6 +412,19 @@ document.getElementById("btn-motion").addEventListener("click", function(){
   forceReduced = !forceReduced; press("btn-motion", forceReduced);
   if (forceReduced) setTarget(target);           /* 立即落點 */
 });
+function setExp(mode){
+  expMode = mode;
+  press("btn-exp-full", mode === "full"); press("btn-exp-e0", mode === "E0"); press("btn-exp-e1", mode === "E1");
+  exitNative(); c = 0; panelScroll = 0; sheet.scrollTop = 0; lastEff = effectiveY();
+  if (phase === "scrolling") phase = "open";
+  edgeLine.style.visibility = (mode === "E1" && target === 1) ? "visible" : "hidden";
+  if (mode === "E1") edgeLine.style.transform = "translateY(" + (Bc + Dsnap) + "px)";
+  renderCurrent();
+  logEl.textContent = "exp=" + mode + "（E0 原生不跟手／E1 只動 edge 線／完整跟手）phase=" + phase;
+}
+document.getElementById("btn-exp-full").addEventListener("click", function(){ setExp("full"); });
+document.getElementById("btn-exp-e0").addEventListener("click", function(){ setExp("E0"); });
+document.getElementById("btn-exp-e1").addEventListener("click", function(){ setExp("E1"); });
 var resizeTimer = 0;
 window.addEventListener("resize", function(){
   clearTimeout(resizeTimer);
