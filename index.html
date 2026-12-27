@@ -431,6 +431,10 @@
      標籤列完整型態只淡入淡出、錨定下緣、層級在面板之上不被裁切。 */
   .tag-slot.squeezed{pointer-events:none}
   .fb-expand{position:relative;z-index:2;height:0;pointer-events:none}
+  /* v409 開／關過渡用 CSS transition（間隔高度＋面板位移同步 0.34s）：
+     WAAPI 版真機仍直接跳開，改 transition 並在動畫期間禁止捲動收起接手。 */
+  .fb-expand.panel-animating{transition:height .34s cubic-bezier(.32,.72,.24,1)}
+  .fb-expand.panel-animating .fb-sheet{transition:transform .34s cubic-bezier(.32,.72,.24,1)}
   .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px));height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none}
   .fb-expand.open .fb-expand-clip{display:block}
   /* 面板半透明由祖先工具列統一提供（v391，見下方 list-tools-inner）：
@@ -4997,39 +5001,54 @@
     if (!_fb || !_fb._sheet || !_fb._clip) return -_collapseFull;
     return _fb._sheet.getBoundingClientRect().top - _fb._clip.getBoundingClientRect().top;
   }
+  function stopPanelAnim(){
+    if (_panelAnim) { clearTimeout(_panelAnim); _panelAnim = null; }
+    if (_fb && _fb._expand) { _fb._expand.classList.remove("panel-animating"); _fb._expand.style.transitionDuration = ""; if (_fb._sheet) _fb._sheet.style.transitionDuration = ""; }
+  }
   function cancelPanelAnim(){
     var spacerH = _fb && _fb._expand ? _fb._expand.offsetHeight : 0;
     var ty = currentSheetTy();
-    if (_panelAnim) { _panelAnim.forEach(function(a){ a.cancel(); }); _panelAnim = null; }
+    stopPanelAnim();
     return { spacerH: spacerH, ty: ty };
   }
-  // 開／關動畫：間隔高度與面板位移同步，列表被推下／拉回與面板下緣同速。
+  // 開／關動畫：間隔高度與面板位移同步 CSS transition，列表被推下／
+  // 拉回與面板下緣同速（v409）。先以無 transition 寫入起點並強制
+  // reflow，再掛 transition 寫入終點，確保真的漸變而非直接跳開；
+  // 動畫期間 applyCollapse 不接手（見下方），免捲動事件取消動畫定格。
   function animatePanel(opening, fromSpacerH, fromTy){
     syncPanelGeometry();
     _panelOpening = false;
+    stopPanelAnim();
     var toSpacerH = opening ? _spacerSpace : 0;
     var toTy = opening ? 0 : -_collapseFull;
-    _fb._expand.style.height = toSpacerH + "px";
-    _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
-    if (reducedMotion() || !_fb._expand.animate || Math.abs(toSpacerH - fromSpacerH) < 1 && Math.abs(toTy - fromTy) < 1) {
-      _panelAnim = null;
+    _fb._expand.style.height = fromSpacerH + "px";
+    _fb._sheet.style.transform = "translate3d(0," + fromTy + "px,0)";
+    void _fb._expand.offsetHeight; // 強制 style flush，起點生效
+    if (reducedMotion() || Math.abs(toSpacerH - fromSpacerH) < 1 && Math.abs(toTy - fromTy) < 1) {
+      _fb._expand.style.height = toSpacerH + "px";
+      _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
+      _collapseAnchorY = window.scrollY || 0;
       if (!opening) { _panelClosing = false; updateFilterBar(); }
       return;
     }
     var dur = Math.max(120, 340 * Math.max(Math.abs(toSpacerH - fromSpacerH) / Math.max(1,_spacerSpace), Math.abs(toTy - fromTy) / Math.max(1,_collapseFull)));
-    var opt = { duration: dur, easing: "cubic-bezier(.32,.72,.24,1)" };
-    _panelAnim = [
-      _fb._expand.animate([{ height: fromSpacerH + "px" }, { height: toSpacerH + "px" }], opt),
-      _fb._sheet.animate([{ transform: "translate3d(0," + fromTy + "px,0)" }, { transform: "translate3d(0," + toTy + "px,0)" }], opt)
-    ];
-    _panelAnim[0].onfinish = function(){
+    _fb._expand.classList.add("panel-animating");
+    _fb._expand.style.transitionDuration = dur + "ms";
+    _fb._sheet.style.transitionDuration = dur + "ms";
+    void _fb._expand.offsetHeight;
+    _fb._expand.style.height = toSpacerH + "px";
+    _fb._sheet.style.transform = "translate3d(0," + toTy + "px,0)";
+    _panelAnim = setTimeout(function(){
       _panelAnim = null;
+      stopPanelAnim();
+      if (opening) _fb._sheet.style.transform = "";
+      _collapseAnchorY = window.scrollY || 0; // 動畫後重新錨定，捲動收起從現在算
       if (!state.advOpen && _panelClosing) { _panelClosing = false; updateFilterBar(); }
-    };
+    }, dur + 40);
   }
   function applyCollapseVisual(){
     if (!_fb || !_fb._sheet) return;
-    if (!_panelOpening) _fb._sheet.style.transform = _collapseAmt ? "translate3d(0," + (-_collapseAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
+    if (!_panelOpening && !_panelAnim) _fb._sheet.style.transform = _collapseAmt ? "translate3d(0," + (-_collapseAmt) + "px,0)" : ""; // 開啟待動畫時保留藏起位移，免先閃全高（v408）
     var tags = _tagSlot && _tagSlot.firstElementChild;
     if (!tags) return;
     if (state.advOpen && _collapseAmt > 0 && _collapseFull && _tagFullH) {
@@ -5046,11 +5065,12 @@
   function resetCollapse(){
     _collapseAmt = 0;
     _collapseAnchorY = window.scrollY || 0;
-    if (_panelAnim) { _panelAnim.forEach(function(a){ a.cancel(); }); _panelAnim = null; }
+    stopPanelAnim();
     applyCollapseVisual();
   }
   function applyCollapse(){
     _collapseRaf = false;
+    if (_panelAnim || _panelOpening) { _collapseAnchorY = window.scrollY || 0; return; } // 開／關動畫期間捲動不接手，免取消過渡定格全高（v409）
     if (!_fb || !state.advOpen || state.view !== "list") return;
     if (!_collapseFull) syncPanelGeometry();
     if (!_collapseFull) return;
@@ -5062,7 +5082,7 @@
       applyCollapseVisual();
       return;
     }
-    if (_panelAnim) { _panelAnim.forEach(function(a){ a.cancel(); }); _panelAnim = null; }
+    stopPanelAnim();
     if (state.advOpen) _fb._expand.style.height = _spacerSpace + "px"; // 捲動接手時間隔定格全高，只改 transform
     if (amt >= _collapseFull) {
       _collapseAmt = _collapseFull;
@@ -5193,7 +5213,7 @@
           // 捲動收滿正式關閉：間隔一次收回，並把 scrollY 同量補回，
           // 列表可見位置與標籤列位置都不跳；只此一次，不逐幀補償。
           _panelClosing = false;
-          if (_panelAnim) { _panelAnim.forEach(function(a){ a.cancel(); }); _panelAnim = null; }
+          stopPanelAnim();
           if (_tagSlot) _tagSlot.classList.remove("squeezed");
           var comp = _fb._expand.offsetHeight;
           _fb._expand.style.height = "0px";
@@ -6137,7 +6157,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v408</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v409</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
