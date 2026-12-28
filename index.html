@@ -24,7 +24,7 @@
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;overscroll-behavior-y:none}
-  body{overflow-anchor:none}
+  body{position:relative;overflow-anchor:none} /* v418：plane-track absolute inset:0 需要 body 作 containing block 覆蓋整份文件高，缺了 track 只有 viewport 高、捲下後平面被 clip 在文件頂無法點開（fixture 有此行、整合漏移植） */
   body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;line-height:1.55}
   header{position:sticky;top:0;z-index:38;background-color:var(--bg);padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;border-bottom:1px solid var(--line)}
   .bar{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto}
@@ -6516,7 +6516,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v417</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v418</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
