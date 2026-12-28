@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E3b-2b′ 內捲接手修復</title>
+<title>篩選面板 fixture E3b-2b″ prearm 首次手勢</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -141,8 +141,8 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E3b-2b′ 內捲接手修復</h1>
-  <p>E3b-2b′（預設）：修內捲接手跳動——開啟先量內容自然高並初始化 N/V/k，內容跟列表上移、首次點面板不跳；尾部回列表再接手 V 隨收起量更新、同一 chip 不跳。裁切貼齊搜尋列底邊（C=shell.top+56）、背景連續不裁。先捲列表收起約一半停住，再在面板滑到最頂／最末（chip 有編號），再滑列表雙向接續。clip 停用 A/B 與搜尋列透明對照互斥。尚未做：半透明模糊背景（E4）。trace 預設關。</p>
+  <h1>篩選面板 fixture E3b-2b″ prearm 首次手勢</h1>
+  <p>E3b-2b″（預設）：列表停穩即預先切好面板內捲（prearm），下一次直接在面板滾輪／滑動一開始就是原生內捲，不被外層列表先消耗；外層意外捲動（鍵盤／捲軸／程式捲動）保底以舊幾何一次退出不跳。先捲列表收起約一半停住（等一下），不要先點面板、直接在面板滾輪或滑到最頂／最末（chip 有編號），再滑列表雙向接續；也試鍵盤捲列表。clip 停用 A/B 時不 prearm（隔離間隙波動診斷）。尚未做：半透明模糊背景（E4）。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -160,7 +160,7 @@
   <button id="btn-exp-e1g" aria-pressed="false">E1g 原生 clamp</button>
   <button id="btn-exp-e2a" aria-pressed="false">E2a″ 最小 renderer</button>
   <button id="btn-exp-e2b" aria-pressed="false">E2b 純色 surface</button>
-  <button id="btn-exp-e3a" aria-pressed="true">E3b-2b′ 內捲接手修復</button>
+  <button id="btn-exp-e3a" aria-pressed="true">E3b-2b″ prearm 首次手勢</button>
   <button id="btn-clip-ab" aria-pressed="false">clip 停用 A/B 關</button>
   <button id="btn-search-transparent" aria-pressed="false">搜尋列透明對照關</button>
   <button id="btn-trace" aria-pressed="false">trace 關</button>
@@ -311,6 +311,7 @@ var fadeF = null, fadeAnchorY = 0, fadeAnchorF = 0, settleTimer = 0, settleRaf =
 /* E3b-1′ settle 意圖：與跟手 dy 分開。反向累積 >=6px 才翻意圖，
    放手 latch 後慣性微回移不翻；trySettle 單一入口只啟動一次。 */
 var innerMode = false, innerK = 0, innerN = 0, innerV = 0, clipABOff = false, lastInnerT = 0; /* E3b-2b signed k */
+var prearmTimer = 0, prearmCount = 0, prearmReason = ""; /* E3b-2b″ 停穩預切內捲 */
 var settleIntentDir = 1, settleIntentAccum = 0, settleLatchedDir = 0, settleActive = false;
 function updateSettleIntent(dy){
   if (!dy || settleLatchedDir) return settleIntentDir; /* latch 後不翻 */
@@ -536,19 +537,20 @@ function applyInnerOffset(cGeom){
   var g = innerGeom(cGeom); innerV = g.V;
   if (Math.abs(g.t - lastInnerT) > 0.01){ lastInnerT = g.t; planeContent.style.transform = "translateY(" + g.t + "px)"; }
 }
-function enterInner(){
+function enterInner(reason){
   if (!isE3() || innerMode || planeDriver !== "native" || fadeLocked || settleRaf) return false;
   if (c > Dsnap) return false; /* fade/settle 禁內捲 */
   var cg = planeSaturated ? 0 : Math.min(c, Dsnap);
   if (!innerN) initInnerGeom();
   var g = innerGeom(cg); innerV = g.V;
-  innerMode = true;
+  if (reason && g.maxS <= 0) return false; /* 內容不需內捲時不 prearm，避免攔截列表收起手勢 */
+  innerMode = true; if (reason){ prearmCount++; prearmReason = reason; }
   contentMask.classList.add("inner");
   contentMask.style.marginTop = cg + "px";
   contentMask.style.height = innerV + "px";
   planeContent.style.transform = ""; lastInnerT = 0;
   contentMask.scrollTop = g.s;
-  trace("inner-enter", "cg=" + Math.round(cg) + " k=" + Math.round(innerK) + " s=" + Math.round(contentMask.scrollTop) + " N=" + Math.round(innerN) + " V=" + Math.round(innerV) + " maxS=" + Math.round(g.maxS));
+  trace("inner-enter", "reason=" + (reason || "gesture") + " cg=" + Math.round(cg) + " k=" + Math.round(innerK) + " s=" + Math.round(contentMask.scrollTop) + " N=" + Math.round(innerN) + " V=" + Math.round(innerV) + " maxS=" + Math.round(g.maxS));
   return true;
 }
 function exitInner(){
@@ -565,7 +567,21 @@ function exitInner(){
   trace("inner-exit", "cg=" + Math.round(cg) + " s0=" + Math.round(s0) + " k=" + Math.round(innerK) + " V=" + Math.round(innerV));
   return true;
 }
-function resetInner(){ innerMode = false; innerK = 0; innerN = 0; innerV = 0; lastInnerT = 0;
+function canPrearm(){
+  return isE3() && !innerMode && !clipABOff && planeDriver === "native" && !fadeLocked &&
+    !settleRaf && !fingerDown && (phase === "open" || phase === "scrolling") && c <= Dsnap;
+}
+function prearmInner(reason){ if (!canPrearm()) return false; return enterInner(reason || "prearm"); }
+function schedulePrearm(){
+  clearTimeout(prearmTimer);
+  var gen = generation;
+  prearmTimer = setTimeout(function(){
+    if (gen !== generation) return;
+    if (fingerDown || performance.now() - lastScrollAt < 160){ schedulePrearm(); return; }
+    prearmInner("idle");
+  }, 180);
+}
+function resetInner(){ clearTimeout(prearmTimer); innerMode = false; innerK = 0; innerN = 0; innerV = 0; lastInnerT = 0;
   contentMask.classList.remove("inner"); contentMask.style.marginTop = ""; contentMask.style.height = "";
   contentMask.scrollTop = 0; planeContent.style.transform = ""; }
 function cancelSettle(keepProgress, anchorY){
@@ -585,7 +601,7 @@ function finishSettleReverse(){
   c = Math.max(0, Math.min(Dsnap + TAG_H, y - sdaA));
   writeFade(0); planeContent.style.opacity = "1"; tagRow.style.opacity = "0";
   updateContentClip(Math.min(c, Dsnap));
-  trace("settle-reverse-done", "A=" + Math.round(sdaA) + " c=" + Math.round(c));
+  trace("settle-reverse-done", "A=" + Math.round(sdaA) + " c=" + Math.round(c)); schedulePrearm();
 }
 function trySettle(reason){
   if (settleActive || settleRaf) return false; /* 單一入口：scrollend 與 idle fallback 只啟動一次 */
@@ -627,7 +643,7 @@ function lockFadeClosed(){
      隱藏 plane／綠線，標籤狀態與真正 closed 一致；reserve 保留待安全回收。
      phase=lockedClosed（不是普通 closed），measure／切模式不得當可重排狀態。 */
   cancelSettle(false); resetSettleIntent(1); fadeF = null; fadeLocked = true; lockedPendingRecycle = true; target = 0; phase = "lockedClosed"; q = 0; c = Dsnap + TAG_H;
-  pendingReserveR = reserve.offsetHeight; pendingPrevY = clampedY(); pendingGen++;
+  resetInner(); pendingReserveR = reserve.offsetHeight; pendingPrevY = clampedY(); pendingGen++;
   btn.setAttribute("aria-expanded", "false");
   clearFade();
   document.body.classList.remove("plane-owns-bg");
@@ -720,7 +736,7 @@ function setupPlaneTracking(){
   edgeLine.style.visibility = "hidden"; edgeLineFixed.style.visibility = "hidden"; clampTrack.style.visibility = "hidden";
   edgeLineNative.style.top = (sdaA + Bc + Dsnap) + "px";
   edgeLineNative.style.visibility = planeSaturated ? "hidden" : "visible";
-  updateContentClip(0); /* 交接全展開 cGeom=0 */
+  updateContentClip(0); /* 交接全展開 cGeom=0 */ if (isE3()) prearmInner("open"); /* 開啟完成即預切，首次面板手勢不競態 */
   scrollHAfter = rootEl().scrollHeight;
   lastEff = effectiveY();
   trace("plane-handoff-native");
@@ -820,7 +836,7 @@ function calibrationText(){
     " planeBottom-card=" + n(cardRect ? planeRect.bottom - cardRect.top : null) +
     " F=" + n(planeF) + " capOn=" + planeCapOn + " planeDriver=" + planeDriver +
     " planeTransform=" + (plane.style.transform || "none") + " contentOpacity=" + (planeContent.style.opacity || "1") +
-    " C=" + n(shellRect.top + SEARCH_H + CLIP_GAP) + " inner=" + innerMode + " k=" + n(innerK) + " innerS=" + n(contentMask.scrollTop) + " N=" + n(innerN) + " V=" + n(innerV) + " clipABOff=" + clipABOff + " clipTop=" + n(lastClipTop) + " maskTop=" + n(contentMask.getBoundingClientRect().top) + " visibleContentTop=" + n(contentMask.getBoundingClientRect().top + ((innerMode || clipABOff || !isE3()) ? 0 : Math.max(0,lastClipTop))) + " innerMaxS=" + n(Math.max(0, innerN - innerV)) + " innerT=" + n(lastInnerT) + " searchTransparent=" + document.body.classList.contains("search-transparent") +
+    " C=" + n(shellRect.top + SEARCH_H + CLIP_GAP) + " inner=" + innerMode + " prearmCount=" + prearmCount + " prearmReason=" + (prearmReason || "-") + " k=" + n(innerK) + " innerS=" + n(contentMask.scrollTop) + " N=" + n(innerN) + " V=" + n(innerV) + " clipABOff=" + clipABOff + " clipTop=" + n(lastClipTop) + " maskTop=" + n(contentMask.getBoundingClientRect().top) + " visibleContentTop=" + n(contentMask.getBoundingClientRect().top + ((innerMode || clipABOff || !isE3()) ? 0 : Math.max(0,lastClipTop))) + " innerMaxS=" + n(Math.max(0, innerN - innerV)) + " innerT=" + n(lastInnerT) + " searchTransparent=" + document.body.classList.contains("search-transparent") +
     " surfaceBottom=" + n(surface.getBoundingClientRect().bottom) + " tagBottom=" + n(tagRow.getBoundingClientRect().bottom) + " reserveH=" + n(reserve.offsetHeight) + " pendingR=" + n(pendingReserveR) + " pendingPrevY=" + n(pendingPrevY) + " recycleCount=" + recycleCount + " recycleReason=" + (recycleReason || "-") + " recycleClampY=" + n(recycleClampY) + " ownsBg=" + document.body.classList.contains("plane-owns-bg") + " saturated=" + planeSaturated + " minEff=" + n(minEff) + " lockedPending=" + lockedPendingRecycle + " fadeF=" + (fadeF===null?"-":fadeF.toFixed(3)) + " settleIntent=" + settleIntentDir + " intentAccum=" + settleIntentAccum.toFixed(2) + " latched=" + settleLatchedDir + " settleActive=" + settleActive + " settleRaf=" + !!settleRaf + " lastScrollAgo=" + n(performance.now()-lastScrollAt) + " planeMarginTop=" + plane.style.marginTop + " planeTopStyle=" + plane.style.top + " planeBottomStyle=" + plane.style.bottom + " shellBottom=" + n(shellRect.bottom) + " rootClientH=" + n(se.clientHeight) + " vvOffsetTop=" + n(window.visualViewport ? window.visualViewport.offsetTop : null) + " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (planeContent.style.animationRange || "c-driven") + " contentOpacity2=" + (planeContent.style.opacity || "1") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
@@ -960,6 +976,7 @@ window.addEventListener("scroll", function(e){
       /* 零有效 dy 不取消 settle、不改幾何（overscroll clamp 後 dy=0 不算反向） */
       var yE3 = clampedY(); /* 有界座標，overscroll 不污染 anchor */
       var eff3 = Math.max(0, yE3 - stickyStart);
+      if (innerMode) exitInner(); /* 保底：外層意外捲動（鍵盤/捲軸/程式）以舊 c 幾何一次退出，之後才更新 c，不留 stale viewport */
       if (planeSaturated){
         if (eff3 > minEff + 0.5){ enterTracking(yE3); }
         else { minEff = Math.min(minEff, eff3); c = 0; } /* 飽和：只記最低值，零 DOM 寫入（clip 已 0 不重寫） */
@@ -996,7 +1013,7 @@ window.addEventListener("scroll", function(e){
           if (!fingerDown && c > Dsnap && c < Dsnap + TAG_H) scheduleSettle("idle-fallback");
         }
       }
-      updateContentClip(planeSaturated ? 0 : Math.min(c, Dsnap)); applyInnerOffset(planeSaturated ? 0 : Math.min(c, Dsnap));
+      updateContentClip(planeSaturated ? 0 : Math.min(c, Dsnap)); applyInnerOffset(planeSaturated ? 0 : Math.min(c, Dsnap)); if (!innerMode && c <= Dsnap) schedulePrearm(); /* 停穩預切，下一次面板手勢原生內捲 */
     }
     if (isE2() && !isE3() && planeDriver === "native"){ /* 只在 sticky 門檻邊界切 bottom cap，非逐幀寫入；anim 段不進 tracking */
       var wantCap = sdaA > stickyStart || clampedY() >= stickyStart;
@@ -1056,7 +1073,8 @@ document.addEventListener("scrollend", function(e){
   if (fingerDown) return;
   if (lockedPendingRecycle){ recyclePending("scrollend"); return; }
   if (isE3() && c > Dsnap && c < Dsnap + TAG_H){ trySettle("scrollend"); return; }
-  if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
+  if (isE3() && (phase === "open" || phase === "scrolling") && c <= Dsnap) prearmInner("scrollend");
+  else if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
 }, { passive: true });
 document.addEventListener("pointerdown", function(e){
   fingerDown = true;
@@ -1074,6 +1092,7 @@ document.addEventListener("pointerdown", function(e){
       latchSettleIntent(); /* 所有有效列表手勢放手都 latch：c<D 時慣性進淡出也不採尾端反向 */
       if (c > Dsnap && c < Dsnap + TAG_H) scheduleSettle("release");
     }
+    if (isE3() && planeDriver === "native" && !fadeLocked && c <= Dsnap) schedulePrearm(); /* 放手停穩後預切 */
     if (isExp()) return; /* 實驗組交接停用，不排 idle timer */
     if ((phase === "open" || phase === "scrolling") && c <= Dsnap) scheduleIdleEnter();
   }, { passive: true });
@@ -1091,6 +1110,8 @@ sheet.addEventListener("scroll", function(){
 btn.addEventListener("click", function(){ setTarget(target === 1 ? 0 : 1); });
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && target === 1) setTarget(0);
+  if (innerMode && ["PageDown","PageUp","ArrowDown","ArrowUp","Home","End"," "].indexOf(e.key) >= 0 &&
+      !(e.target && e.target.closest && e.target.closest("button,input,textarea,select,[contenteditable]"))) exitInner(); /* 鍵盤捲列表前先退出，舊幾何接手 */
 });
 
 /* 控制項 */
