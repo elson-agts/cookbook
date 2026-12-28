@@ -432,6 +432,9 @@
   .fb-probe{position:absolute;visibility:hidden;pointer-events:none;height:min(36vh,350px);height:min(36svh,350px);width:1px}
   body.fp-owns-bg .list-tools-inner::before{visibility:hidden}
   body.fp-owns-bg .tag-slot{pointer-events:none}
+  /* v420: 工具列外層（含 reserve 透明區）不得攔截面板 chip；只有搜尋列控制可點 */
+  body.fp-owns-bg .list-tools{pointer-events:none}
+  body.fp-owns-bg .fb-wrap,body.fp-owns-bg .fb-wrap *{pointer-events:auto}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
   .fb-sec-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
@@ -5014,7 +5017,8 @@
   function syncToolsBg(){
     if (!_toolsInner || document.body.classList.contains("fp-owns-bg")) return;
     var h = _toolsInner.offsetHeight;
-    if (h) _toolsInner.style.setProperty("--tools-bg-h", h + "px");
+    if (_fb && _fb._expand) h -= _fb._expand.offsetHeight; // lock 後 reserve 未回收，背景只到標籤列底邊
+    if (h > 0) _toolsInner.style.setProperty("--tools-bg-h", h + "px");
   }
   function fpMeasure(){
     // 開啟當下量測一次：搜尋區／標籤區／內容自然高／cap／sticky 門檻 S。
@@ -5211,7 +5215,7 @@
     fpResetInner();
     _fp.pendingR = _fb._expand.offsetHeight;
     _fp.pendingPrevY = fpClampedY(); _fp.pendingGen++;
-    state.advOpen = false;
+    state.advOpen = false; if (_fb) _fb._wasOpen = false; // 收滿即關閉，立即重開首按有效
     document.body.classList.remove("fp-owns-bg");
     _fb._plane.style.visibility = "hidden";
     _fb._sheet.style.opacity = "0"; fpSheetUsable(false);
@@ -5293,7 +5297,7 @@
     var y = fpClampedY();
     _fp.phase = "closed"; _fp.target = 0; _fp.q = 0; _fp.c = 0; _fp.driver = "none";
     state.advOpen = false;
-    if (_fb) _fb._wasOpen = false;
+    if (_fb) { _fb._wasOpen = false; if (_fb._adv) { _fb._adv.setAttribute("aria-expanded", "false"); _fb._adv.classList.toggle("on", activeFilterCount() > 0); } }
     fpRestoreTag();
     if (compensate && recycleR) {
       fpUpdateMax();
@@ -5339,7 +5343,7 @@
     _fp.rafId = requestAnimationFrame(step);
   }
   function fpStartOpen(){
-    if (_fp.lockedPending) fpRecycle("reopen");
+    if (_fp.lockedPending) { fpRecycle("reopen"); state.advOpen = true; if (_fb) _fb._wasOpen = true; } // 回收不擦掉重開意圖
     if (_fp.phase === "closed") {
       _fp.driver = "anim"; _fp.c = 0; _fp.q = 0;
       fpSetupAnim();
@@ -6516,7 +6520,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v419</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v420</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7353,7 +7357,7 @@
       if (!token()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展時能立即開登入
       if (state.view === "comments") { pulling=false; armed=false; return; } // 整頁留言往回捲看舊留言，不觸發下拉同步
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
-      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,input,textarea,select,.notify-edit")) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,.fb-plane,.fb-plane-track,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
     }, {passive:true});
     document.addEventListener("touchmove", function(e){
