@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E3a 收滿反向與淡出</title>
+<title>篩選面板 fixture E3a′ 飽和狀態修間隔抖動</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -58,14 +58,14 @@
      plane 本身透明、上緣裁切 C=SEARCH_H+12（消失邊際），先不加 blur */
   .plane-surface{position:absolute; inset:0; background:var(--card); display:none}
   .plane-content{position:relative; will-change:opacity}
-  body.exp-e2b .plane,body.exp-e3a .plane{background:transparent; clip-path:inset(12px 0 0 0)}
+  body.exp-e2b .plane,body.exp-e3a .plane{background:transparent} /* E3a′：移除整層 clip-path，12px 邊際日後只遮內容、固定 C 裁切；整層裁切會露出 12px 背景穿透 */
   body.exp-e2b .plane-surface,body.exp-e3a .plane-surface{display:block}
   /* E3a：淡出段底邊由原生 clamp 鎖在 Bc，只變 opacity。
      opacity 用 CSS scroll-driven animation（range=A+D → A+D+TAG_H，重錨時更新），
      JS 不逐幀寫入；兩段：面板先淡出、標籤完整型態後淡入。 */
   @keyframes plane-fade{0%{opacity:1}50%{opacity:0}100%{opacity:0}}
   @keyframes tag-fade{0%{opacity:0}50%{opacity:0}100%{opacity:1}}
-  .plane.sda-fade{animation:plane-fade linear both; animation-timeline:scroll(root block); animation-duration:auto}
+  .plane-content.sda-fade{animation:plane-fade linear both; animation-timeline:scroll(root block); animation-duration:auto} /* opacity 只套內容，surface／橘邊恆顯 */
   .tag-row.sda-fade{animation:tag-fade linear both; animation-timeline:scroll(root block); animation-duration:auto}
   .plane h2{font-size:13px; color:var(--muted); margin:12px 0 8px; font-weight:600}
   .plane h2:first-child{margin-top:0}
@@ -124,8 +124,8 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E3a 收滿反向與淡出</h1>
-  <p>E3a（預設，E2b 純色 surface 之上）：捲動收起到底邊停在標籤列下緣（Bc）後進入淡出段，再捲一個標籤列高（52px）：底邊鎖定不動、面板先淡出、標籤列完整型態後淡入；淡出段反向捲回面板應回來。捲超過開啟點往回（越界反向）會重錨，再下捲應立即收起、無死區。淡出收滿＝正式關閉鎖定（反向捲不重開，停捲後回收推擠量），重開按篩選。尚未做：面板內捲交接、淡出中途停捲 settle（E3b）、blur。E2a″ 細微不順先記錄。請試中段開啟：慢捲收滿看底邊是否停住只淡出、淡出中反向、收滿後反向不重開、越界反向再下捲無死區；頁頂開啟捲超過 D 按校準讀數判別橘邊是否停 Bc。trace 預設關。</p>
+  <h1>篩選面板 fixture E3a′ 飽和狀態修間隔抖動</h1>
+  <p>E3a′（預設）：修中段開啟上緣 12px 背景穿透（移除整層 clip-path）與全展開端抖動（飽和狀態：往頁頂捲只記最低值、不寫 DOM、不靠 dvh bottom cap；反向首次位移才一次重錨）。淡出 opacity 只套內容、底色與橘邊恆顯。請試中段開啟：上緣貼齊搜尋列無間隔、下捲收起、回捲到全展開再往頁頂捲面板不抖、再反向下捲立即收起；慢捲收滿底邊停住只淡內容、收滿反向不重開。尚未做：內捲交接、settle（E3b）、blur。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -143,7 +143,7 @@
   <button id="btn-exp-e1g" aria-pressed="false">E1g 原生 clamp</button>
   <button id="btn-exp-e2a" aria-pressed="false">E2a″ 最小 renderer</button>
   <button id="btn-exp-e2b" aria-pressed="false">E2b 純色 surface</button>
-  <button id="btn-exp-e3a" aria-pressed="true">E3a 收滿反向淡出</button>
+  <button id="btn-exp-e3a" aria-pressed="true">E3a′ 飽和狀態</button>
   <button id="btn-trace" aria-pressed="false">trace 關</button>
   <button id="btn-overscroll" aria-pressed="false">停用回彈對照關</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
@@ -281,7 +281,8 @@ var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 
 var expMode = "E3a"; /* E0|E1a|E1b|E1c|E1d|E1dp|E1e|E1f|E1g|E2a|E2b|full；E2a=E2a″ 最小按鈕 renderer，E2b=同 renderer＋純色單一 surface／上緣裁切（blur off） */
 function isE2(){ return expMode === "E2a" || expMode === "E2b" || expMode === "E3a"; }
 function isE3(){ return expMode === "E3a"; }
-var fadeLocked = false, recycleTimer = 0, fadeSda = false;
+var fadeLocked = false, lockedPendingRecycle = false, recycleTimer = 0, fadeSda = false;
+var planeSaturated = false, minEff = 0; /* E3a′ 全展開飽和：只記最低 eff，不寫 DOM */
 var planeF = 0, planeCapOn = false, scrollHBefore = 0, scrollHAfter = 0, planeDriver = "none"; /* none|anim|native */
 var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
 var traceRing = [], lastTraceAt = 0, reanchorCount = 0, traceOn = false, mRef = 0, setupSerial = 0;
@@ -411,18 +412,38 @@ function finishOpen(){
    自然 top=A+Bo-F、雙 inset；anim 驅動只疊 transform/opacity，native 驅動歸零。 */
 function clearFade(){
   plane.classList.remove("sda-fade"); plane.style.animationRange = "";
+  planeContent.classList.remove("sda-fade"); planeContent.style.animationRange = "";
   tagRow.classList.remove("sda-fade"); tagRow.style.animationRange = "";
   fadeSda = false;
 }
 function applyFadeRange(){
-  if (!isE3()) return;
-  var range = (sdaA + Dsnap) + "px " + (sdaA + Dsnap + TAG_H) + "px";
-  if (window.CSS && CSS.supports("animation-timeline", "scroll(root block)") &&
-      CSS.supports("animation-range", "10px 20px")){
-    fadeSda = true;
-    plane.style.animationRange = range; plane.classList.add("sda-fade");
-    tagRow.style.animationRange = range; tagRow.classList.add("sda-fade");
-  } else fadeSda = false; /* fallback：scroll handler 只在淡出段寫 opacity */
+  /* E3a′：全展開／活動段不掛 SDA 到 plane（避免 range 反覆寫入與雙進度控制器）；
+     只有 c>=D 淡出段由 c 寫內容／標籤 opacity，surface 與橘邊恆顯。 */
+  clearFade();
+}
+function enterSaturated(y){
+  /* 全展開飽和：自然 shell 幾何（同按鈕段），不靠 dvh bottom cap；只切一次。 */
+  planeSaturated = true; planeCapOn = false;
+  minEff = Math.max(0, y - stickyStart);
+  plane.style.marginTop = (stickyStart + SEARCH_H) + "px";
+  plane.style.top = SEARCH_H + "px";
+  plane.style.bottom = "auto";
+  plane.style.transform = "";
+  edgeLineNative.style.visibility = "hidden"; /* 綠線不再追 A，避免假證明穩定 */
+  trace("plane-saturated", "minEff=" + Math.round(minEff));
+}
+function enterTracking(y){
+  /* 反向首次位移：A=S+minEff（不吃掉第一個 delta），一次設定 tracking 幾何。 */
+  planeSaturated = false;
+  sdaA = stickyStart + minEff; reanchorCount++;
+  plane.style.marginTop = (sdaA + Bc + Dsnap - planeF) + "px";
+  plane.style.top = (Bc - planeF) + "px";
+  planeCapOn = true;
+  plane.style.bottom = "calc(100vh - " + (Bc + Dsnap) + "px)";
+  plane.style.bottom = "calc(100dvh - " + (Bc + Dsnap) + "px)";
+  edgeLineNative.style.top = (sdaA + Bc + Dsnap) + "px";
+  edgeLineNative.style.visibility = "visible";
+  trace("plane-tracking", "A=" + Math.round(sdaA) + " y=" + Math.round(y));
 }
 function reanchorPlane(newA, reason){
   var before = sdaA;
@@ -434,10 +455,10 @@ function reanchorPlane(newA, reason){
 }
 function lockFadeClosed(){
   /* 收滿鎖定：反向捲不重開；reserve 等停捲才回收（idle），不打斷慣性。 */
-  fadeLocked = true; target = 0; phase = "closed"; c = Dsnap + TAG_H;
+  fadeLocked = true; lockedPendingRecycle = true; target = 0; phase = "closed"; c = Dsnap + TAG_H;
   btn.setAttribute("aria-expanded", "false");
   clearFade();
-  plane.style.visibility = "hidden"; plane.style.opacity = "0";
+  plane.style.visibility = "hidden"; planeContent.style.opacity = "0";
   tagRow.style.opacity = "1"; tagRow.style.visibility = "visible";
   tagRow.style.pointerEvents = ""; tagRow.setAttribute("aria-hidden", "false");
   if ("inert" in tagRow) tagRow.inert = false;
@@ -448,9 +469,9 @@ function lockFadeClosed(){
 function scheduleRecycle(){
   clearTimeout(recycleTimer);
   recycleTimer = setTimeout(function(){
-    if (!fadeLocked) return;
+    if (!lockedPendingRecycle) return;
     if (fingerDown || performance.now() - lastScrollAt < 180){ scheduleRecycle(); return; }
-    fadeLocked = false;
+    lockedPendingRecycle = false; fadeLocked = false;
     formalClose(true); /* reserve 回收＋scroll 補償，卡片不跳 */
   }, 200);
 }
@@ -462,7 +483,7 @@ function setupPlaneAnim(){
   updateMaxScroll();
   setupSerial++; mRef = 0; reanchorCount = 0;
   edgeLineNative.style.visibility = "hidden";
-  clearTimeout(recycleTimer); fadeLocked = false; clearFade();
+  clearTimeout(recycleTimer); fadeLocked = false; lockedPendingRecycle = false; planeSaturated = false; clearFade();
   plane.style.visibility = "";
   planeTrack.style.display = "block";
   document.body.classList.toggle("exp-e2a", expMode === "E2a");
@@ -486,7 +507,7 @@ function setupPlaneTracking(){
   sdaY0 = clampedY();
   sdaA = Math.max(stickyStart, sdaY0);
   planeDriver = "native";
-  clearTimeout(recycleTimer); fadeLocked = false; c = 0;
+  clearTimeout(recycleTimer); fadeLocked = false; lockedPendingRecycle = false; c = 0;
   plane.style.visibility = "";
   planeTrack.style.display = "block";
   document.body.classList.toggle("exp-e2a", expMode === "E2a");
@@ -502,16 +523,17 @@ function setupPlaneTracking(){
   plane.style.transform = ""; plane.style.opacity = "";
   planeContent.style.opacity = "1";
   if (isE3()){
-    applyFadeRange();
+    applyFadeRange(); /* 不掛 SDA；內容 opacity=1、標籤 0 */
+    planeContent.style.opacity = "1"; tagRow.style.opacity = "0";
     tagRow.style.visibility = "visible"; tagRow.style.pointerEvents = "none";
     tagRow.setAttribute("aria-hidden", "true");
     if ("inert" in tagRow) tagRow.inert = true;
     _rc.tagUsable = false; _rc.tagAria = "true";
-    if (!fadeSda){ plane.style.opacity = "1"; tagRow.style.opacity = "0"; }
-  } else clearFade();
+    enterSaturated(sdaY0); /* c=0 全展開即飽和，不靠 dvh cap、不逐幀重錨 */
+  } else { planeSaturated = false; clearFade(); }
   edgeLine.style.visibility = "hidden"; edgeLineFixed.style.visibility = "hidden"; clampTrack.style.visibility = "hidden";
   edgeLineNative.style.top = (sdaA + Bc + Dsnap) + "px";
-  edgeLineNative.style.visibility = "visible";
+  edgeLineNative.style.visibility = planeSaturated ? "hidden" : "visible";
   scrollHAfter = rootEl().scrollHeight;
   lastEff = effectiveY();
   trace("plane-handoff-native");
@@ -611,7 +633,7 @@ function calibrationText(){
     " planeBottom-card=" + n(cardRect ? planeRect.bottom - cardRect.top : null) +
     " F=" + n(planeF) + " capOn=" + planeCapOn + " planeDriver=" + planeDriver +
     " planeTransform=" + (plane.style.transform || "none") + " contentOpacity=" + (planeContent.style.opacity || "1") +
-    " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (plane.style.animationRange || "—") + " planeOpacity=" + (plane.style.opacity || "anim") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
+    " saturated=" + planeSaturated + " minEff=" + n(minEff) + " lockedPending=" + lockedPendingRecycle + " lastScrollAgo=" + n(performance.now()-lastScrollAt) + " planeMarginTop=" + plane.style.marginTop + " planeTopStyle=" + plane.style.top + " planeBottomStyle=" + plane.style.bottom + " shellBottom=" + n(shellRect.bottom) + " rootClientH=" + n(se.clientHeight) + " vvOffsetTop=" + n(window.visualViewport ? window.visualViewport.offsetTop : null) + " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (planeContent.style.animationRange || "c-driven") + " contentOpacity2=" + (planeContent.style.opacity || "1") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
     " timing=" + (cs.animationTimingFunction || "?") +
@@ -629,7 +651,7 @@ function formalClose(compensate){
   edgeLineNative.style.visibility = "hidden";
   clampTrack.style.visibility = "hidden";
   planeTrack.style.display = "none"; planeCapOn = false; planeDriver = "none"; plane.style.transform = ""; plane.style.opacity = ""; plane.style.visibility = ""; planeContent.style.opacity = "";
-  clearTimeout(recycleTimer); fadeLocked = false; clearFade();
+  clearTimeout(recycleTimer); fadeLocked = false; lockedPendingRecycle = false; planeSaturated = false; clearFade();
   document.body.classList.remove("exp-e2a"); document.body.classList.remove("exp-e2b"); document.body.classList.remove("exp-e3a");
   if (clip.contains(document.activeElement)) btn.focus();
   var y = clampedY();
@@ -641,6 +663,7 @@ function formalClose(compensate){
   if (pendingGeometry){ pendingGeometry = false; measure("pending-applied"); }
 }
 function setTarget(t){
+  if (t === 1 && lockedPendingRecycle){ formalClose(true); } /* 待回收先有補償回收再開，不跳 */
   if (isE2() && t === 0 && (phase === "open" || phase === "scrolling") && planeDriver === "native"){
     /* 捲動驅動→動畫驅動：qNow 用相對 shell 座標；deltaReserve=D-DqNow，
        reserve 縮小量與 scroll 補償同量，卡片位置不變；不無條件回 A
@@ -661,7 +684,7 @@ function setTarget(t){
     lastEff = effectiveY();
     trace("plane-handoff-anim", "q=" + q.toFixed(3) + " delta=" + Math.round(deltaReserve));
   } else if (t === 0 && (phase === "scrolling" || c > 0)){ formalClose(true); return; }
-  if (t === 1 && phase === "closed"){ clearTimeout(recycleTimer); fadeLocked = false; /* 只在真正 closed→opening 歸零，反向中途保留位置 */
+  if (t === 1 && phase === "closed"){ clearTimeout(recycleTimer); fadeLocked = false; lockedPendingRecycle = false; /* 只在真正 closed→opening 歸零，反向中途保留位置 */
     sheet.scrollTop = 0; panelScroll = 0; Dsnap = D; c = 0;
     if (isE2()){ /* 開啟動畫開始 setup anim 幾何（不鎖 A），finishOpen 才定 A 交接 */
       scrollHBefore = rootEl().scrollHeight;
@@ -710,8 +733,8 @@ function scheduleIdleEnter(){
 }
 window.addEventListener("scroll", function(e){
   if (e.target !== document) return;
+  lastScrollAt = performance.now(); /* 鎖定待回收期間慣性仍更新，避免誤判 idle */
   if (phase !== "open" && phase !== "scrolling") return;
-  lastScrollAt = performance.now();
   var eff = effectiveY(), dy = eff - lastEff;
   lastEff = eff;
   if (expMode === "E0") return; /* E0′ 固定線：JS 零寫入 */
@@ -734,19 +757,30 @@ window.addEventListener("scroll", function(e){
     }
     if (isE3() && planeDriver === "native" && !fadeLocked){
       var yE3 = clampedY(); /* 有界座標，overscroll 不污染 anchor */
-      if (yE3 < sdaA - 0.5){ /* 越界反向重錨：再下捲立即收起，無死區 */
-        var newA3 = Math.max(stickyStart, yE3);
-        if (Math.abs(newA3 - sdaA) >= 0.5) reanchorPlane(newA3, "below");
+      var eff3 = Math.max(0, yE3 - stickyStart);
+      if (planeSaturated){
+        if (eff3 > minEff + 0.5){ enterTracking(yE3); }
+        else { minEff = Math.min(minEff, eff3); c = 0; } /* 飽和：只記最低值，零 DOM 寫入 */
       }
-      c = Math.max(0, Math.min(Dsnap + TAG_H, yE3 - sdaA));
-      if (!fadeSda && c > Dsnap){ /* fallback 只在淡出段寫 opacity */
-        var f3 = (c - Dsnap) / TAG_H;
-        plane.style.opacity = String(Math.max(0, 1 - f3 / 0.5));
-        tagRow.style.opacity = String(Math.max(0, (f3 - 0.5) / 0.5));
+      if (!planeSaturated){
+        if (yE3 <= sdaA + 0.5 && eff3 <= Math.max(0, sdaA - stickyStart) + 0.5){
+          /* 回到全展開端：進飽和（一次切換），之後往頁頂不逐幀重錨 */
+          if (yE3 < sdaA - 0.5 || c <= 0.5){ enterSaturated(yE3); c = 0; }
+        }
+        if (!planeSaturated){
+          c = Math.max(0, Math.min(Dsnap + TAG_H, yE3 - sdaA));
+          if (c > Dsnap){ /* 淡出段才寫 opacity，只套內容 */
+            var f3 = (c - Dsnap) / TAG_H;
+            planeContent.style.opacity = String(Math.max(0, 1 - f3 / 0.5));
+            tagRow.style.opacity = String(Math.max(0, (f3 - 0.5) / 0.5));
+          } else if (planeContent.style.opacity !== "1"){
+            planeContent.style.opacity = "1"; tagRow.style.opacity = "0"; /* 反向回活動段還原 */
+          }
+          if (yE3 >= sdaA + Dsnap + TAG_H){ lockFadeClosed(); return; }
+        }
       }
-      if (yE3 >= sdaA + Dsnap + TAG_H){ lockFadeClosed(); return; }
     }
-    if (isE2() && planeDriver === "native"){ /* 只在 sticky 門檻邊界切 bottom cap，非逐幀寫入；anim 段不進 tracking */
+    if (isE2() && !isE3() && planeDriver === "native"){ /* 只在 sticky 門檻邊界切 bottom cap，非逐幀寫入；anim 段不進 tracking */
       var wantCap = sdaA > stickyStart || clampedY() >= stickyStart;
       if (wantCap !== planeCapOn){
         planeCapOn = wantCap;
@@ -805,9 +839,9 @@ document.addEventListener("scrollend", function(e){
   if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
 }, { passive: true });
 document.addEventListener("pointerdown", function(){ fingerDown = true; clearTimeout(idleTimer); }, { passive: true });
-["pointerup","pointercancel"].forEach(function(type){
+["pointerup","touchend","touchcancel"].forEach(function(type){
   document.addEventListener(type, function(){
-    fingerDown = false;
+    fingerDown = false; /* pointercancel 不判定放手（手勢被瀏覽器接手時會誤清） */
     if (isExp()) return; /* 實驗組交接停用，不排 idle timer */
     if ((phase === "open" || phase === "scrolling") && c <= Dsnap) scheduleIdleEnter();
   }, { passive: true });
@@ -865,7 +899,7 @@ function setExp(mode){
   }
   if (isExp() && target === 1 && planeDriver !== "anim") setupEdge();
   else if (isE2() && planeDriver === "anim"){ document.body.classList.toggle("exp-e2a", mode === "E2a"); document.body.classList.toggle("exp-e2b", mode === "E2b"); document.body.classList.toggle("exp-e3a", mode === "E3a"); }
-  else { edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda"); edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda"); edgeLineNative.style.visibility = "hidden"; clampTrack.style.visibility = "hidden"; planeTrack.style.display = "none"; planeDriver = "none"; plane.style.transform = ""; plane.style.opacity = ""; plane.style.visibility = ""; planeContent.style.opacity = ""; clearTimeout(recycleTimer); fadeLocked = false; clearFade(); document.body.classList.remove("exp-e2a"); document.body.classList.remove("exp-e2b"); document.body.classList.remove("exp-e3a"); }
+  else { edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda"); edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda"); edgeLineNative.style.visibility = "hidden"; clampTrack.style.visibility = "hidden"; planeTrack.style.display = "none"; planeDriver = "none"; plane.style.transform = ""; plane.style.opacity = ""; plane.style.visibility = ""; planeContent.style.opacity = ""; clearTimeout(recycleTimer); fadeLocked = false; lockedPendingRecycle = false; planeSaturated = false; clearFade(); document.body.classList.remove("exp-e2a"); document.body.classList.remove("exp-e2b"); document.body.classList.remove("exp-e3a"); }
   renderCurrent();
 }
 document.getElementById("btn-exp-e0").addEventListener("click", function(){ setExp("E0"); });
