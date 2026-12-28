@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E1d′ clamp 有界座標</title>
+<title>篩選面板 fixture E1e 雙線對照</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -33,6 +33,9 @@
   /* E1c：CSS scroll-driven animation，JS 不寫入；range 由開啟當下 scrollY 與 D 設定 */
   @keyframes edge-sda{from{transform:translateY(var(--edge-from))}to{transform:translateY(var(--edge-to))}}
   .edge-line.sda{animation:edge-sda linear both; animation-timeline:scroll(root block); animation-duration:auto}
+  /* E1e：viewport-fixed 青線，與 sticky shell 內紅線同一 SDA／同一固定 range，只差定位層 */
+  .edge-line-fixed{position:fixed; left:0; right:0; top:0; height:2px; z-index:30; background:#0891b2; visibility:hidden; will-change:transform; pointer-events:none}
+  .edge-line-fixed.sda{animation:edge-sda linear both; animation-timeline:scroll(root block); animation-duration:auto}
   .shell{position:sticky; top:0; z-index:10; height:calc(var(--search-h) + var(--tag-h))}
   /* 單一背景層：一層半透明模糊＋下邊線，高度由 q 推算 */
   .surface{position:absolute; left:0; right:0; top:0; z-index:0;
@@ -80,8 +83,8 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E1d′ clamp 有界座標</h1>
-  <p>E1d′：統一有界 root 座標 y=clamp(root.scrollTop,0,M)，橡皮筋 overscroll 不再把 anchor 推到合法範圍外；原版 E1d（raw scrollY）保留對照。trace 預設關（opt-in），手感測試時保持關閉。驗收兩情境：(1) 底部：快速滑到底、持續拉、放手回彈、真正反向，紅線不應逆向下移；(2) 中段區間內來回，分開測 Safari 工具列動／不動（或 PWA）、trace 關／開。另有「停用回彈對照」開關（只供 fixture 分辨）。</p>
+  <h1>篩選面板 fixture E1e 雙線對照</h1>
+  <p>E1e：sticky shell 內紅線 vs viewport-fixed 青線，同一 CSS scroll-driven animation、同一固定 range（A=max(S,y0) 到 A+D，不重錨），只差定位層。判讀：兩線一起漂移／抖動＝SDA 時序或 range 問題；只有紅線漂移＝sticky layer 問題；兩線都不漂移但與卡片漂移＝卡片／列表座標問題。trace 預設關，手感測試保持關閉；異常停下按「校準讀數」看 red-cyan 差。E1d′ clamp 保留對照。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -93,7 +96,8 @@
   <button id="btn-exp-e1b" aria-pressed="false">E1b rAF</button>
   <button id="btn-exp-e1c" aria-pressed="false">E1c′ 固定 range</button>
   <button id="btn-exp-e1d" aria-pressed="false">E1d 原版 raw</button>
-  <button id="btn-exp-e1dp" aria-pressed="true">E1d′ clamp</button>
+  <button id="btn-exp-e1dp" aria-pressed="false">E1d′ clamp</button>
+  <button id="btn-exp-e1e" aria-pressed="true">E1e 雙線</button>
   <button id="btn-trace" aria-pressed="false">trace 關</button>
   <button id="btn-overscroll" aria-pressed="false">停用回彈對照關</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
@@ -114,6 +118,7 @@
   </div>
 </div>
 <div class="reserve" id="reserve"></div>
+<div class="edge-line-fixed" id="edge-line-fixed" aria-hidden="true"></div>
 <main id="list"></main>
 <div class="log" id="log">q=0.00</div>
 
@@ -137,6 +142,7 @@ var Bc = SEARCH_H + TAG_H;
 var shell = document.getElementById("shell"),
     sentinel = document.getElementById("sentinel"),
     edgeLine = document.getElementById("edge-line"),
+    edgeLineFixed = document.getElementById("edge-line-fixed"),
     surface = document.getElementById("surface"),
     tagRow = document.getElementById("tag-row"),
     clip = document.getElementById("clip"),
@@ -210,7 +216,7 @@ function measure(reason){
 var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
 var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
 var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 平面 translate 與原生 scrollTop 互斥，永不同時計入 */
-var expMode = "E1dp"; /* E0|E1a|E1b|E1c|E1d|E1dp|full；E1d=原版 raw 對照，E1dp=E1d′ clamp 有界座標 */
+var expMode = "E1e"; /* E0|E1a|E1b|E1c|E1d|E1dp|E1e|full；E1e=sticky 紅線 vs fixed 青線同 SDA 固定 range */
 var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
 var traceRing = [], lastTraceAt = 0, reanchorCount = 0, traceOn = false, mRef = 0, setupSerial = 0;
 /* trace 預設 off（opt-in）：關閉時零診斷讀取，不呼叫 getAnimations/getComputedTiming。
@@ -317,10 +323,13 @@ function finishOpen(){
 }
 function setupEdge(){
   edgeLine.classList.remove("sda"); edgeLine.style.animationRange = "";
+  edgeLineFixed.classList.remove("sda"); edgeLineFixed.style.animationRange = "";
+  edgeLineFixed.style.visibility = expMode === "E1e" ? "visible" : "hidden";
   edgeLine.style.visibility = "visible";
   lastEdgeTransform = "translateY(" + (Bc + Dsnap) + "px)";
   edgeLine.style.transform = lastEdgeTransform;
-  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp"){
+  edgeLineFixed.style.transform = lastEdgeTransform;
+  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp" || expMode === "E1e"){
     /* E1c′：shell 未 sticky 前會隨列表自然上移，SDA 只能從 A=max(S,y0) 起算，
        否則 shell 位移與 line 位移疊加成約 2 倍速（阿點 issue #14 判讀）。
        E1d：同起點，之後越界重錨（見 scroll handler），移動段仍 CSS 驅動。
@@ -339,6 +348,13 @@ function setupEdge(){
       edgeLine.style.setProperty("--edge-to", Bc + "px");
       edgeLine.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
       edgeLine.classList.add("sda");
+      if (expMode === "E1e"){ /* 青線：同一 keyframes 變數、同一 range，只差 fixed 定位 */
+        edgeLineFixed.style.removeProperty("transform");
+        edgeLineFixed.style.setProperty("--edge-from", (Bc + Dsnap) + "px");
+        edgeLineFixed.style.setProperty("--edge-to", Bc + "px");
+        edgeLineFixed.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
+        edgeLineFixed.classList.add("sda");
+      }
       reanchorCount = 0; trace("setup-" + expMode);
     }
   }
@@ -352,6 +368,7 @@ function calibrationText(){
   var card = document.querySelector(".card");
   var shellRect = document.getElementById("shell").getBoundingClientRect();
   var lineRect = edgeLine.getBoundingClientRect();
+  var cyanRect = edgeLineFixed.getBoundingClientRect();
   var cardRect = card ? card.getBoundingClientRect() : null;
   var m = Math.max(0, Math.min(Dsnap, se.scrollTop - sdaA));
   var expectedTy = Bc + Dsnap - m;
@@ -365,6 +382,8 @@ function calibrationText(){
     " shellTop=" + n(shellRect.top) + " lineTop=" + n(lineRect.top) +
     " cardTop=" + n(cardRect ? cardRect.top : null) +
     " line-card=" + n(cardRect ? lineRect.top - cardRect.top : null) +
+    " cyanTop=" + n(cyanRect.top) + " red-cyan=" + n(lineRect.top - cyanRect.top) +
+    " cyan-card=" + n(cardRect ? cyanRect.top - cardRect.top : null) +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
     " timing=" + (cs.animationTimingFunction || "?") +
@@ -378,6 +397,7 @@ function formalClose(compensate){
   cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer); /* 舊 scroll rAF 不得恢復已關面板 */
   panelMode = "transform"; panelScroll = 0; sheet.scrollTop = 0;
   edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda");
+  edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda");
   if (clip.contains(document.activeElement)) btn.focus();
   var y = clampedY();
   phase = "closed"; target = 0; q = 0; c = 0;
@@ -437,13 +457,13 @@ window.addEventListener("scroll", function(e){
   var eff = effectiveY(), dy = eff - lastEff;
   lastEff = eff;
   if (expMode === "E0") return; /* E0′ 固定線：JS 零寫入 */
-  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp"){
+  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp" || expMode === "E1e"){
     /* SDA：移動段 CSS 驅動，JS 不逐幀寫 transform，只在越界時重錨。
        E1d 原版用 raw scrollY（保留對照，底部 overscroll 會污染 A）；
        E1d′ 用有界 y=clamp(root.scrollTop,0,M)，橡皮筋期間 anchor 不追，
        已達合法底端 m=D 時 A=M−D，回彈不使 c 減少，真正反向 y<M 才展開。 */
     mRef = Math.max(0, Math.min(Dsnap, mRef + dy)); /* 規格模型純數字對照 */
-    var y = expMode === "E1dp" ? clampedY() : window.scrollY;
+    var y = (expMode === "E1dp" || expMode === "E1e") ? clampedY() : window.scrollY;
     if ((expMode === "E1d" || expMode === "E1dp") && Dsnap > 0 && edgeLine.classList.contains("sda")){
       var newA = y < sdaA ? Math.max(stickyStart, y) : (y > sdaA + Dsnap ? y - Dsnap : null);
       if (newA !== null && Math.abs(newA - sdaA) >= 0.5){
@@ -548,7 +568,7 @@ document.getElementById("btn-motion").addEventListener("click", function(){
 function setExp(mode){
   expMode = mode;
   press("btn-exp-e0", mode === "E0"); press("btn-exp-e1a", mode === "E1a");
-  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d"); press("btn-exp-e1dp", mode === "E1dp");
+  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d"); press("btn-exp-e1dp", mode === "E1dp"); press("btn-exp-e1e", mode === "E1e");
   press("btn-exp-full", mode === "full");
   cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer);
   exitNative(); c = 0; panelScroll = 0; sheet.scrollTop = 0; lastEff = effectiveY();
@@ -563,7 +583,7 @@ function setExp(mode){
     logEl.style.display = "";
   }
   if (isExp() && target === 1) setupEdge();
-  else { edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda"); }
+  else { edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda"); edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda"); }
   renderCurrent();
 }
 document.getElementById("btn-exp-e0").addEventListener("click", function(){ setExp("E0"); });
@@ -572,6 +592,7 @@ document.getElementById("btn-exp-e1b").addEventListener("click", function(){ set
 document.getElementById("btn-exp-e1c").addEventListener("click", function(){ setExp("E1c"); });
 document.getElementById("btn-exp-e1d").addEventListener("click", function(){ setExp("E1d"); });
 document.getElementById("btn-exp-e1dp").addEventListener("click", function(){ setExp("E1dp"); });
+document.getElementById("btn-exp-e1e").addEventListener("click", function(){ setExp("E1e"); });
 document.getElementById("btn-trace").addEventListener("click", function(){
   traceOn = !traceOn;
   press("btn-trace", traceOn).textContent = traceOn ? "trace 開" : "trace 關";
@@ -596,7 +617,7 @@ window.addEventListener("resize", function(){
     measure("width-change");
   }, 120);
 });
-measure('init'); setExp('E1dp');
+measure('init'); setExp('E1e');
 </script>
 </body>
 </html>
