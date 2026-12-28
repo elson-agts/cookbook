@@ -4987,12 +4987,51 @@
     prearmTimer: 0, fingerDown: false, lastScrollAt: 0,
     lockedPending: false, pendingR: 0, pendingPrevY: 0, pendingGen: 0, recycleTimer: 0,
     rafId: 0, generation: 0, lastClipTop: -1, pendingOpen: false, suppress: false,
-    geoWidth: -1, geoSig: "", geoInnerN: 0, lastWidth: window.innerWidth
+    geoWidth: -1, geoSig: "", geoInnerN: 0, lastWidth: window.innerWidth,
+    gapRing: [], gapLastAt: 0, gapSeq: 0
   };
   function fpRoot(){ return document.scrollingElement || document.documentElement; }
   function fpUpdateMax(){ var r = fpRoot(); _fp.maxScroll = Math.max(0, r.scrollHeight - r.clientHeight); return _fp.maxScroll; }
   function fpClampedY(){ return Math.max(0, Math.min(_fp.maxScroll, fpRoot().scrollTop)); }
   function fpEff(){ return Math.max(0, fpClampedY() - _fp.S); }
+  // v423 gap 診斷（issue #14）：開發者介面開啟時才低頻取樣（≥50ms），
+  // gap = 內容可視上緣 − 搜尋控制底邊，目標 8px。DOM 穩定但影像抖
+  // 指向合成時序；gap 本身波動指向 clip 晚一幀。不改任何幾何。
+  function fpGapSample(reason){
+    if (!state.devUnlocked || !_fb || !_fb._bar || !_fb._mask) return;
+    if (_fp.phase !== "open" && _fp.phase !== "opening" && _fp.phase !== "closing") return;
+    var now = performance.now();
+    if (now - _fp.gapLastAt < 50) return;
+    _fp.gapLastAt = now;
+    var bar = _fb._bar.getBoundingClientRect();
+    var mask = _fb._mask.getBoundingClientRect();
+    var plane = _fb._plane.getBoundingClientRect();
+    var clip = _fp.innerMode ? 0 : Math.max(0, _fp.lastClipTop);
+    var visibleTop = mask.top + clip;
+    var r = function(v){ return Math.round(v * 100) / 100; };
+    _fp.gapRing.push({
+      seq: ++_fp.gapSeq, t: Math.round(now), reason: reason || "",
+      gap: r(visibleTop - bar.bottom), visibleTop: r(visibleTop), barBottom: r(bar.bottom),
+      maskTop: r(mask.top), planeTop: r(plane.top), planeBottom: r(plane.bottom), clip: r(clip),
+      y: r(fpClampedY()), c: r(_fp.c), D: r(_fp.D), q: r(_fp.q),
+      phase: _fp.phase, inner: _fp.innerMode ? 1 : 0, saturated: _fp.saturated ? 1 : 0,
+      finger: _fp.fingerDown ? 1 : 0, headerH: r(_headerH), searchZone: r(_fp.searchZone),
+      Bc: r(_fp.Bc), F: r(_fp.F), innerScrollTop: r(_fb._mask.scrollTop)
+    });
+    if (_fp.gapRing.length > 240) _fp.gapRing.splice(0, _fp.gapRing.length - 240);
+  }
+  function fpGapDiagText(){
+    var gaps = _fp.gapRing.map(function(e){ return e.gap; });
+    var stats = gaps.length ? {
+      n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
+      mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
+    } : { n: 0 };
+    return "cookbook filter gap diagnostic v423\n"
+      + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
+      + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
+      + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
+      + _fp.gapRing.map(function(e){ return JSON.stringify(e); }).join("\n");
+  }
   // v419: reducedMotion 已是上方 MediaQueryList 變數，勿再宣告同名函式（會被 var 覆蓋、呼叫拋 TypeError 使篩選點不開）
   function fpTags(){ return _tagSlot && _tagSlot.firstElementChild; }
   function fpWriteTag(op, usable){
@@ -5453,7 +5492,7 @@
       }
     }
     var cgNow = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
-    fpUpdateClip(cgNow); fpApplyInnerOffset(cgNow);
+    fpUpdateClip(cgNow); fpApplyInnerOffset(cgNow); fpGapSample("scroll");
     if (!_fp.innerMode && _fp.c <= _fp.D) fpSchedulePrearm();
   }, { passive: true });
   document.addEventListener("scrollend", function(e){
@@ -5572,6 +5611,7 @@
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand;
     _fb._track = track; _fb._plane = plane; _fb._mask = mask; _fb._sheet = sheet; _fb._probe = probe;
     fpSheetUsable(false);
+    mask.addEventListener("scroll", function(){ fpGapSample("inner-scroll"); }, { passive: true });
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
         state.advOpen = false; updateFilterBar();
@@ -6538,7 +6578,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v422</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v423</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -6573,6 +6613,20 @@
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示");
         }
+        devBtn("複製篩選 gap 診斷（" + _fp.gapRing.length + " 筆・目標 8px）", function(){
+          var text = fpGapDiagText();
+          function done(){ toast("已複製 gap 診斷（" + _fp.gapRing.length + " 筆）"); }
+          function fallback(){
+            var ta = document.createElement("textarea");
+            ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand("copy"); done(); } catch(e){ toast("複製失敗"); }
+            ta.remove();
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+          else fallback();
+        });
+        devBtn("清除篩選 gap 診斷", function(){ _fp.gapRing = []; _fp.gapSeq = 0; render(); toast("已清除 gap 診斷"); });
         devBtn("模擬同步失敗 401（通知條・延展並同步按鈕）", function(){ devSyncNotice("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
         devBtn("模擬同步失敗 403（常駐列提示・選擇 Sheet）", function(){ devSyncNotice("CB-SYNC-403", "（模擬）Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。"); });
         devBtn("模擬同步失敗 404（通知條・去設定重新選擇）", function(){ devSyncNotice("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); });
