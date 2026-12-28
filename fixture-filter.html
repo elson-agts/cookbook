@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E4′ 單層半透明模糊</title>
+<title>篩選面板 fixture 按鈕頓感診斷（E4′ 幾何）</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -157,8 +157,8 @@
 </head>
 <body class="e4-blur">
 <header>
-  <h1>篩選面板 fixture E4′ 單層半透明模糊</h1>
-  <p>E4′（預設開，flow-root 修 margin collapse）：在 E3b-2b″ 幾何之上，搜尋列＋面板背景改同一層 68% 半透明＋模糊（卡片透出但模糊、無交界線、搜尋框與按鈕維持實色）；關閉「E4 半透明模糊」即回到 E3 純色基準，兩者可直接 A/B。集中測試：先 E4 開捲列表收起／展開／淡出 settle／半收合內捲，看模糊是否卡頓、交界是否色差、內容是否穿透搜尋列；再關 E4 重複同一路徑比手感。間隙波動與首次直接滑面板（E3b-2b″ 待驗）一併在此版驗。trace 預設關。</p>
+  <h1>篩選面板 fixture 按鈕頓感診斷（E4′ 幾何不變）</h1>
+  <p>按鈕頓感診斷版：E4′ 單層半透明模糊與 E3 幾何／settle／內捲不變，只加按鈕開關 timing 記錄（click→setup→每幀，動畫結束才輸出到下方 log，不逐幀寫 DOM）與低風險修正（首幀 rAF 時鐘、幾何快取、交接不重跑相同 setup）。測試：同一位置開關 3 次，再捲到其他位置開關 1 次；看頓感是否改善，並把 log 數字回報。間隙微幅波動已接受定版，不在此版處理。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -310,7 +310,7 @@ function measure(reason){
   D = newD; Dsnap = D;
   clip.style.top = (SEARCH_H + GAP) + "px";
   updateMaxScroll();
-  stickyStart = sentinel.offsetTop; /* 零高 normal-flow sentinel：sticky 門檻，不用 sticky 元素 offsetTop */
+  stickyStart = sentinel.offsetTop; if (geoCache.width !== window.innerWidth){ geoCache.innerN = 0; geoCache.innerND = -1; } geoCache.stickyStart = stickyStart; geoCache.width = window.innerWidth; /* 零高 normal-flow sentinel；寬度變失效內容高快取 */
   renderCurrent();
 }
 
@@ -359,7 +359,40 @@ function trace(kind, extra){
 }
 function isExp(){ return expMode !== "full"; }
 var fingerDown = false, lastScrollAt = 0;
-var rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
+var rafId = 0, generation = 0, animFrom = 0, animStart = null, animDur = 0;
+/* 按鈕頓感診斷：只記純數字陣列，動畫結束才寫 log DOM（不逐幀寫入污染量測）。
+   clickAt 由按鈕 click 記錄；setupMs/handoffMs 為同步 setup 耗時；frames 為每幀
+   [距 click ms, 幀間隔 ms, renderQ 耗時 ms, q]。 */
+var btnDiag = null, btnDiagSeq = 0, lastBtnDiagText = "";
+function diagMark(key){ if (btnDiag) btnDiag[key] = performance.now(); }
+function diagFinish(note){
+  if (!btnDiag) return;
+  var d = btnDiag; btnDiag = null;
+  var gaps = d.frames.map(function(f){ return f[1]; }).filter(function(g){ return g > 0; });
+  var maxGap = gaps.length ? Math.max.apply(null, gaps) : 0;
+  var longFrames = gaps.filter(function(g){ return g > 25; }).length;
+  var maxRender = d.frames.length ? Math.max.apply(null, d.frames.map(function(f){ return f[2]; })) : 0;
+  function ms(a,b){ return (a != null && b != null) ? Math.round((a-b)*10)/10 : "-"; }
+  lastBtnDiagText = "btnDiag#" + d.seq + " " + d.dir + " y=" + Math.round(d.y) + " e4=" + d.e4 +
+    " click→setupStart=" + ms(d.setupStart,d.clickAt) + "ms setup=" + ms(d.setupEnd,d.setupStart) +
+    "ms click→firstFrame=" + ms(d.firstFrameAt,d.clickAt) + "ms frames=" + d.frames.length +
+    " maxGap=" + Math.round(maxGap*10)/10 + "ms longFrames(>25ms)=" + longFrames +
+    " maxRender=" + Math.round(maxRender*10)/10 + "ms handoff=" + ms(d.handoffEnd,d.handoffStart) +
+    "ms total=" + ms(performance.now(),d.clickAt) + "ms" + (note ? " " + note : "") +
+    "\nframes(t,gap,render,q)=" + d.frames.map(function(f){ return Math.round(f[0]) + "/" + Math.round(f[1]) + "/" + (Math.round(f[2]*10)/10) + "/" + f[3].toFixed(2); }).join(" ");
+  logEl.textContent = lastBtnDiagText;
+  trace("btn-diag", lastBtnDiagText.replace(/\n/g," "));
+}
+/* 幾何快取：stickyStart／innerN／planeF 只在寬度或 D 改變時重量；
+   同位置反覆開關與交接不重讀 offsetTop/offsetHeight 強制 layout。 */
+var geoCache = { width: -1, stickyStart: null, innerN: 0, innerND: -1, planeF: 0 };
+function cachedStickyStart(){
+  if (geoCache.width !== window.innerWidth || geoCache.stickyStart === null){
+    geoCache.width = window.innerWidth; geoCache.stickyStart = sentinel.offsetTop;
+    geoCache.innerN = 0; geoCache.innerND = -1; /* 寬度變：內容高可能變，一併失效 */
+  }
+  return geoCache.stickyStart;
+}
 var forceReduced = false;
 var logRing = [], lastLogKey = "", lastReserve = -1;
 function reducedMotion(){
@@ -487,10 +520,12 @@ function enterSaturated(y){
   if (tagRow.style.opacity !== "0") tagRow.style.opacity = "0";
   planeSaturated = true; planeCapOn = false;
   minEff = Math.max(0, y - stickyStart);
-  plane.style.marginTop = (stickyStart + SEARCH_H) + "px";
-  plane.style.top = SEARCH_H + "px";
-  plane.style.bottom = "auto";
-  plane.style.transform = "";
+  /* 交接時 anim 段已寫相同 margin/top/bottom/transform，不重寫 */
+  var wantMargin = (stickyStart + SEARCH_H) + "px", wantTop = SEARCH_H + "px";
+  if (plane.style.marginTop !== wantMargin) plane.style.marginTop = wantMargin;
+  if (plane.style.top !== wantTop) plane.style.top = wantTop;
+  if (plane.style.bottom !== "auto") plane.style.bottom = "auto";
+  if (plane.style.transform) plane.style.transform = "";
   edgeLineNative.style.visibility = "hidden"; /* 綠線不再追 A，避免假證明穩定 */
   trace("plane-saturated", "minEff=" + Math.round(minEff));
 }
@@ -543,7 +578,12 @@ function innerGeom(cGeom){
   return { cg: cg, V: V, maxS: maxS, s: s, t: cg - s };
 }
 function initInnerGeom(){
-  innerN = planeContent.offsetHeight; /* 自然高；plane display block 後量 */
+  if (geoCache.innerN > 0 && geoCache.innerND === Dsnap && geoCache.width === window.innerWidth){
+    innerN = geoCache.innerN; /* 快取命中：不重讀 offsetHeight */
+  } else {
+    innerN = planeContent.offsetHeight; /* 自然高；plane display block 後量 */
+    if (innerN > 0){ geoCache.innerN = innerN; geoCache.innerND = Dsnap; geoCache.width = window.innerWidth; }
+  }
   var g = innerGeom(0); innerV = g.V;
   trace("inner-init", "N=" + Math.round(innerN) + " V=" + Math.round(innerV) + " maxS=" + Math.round(g.maxS));
   return g;
@@ -598,7 +638,7 @@ function schedulePrearm(){
     prearmInner("idle");
   }, 180);
 }
-function resetInner(){ clearTimeout(prearmTimer); innerMode = false; innerK = 0; innerN = 0; innerV = 0; lastInnerT = 0;
+function resetInner(){ clearTimeout(prearmTimer); innerMode = false; innerK = 0; innerN = (geoCache.innerND === Dsnap ? geoCache.innerN : 0); innerV = 0; lastInnerT = 0; /* innerN 用幾何快取，不歸零重測 */
   contentMask.classList.remove("inner"); contentMask.style.marginTop = ""; contentMask.style.height = "";
   contentMask.scrollTop = 0; planeContent.style.transform = ""; }
 function cancelSettle(keepProgress, anchorY){
@@ -693,7 +733,8 @@ function setupPlaneAnim(){
   /* 按鈕段：同一 plane 只受自然 shell 幾何 sticky top 限制，不提前進 tracking clamp，
      慣性／捲動中底邊恆 = shell.top+Bc+Dq，不依賴舊 A（阿點 E2a″）。
      F=Dsnap+TAG_H；自然 top=S+SEARCH_H、top=SEARCH_H、bottom:auto。綠線動畫期隱藏。 */
-  stickyStart = sentinel.offsetTop;
+  diagMark("setupStart");
+  stickyStart = cachedStickyStart();
   updateMaxScroll();
   setupSerial++; mRef = 0; reanchorCount = 0;
   edgeLineNative.style.visibility = "hidden";
@@ -714,13 +755,14 @@ function setupPlaneAnim(){
   planeCapOn = false;
   plane.style.opacity = "";
   updateContentClip(Dsnap); /* q=0：內容全在 C 之上被裁，隨 q 展開露出 */
-  scrollHAfter = rootEl().scrollHeight;
+  diagMark("setupEnd");
   trace("setup-plane-anim");
 }
 function setupPlaneTracking(){
   /* q=1 交接：以當下合法 y 定 A=max(S,y)，換 tracking 雙 inset、transform 歸零；
      末幀 bottom 與 anim 末幀相同（y>=S 時 Bo、y<S 時 shell.top+Bo），無第二次 reserve 寫入。 */
-  stickyStart = sentinel.offsetTop;
+  diagMark("handoffStart");
+  stickyStart = cachedStickyStart();
   updateMaxScroll();
   sdaY0 = clampedY();
   sdaA = Math.max(stickyStart, sdaY0);
@@ -736,11 +778,13 @@ function setupPlaneTracking(){
   plane.style.height = planeF + "px";
   contentMask.style.setProperty("--plane-f", planeF + "px"); /* E4 內容下緣裁切窗高 */
   if (isE3()){ resetInner(); initInnerGeom(); } /* 交接清快取重測 N，k=0 */
-  plane.style.marginTop = (sdaA + Bc + Dsnap - planeF) + "px";
-  plane.style.top = (Bc - planeF) + "px";
-  planeCapOn = sdaY0 >= stickyStart;
-  plane.style.bottom = planeCapOn ? "calc(100vh - " + (Bc + Dsnap) + "px)" : "auto";
-  if (planeCapOn) plane.style.bottom = "calc(100dvh - " + (Bc + Dsnap) + "px)";
+  if (!isE3()){ /* E3 交接直接進飽和幾何（與 anim 段相同），不先寫 tracking 再被 enterSaturated 覆寫 */
+    plane.style.marginTop = (sdaA + Bc + Dsnap - planeF) + "px";
+    plane.style.top = (Bc - planeF) + "px";
+    planeCapOn = sdaY0 >= stickyStart;
+    plane.style.bottom = planeCapOn ? "calc(100vh - " + (Bc + Dsnap) + "px)" : "auto";
+    if (planeCapOn) plane.style.bottom = "calc(100dvh - " + (Bc + Dsnap) + "px)";
+  } else planeCapOn = false;
   plane.style.transform = ""; plane.style.opacity = "";
   planeContent.style.opacity = "1";
   if (isE3()){
@@ -756,8 +800,8 @@ function setupPlaneTracking(){
   edgeLineNative.style.top = (sdaA + Bc + Dsnap) + "px";
   edgeLineNative.style.visibility = planeSaturated ? "hidden" : "visible";
   updateContentClip(0); /* 交接全展開 cGeom=0 */ if (isE3()) prearmInner("open"); /* 開啟完成即預切，首次面板手勢不競態 */
-  scrollHAfter = rootEl().scrollHeight;
   lastEff = effectiveY();
+  diagMark("handoffEnd");
   trace("plane-handoff-native");
 }
 function setupEdge(){
@@ -857,6 +901,7 @@ function calibrationText(){
     " planeTransform=" + (plane.style.transform || "none") + " contentOpacity=" + (planeContent.style.opacity || "1") +
     " C=" + n(shellRect.top + SEARCH_H + CLIP_GAP) + " inner=" + innerMode + " prearmCount=" + prearmCount + " prearmReason=" + (prearmReason || "-") + " k=" + n(innerK) + " innerS=" + n(contentMask.scrollTop) + " N=" + n(innerN) + " V=" + n(innerV) + " e4Blur=" + document.body.classList.contains("e4-blur") + " clipABOff=" + clipABOff + " clipTop=" + n(lastClipTop) + " maskTop=" + n(contentMask.getBoundingClientRect().top) + " visibleContentTop=" + n(contentMask.getBoundingClientRect().top + ((innerMode || clipABOff || !isE3()) ? 0 : Math.max(0,lastClipTop))) + " innerMaxS=" + n(Math.max(0, innerN - innerV)) + " innerT=" + n(lastInnerT) + " searchTransparent=" + document.body.classList.contains("search-transparent") +
     " surfaceBottom=" + n(surface.getBoundingClientRect().bottom) + " tagBottom=" + n(tagRow.getBoundingClientRect().bottom) + " reserveH=" + n(reserve.offsetHeight) + " pendingR=" + n(pendingReserveR) + " pendingPrevY=" + n(pendingPrevY) + " recycleCount=" + recycleCount + " recycleReason=" + (recycleReason || "-") + " recycleClampY=" + n(recycleClampY) + " ownsBg=" + document.body.classList.contains("plane-owns-bg") + " saturated=" + planeSaturated + " minEff=" + n(minEff) + " lockedPending=" + lockedPendingRecycle + " fadeF=" + (fadeF===null?"-":fadeF.toFixed(3)) + " settleIntent=" + settleIntentDir + " intentAccum=" + settleIntentAccum.toFixed(2) + " latched=" + settleLatchedDir + " settleActive=" + settleActive + " settleRaf=" + !!settleRaf + " lastScrollAgo=" + n(performance.now()-lastScrollAt) + " planeMarginTop=" + plane.style.marginTop + " planeTopStyle=" + plane.style.top + " planeBottomStyle=" + plane.style.bottom + " shellBottom=" + n(shellRect.bottom) + " rootClientH=" + n(se.clientHeight) + " vvOffsetTop=" + n(window.visualViewport ? window.visualViewport.offsetTop : null) + " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (planeContent.style.animationRange || "c-driven") + " contentOpacity2=" + (planeContent.style.opacity || "1") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
+    " btnDiag=" + (lastBtnDiagText || "-") +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
     " timing=" + (cs.animationTimingFunction || "?") +
@@ -899,7 +944,7 @@ function setTarget(t){
     var shellY = shell.getBoundingClientRect().top;
     var bottomNow = plane.getBoundingClientRect().bottom;
     var qNow = Dsnap > 0 ? Math.max(0, Math.min(1, (bottomNow - shellY - Bc) / Dsnap)) : 0;
-    if (qNow <= 0){ formalClose(true); return; }
+    if (qNow <= 0){ formalClose(true); diagFinish("already-closed-edge"); return; }
     var yNow = clampedY(), deltaReserve = Dsnap - Dsnap * qNow;
     phase = "closing"; /* 先鎖 phase，scroll 補償事件不進捲動收起 handler */
     planeDriver = "anim";
@@ -911,7 +956,7 @@ function setTarget(t){
     if (Math.abs(yNew - yNow) >= 0.5) window.scrollTo(0, yNew);
     lastEff = effectiveY();
     trace("plane-handoff-anim", "q=" + q.toFixed(3) + " delta=" + Math.round(deltaReserve));
-  } else if (t === 0 && (phase === "scrolling" || c > 0)){ formalClose(true); return; }
+  } else if (t === 0 && (phase === "scrolling" || c > 0)){ formalClose(true); diagFinish("scrolling-close"); return; }
   if (t === 1 && phase === "closed"){ clearTimeout(recycleTimer); fadeLocked = false; lockedPendingRecycle = false; /* 只在真正 closed→opening 歸零，反向中途保留位置 */
     sheet.scrollTop = 0; panelScroll = 0; Dsnap = D; c = 0;
     if (isE2()){ /* 開啟動畫開始 setup anim 幾何（不鎖 A），finishOpen 才定 A 交接 */
@@ -931,18 +976,24 @@ function setTarget(t){
   if (reducedMotion() || q === t){
     renderQ(t);
     if (t === 1) finishOpen(); else formalClose(false);
+    diagFinish("reduced-or-instant");
     return;
   }
-  animFrom = q; animStart = performance.now();
+  animFrom = q; animStart = null; /* 首幀 rAF 時鐘：第一幀 p=0，不因 setup 耗時跳約 72px */
   animDur = Math.max(90, 340 * Math.abs(t - q));
+  var lastFrameAt = null;
   var step = function(now){
     if (gen !== generation) return;
+    if (animStart === null){ animStart = now; diagMark("firstFrameAt"); }
     var p = Math.min(1, (now - animStart) / animDur);
     var e = 1 - Math.pow(1 - p, 3);
-    renderQ(animFrom + (t - animFrom) * e);
+    var qNow2 = animFrom + (t - animFrom) * e;
+    var r0 = performance.now(); renderQ(qNow2); var rMs = performance.now() - r0;
+    if (btnDiag) btnDiag.frames.push([now - btnDiag.clickAt, lastFrameAt === null ? 0 : now - lastFrameAt, rMs, qNow2]);
+    lastFrameAt = now;
     if (p < 1) rafId = requestAnimationFrame(step);
-    else if (t === 1) finishOpen();
-    else formalClose(false);
+    else if (t === 1){ finishOpen(); diagFinish(); }
+    else { formalClose(false); diagFinish(); }
   };
   rafId = requestAnimationFrame(step);
 }
@@ -1126,7 +1177,11 @@ sheet.addEventListener("scroll", function(){
     if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
   }, { passive: true });
 });
-btn.addEventListener("click", function(){ setTarget(target === 1 ? 0 : 1); });
+btn.addEventListener("click", function(){
+  btnDiag = { seq: ++btnDiagSeq, dir: target === 1 ? "close" : "open", clickAt: performance.now(),
+    y: clampedY(), e4: document.body.classList.contains("e4-blur") ? "on" : "off", frames: [] };
+  setTarget(target === 1 ? 0 : 1);
+});
 document.addEventListener("keydown", function(e){
   if (e.key === "Escape" && target === 1) setTarget(0);
   if (innerMode && ["PageDown","PageUp","ArrowDown","ArrowUp","Home","End"," "].indexOf(e.key) >= 0 &&
