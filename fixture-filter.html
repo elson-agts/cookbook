@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E1g 原生 clamp</title>
+<title>篩選面板 fixture E2a 原生內容平面</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -45,6 +45,21 @@
   body{position:relative}
   .clamp-track{position:absolute; top:0; bottom:0; left:0; right:0; z-index:30; visibility:hidden; pointer-events:none}
   .edge-line-clamp{position:sticky; height:2px; background:#ea580c; pointer-events:none}
+  /* E2a：底邊與內容同一 sticky plane。固定高度 F（setup 寫入＝面板高），
+     自然位置文件座標 top=A+Bo-F，top inset=Bc-F、bottom inset=100dvh-Bo，
+     理論 bottom=clamp(A+Bo-y, Bc, Bo)；mock chip 靜態內容、橘邊在底緣。
+     不接真實篩選／點擊／內捲，不做裁切、blur、opacity、動態錨定、handoff。
+     track overflow:clip：不建 scroll container（sticky 照常）、平面溢出不製造捲距。 */
+  .plane-track{position:absolute; top:0; bottom:0; left:0; right:0; z-index:9;
+    display:none; overflow:clip; pointer-events:none}
+  .plane{position:sticky; overflow:hidden; background:var(--card);
+    border-bottom:3px solid #ea580c; padding:14px 16px 18px; pointer-events:none}
+  .plane h2{font-size:13px; color:var(--muted); margin:12px 0 8px; font-weight:600}
+  .plane h2:first-child{margin-top:0}
+  .plane .chip{display:inline-block; margin:0 8px 8px 0}
+  /* E2a 時舊 clip／標籤列不干擾：平面取代面板內容，surface 只留搜尋列高 */
+  body.exp-e2a .clip, body.exp-e2a .tag-row{visibility:hidden !important}
+  body.exp-e2a .surface{height:var(--search-h) !important}
   .shell{position:sticky; top:0; z-index:10; height:calc(var(--search-h) + var(--tag-h))}
   /* 單一背景層：一層半透明模糊＋下邊線，高度由 q 推算 */
   .surface{position:absolute; left:0; right:0; top:0; z-index:0;
@@ -92,8 +107,8 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E1g 原生 clamp</h1>
-  <p>E1g：橘線 sticky 雙 inset clamp（top=Bc、bottom=100dvh-Bo，自然位置文件座標 A+Bo），理論 viewport top=clamp(A+Bo-y, Bc, Bo)，移動段無 animation、捲動時 JS 不寫入；右半寬綠線原生文件座標作 1:1 基準。請在已 sticky 的中段開啟篩選：區間內慢捲／來回／慣性，橘線左段與綠線右段應同高不錯位；捲超過 A+D 橘線應停在 Bc 不再上移（綠線會繼續上移、兩線分開是預期）；往回捲到 A 之前橘線應停在 Bo 不再下移。頁頂開啟也試一次。trace 預設關；異常停下按「校準讀數」看 orange-green 與 expectedTop。E1f（已修同用 A、讀青線）／E1e／E1d′ 保留對照。</p>
+  <h1>篩選面板 fixture E2a 原生內容平面</h1>
+  <p>E2a：底邊與 mock chip 內容是同一個 sticky 平面（固定高度 F、雙 inset、橘邊在底緣），移動段無 animation、捲動時 JS 不逐幀寫入；右半寬綠線原生文件座標作 1:1 基準。請在已 sticky 的中段開啟篩選：區間內慢捲／來回／慣性，平面底邊橘邊與綠線應同高、內容跟著平面一起移動且不卡頓；捲超過 A+D 底邊應停在 Bc（綠線繼續上移分開是預期）；往回捲到 A 之前底邊停在 Bo。頁頂開啟也試一次：未 sticky 前平面應跟文件上移、到門檻無縫接上不跳。開啟後按「校準讀數」看 scrollHDelta 應為 0（track 不製造捲距）。trace 預設關；異常停下按「校準讀數」看 planeBottom-green 與 expectedBottom。E1g／E1f／E1e／E1d′ 保留對照。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -108,7 +123,8 @@
   <button id="btn-exp-e1dp" aria-pressed="false">E1d′ clamp</button>
   <button id="btn-exp-e1e" aria-pressed="false">E1e 雙線</button>
   <button id="btn-exp-e1f" aria-pressed="false">E1f 原生線</button>
-  <button id="btn-exp-e1g" aria-pressed="true">E1g 原生 clamp</button>
+  <button id="btn-exp-e1g" aria-pressed="false">E1g 原生 clamp</button>
+  <button id="btn-exp-e2a" aria-pressed="true">E2a 內容平面</button>
   <button id="btn-trace" aria-pressed="false">trace 關</button>
   <button id="btn-overscroll" aria-pressed="false">停用回彈對照關</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
@@ -132,6 +148,7 @@
 <div class="edge-line-fixed" id="edge-line-fixed" aria-hidden="true"></div>
 <div class="edge-line-native" id="edge-line-native" aria-hidden="true"></div>
 <div class="clamp-track" id="clamp-track" aria-hidden="true"><div class="edge-line-clamp" id="edge-line-clamp"></div></div>
+<div class="plane-track" id="plane-track" aria-hidden="true"><div class="plane" id="plane"></div></div>
 <main id="list"></main>
 <div class="log" id="log">q=0.00</div>
 
@@ -159,6 +176,8 @@ var shell = document.getElementById("shell"),
     edgeLineNative = document.getElementById("edge-line-native"),
     clampTrack = document.getElementById("clamp-track"),
     edgeLineClamp = document.getElementById("edge-line-clamp"),
+    planeTrack = document.getElementById("plane-track"),
+    plane = document.getElementById("plane"),
     surface = document.getElementById("surface"),
     tagRow = document.getElementById("tag-row"),
     clip = document.getElementById("clip"),
@@ -185,6 +204,13 @@ GROUPS.forEach(function(g){
     wrap.appendChild(c);
   });
   sheetContent.appendChild(wrap);
+});
+GROUPS.forEach(function(g){
+  var h = document.createElement("h2"); h.textContent = g[0]; plane.appendChild(h);
+  g[1].forEach(function(name){
+    var c = document.createElement("span"); c.className = "chip"; c.textContent = name;
+    plane.appendChild(c);
+  });
 });
 ["全部","雞肉","湯品","快速","台式","家常","海鮮","燉","宴客","蔬菜"].forEach(function(name, i){
   var c = document.createElement("button");
@@ -232,7 +258,8 @@ function measure(reason){
 var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
 var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
 var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 平面 translate 與原生 scrollTop 互斥，永不同時計入 */
-var expMode = "E1g"; /* E0|E1a|E1b|E1c|E1d|E1dp|E1e|E1f|E1g|full；E1g=橘 sticky 雙 inset clamp vs 右半綠原生線 */
+var expMode = "E2a"; /* E0|E1a|E1b|E1c|E1d|E1dp|E1e|E1f|E1g|E2a|full；E2a=原生內容平面 vs 右半綠原生線 */
+var planeF = 0, planeCapOn = false, scrollHBefore = 0, scrollHAfter = 0;
 var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
 var traceRing = [], lastTraceAt = 0, reanchorCount = 0, traceOn = false, mRef = 0, setupSerial = 0;
 /* trace 預設 off（opt-in）：關閉時零診斷讀取，不呼叫 getAnimations/getComputedTiming。
@@ -338,17 +365,20 @@ function finishOpen(){
   if (isExp()) setupEdge();
 }
 function setupEdge(){
+  if (expMode === "E2a") scrollHBefore = rootEl().scrollHeight; /* track 顯示前量，setup 後比對 */
   edgeLine.classList.remove("sda"); edgeLine.style.animationRange = "";
   edgeLineFixed.classList.remove("sda"); edgeLineFixed.style.animationRange = "";
   edgeLineFixed.style.visibility = (expMode === "E1e" || expMode === "E1f") ? "visible" : "hidden";
   edgeLineFixed.classList.toggle("half", expMode === "E1f");
-  edgeLineNative.style.visibility = (expMode === "E1f" || expMode === "E1g") ? "visible" : "hidden";
+  edgeLineNative.style.visibility = (expMode === "E1f" || expMode === "E1g" || expMode === "E2a") ? "visible" : "hidden";
   clampTrack.style.visibility = expMode === "E1g" ? "visible" : "hidden";
-  edgeLine.style.visibility = (expMode === "E1f" || expMode === "E1g") ? "hidden" : "visible"; /* E1f/E1g 紅線不干擾 */
+  planeTrack.style.display = expMode === "E2a" ? "block" : "none";
+  document.body.classList.toggle("exp-e2a", expMode === "E2a");
+  edgeLine.style.visibility = (expMode === "E1f" || expMode === "E1g" || expMode === "E2a") ? "hidden" : "visible"; /* E1f/E1g/E2a 紅線不干擾 */
   lastEdgeTransform = "translateY(" + (Bc + Dsnap) + "px)";
   edgeLine.style.transform = lastEdgeTransform;
   edgeLineFixed.style.transform = lastEdgeTransform;
-  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp" || expMode === "E1e" || expMode === "E1f" || expMode === "E1g"){
+  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp" || expMode === "E1e" || expMode === "E1f" || expMode === "E1g" || expMode === "E2a"){
     /* E1c′：shell 未 sticky 前會隨列表自然上移，SDA 只能從 A=max(S,y0) 起算，
        否則 shell 位移與 line 位移疊加成約 2 倍速（阿點 issue #14 判讀）。
        E1d：同起點，之後越界重錨（見 scroll handler），移動段仍 CSS 驅動。
@@ -359,7 +389,7 @@ function setupEdge(){
     sdaY0 = clampedY();
     setupSerial++; mRef = 0;
     sdaA = Math.max(stickyStart, sdaY0);
-    if (expMode === "E1f" || expMode === "E1g"){ /* 綠線與青／橘同用 A（修 E1f 用 y0 頁頂開啟固定差一段）：文件座標只寫這一次 */
+    if (expMode === "E1f" || expMode === "E1g" || expMode === "E2a"){ /* 綠線與青／橘／平面同用 A（修 E1f 用 y0 頁頂開啟固定差一段）：文件座標只寫這一次 */
       edgeLineNative.style.top = (sdaA + Bc + Dsnap) + "px";
     }
     if (expMode === "E1g"){ /* 橘線：自然位置 A+Bo，雙 inset clamp；setup 寫一次，捲動零 JS 寫入 */
@@ -369,7 +399,20 @@ function setupEdge(){
       edgeLineClamp.style.bottom = "calc(100dvh - " + (Bc + Dsnap) + "px)"; /* 不支援 dvh 時此行被忽略、保留 vh */
       reanchorCount = 0; trace("setup-E1g");
     }
-    if (expMode !== "E1g" && Dsnap > 0 && window.CSS && CSS.supports("animation-timeline", "scroll(root block)") &&
+    if (expMode === "E2a"){ /* 平面：自然 top=A+Bo-F，雙 inset clamp 底邊；setup 寫一次，捲動零逐幀寫入。
+       頁頂未 sticky（y<S）：先不掛 bottom cap，平面跟文件上移（bottom=S+Bo-y）；
+       y 到 S 時 bottom=Bo，scroll handler 邊界掛 cap 無縫接上（只寫這一次，非逐幀）。 */
+      planeF = sheetH;
+      plane.style.height = planeF + "px";
+      plane.style.marginTop = (sdaA + Bc + Dsnap - planeF) + "px";
+      plane.style.top = (Bc - planeF) + "px";
+      planeCapOn = sdaA > stickyStart || sdaY0 >= stickyStart; /* A>S 恆掛 cap；只有 A=S 才在門檻切換，否則捲回頁頂底邊跳變 */
+      plane.style.bottom = planeCapOn ? "calc(100vh - " + (Bc + Dsnap) + "px)" : "auto";
+      if (planeCapOn) plane.style.bottom = "calc(100dvh - " + (Bc + Dsnap) + "px)"; /* 不支援 dvh 保留 vh */
+      scrollHAfter = rootEl().scrollHeight;
+      reanchorCount = 0; trace("setup-E2a");
+    }
+    if (expMode !== "E1g" && expMode !== "E2a" && Dsnap > 0 && window.CSS && CSS.supports("animation-timeline", "scroll(root block)") &&
         CSS.supports("animation-range", "10px 20px")){
       edgeLine.style.removeProperty("transform");
       lastEdgeTransform = "";
@@ -401,7 +444,9 @@ function calibrationText(){
   var cyanRect = edgeLineFixed.getBoundingClientRect();
   var greenRect = edgeLineNative.getBoundingClientRect();
   var orangeRect = edgeLineClamp.getBoundingClientRect();
+  var planeRect = plane.getBoundingClientRect();
   var expectedTop = Math.max(Bc, Math.min(Bc + Dsnap, sdaA + Bc + Dsnap - se.scrollTop));
+  var expectedBottom = planeCapOn ? expectedTop : sdaA + Bc + Dsnap - se.scrollTop;
   var cardRect = card ? card.getBoundingClientRect() : null;
   var m = Math.max(0, Math.min(Dsnap, se.scrollTop - sdaA));
   var expectedTy = Bc + Dsnap - m;
@@ -421,6 +466,11 @@ function calibrationText(){
     " orangeTop=" + n(orangeRect.top) + " orange-green=" + n(orangeRect.top - greenRect.top) +
     " orange-card=" + n(cardRect ? orangeRect.top - cardRect.top : null) + " expectedTop=" + n(expectedTop) +
     " green-card=" + n(cardRect ? greenRect.top - cardRect.top : null) +
+    " planeTop=" + n(planeRect.top) + " planeBottom=" + n(planeRect.bottom) +
+    " planeBottom-green=" + n(planeRect.bottom - greenRect.top) +
+    " planeBottom-card=" + n(cardRect ? planeRect.bottom - cardRect.top : null) +
+    " F=" + n(planeF) + " capOn=" + planeCapOn +
+    " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
     " timing=" + (cs.animationTimingFunction || "?") +
@@ -437,6 +487,8 @@ function formalClose(compensate){
   edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda");
   edgeLineNative.style.visibility = "hidden";
   clampTrack.style.visibility = "hidden";
+  planeTrack.style.display = "none"; planeCapOn = false;
+  document.body.classList.remove("exp-e2a");
   if (clip.contains(document.activeElement)) btn.focus();
   var y = clampedY();
   phase = "closed"; target = 0; q = 0; c = 0;
@@ -496,7 +548,7 @@ window.addEventListener("scroll", function(e){
   var eff = effectiveY(), dy = eff - lastEff;
   lastEff = eff;
   if (expMode === "E0") return; /* E0′ 固定線：JS 零寫入 */
-  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp" || expMode === "E1e" || expMode === "E1f" || expMode === "E1g"){
+  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp" || expMode === "E1e" || expMode === "E1f" || expMode === "E1g" || expMode === "E2a"){
     /* SDA：移動段 CSS 驅動，JS 不逐幀寫 transform，只在越界時重錨。
        E1d 原版用 raw scrollY（保留對照，底部 overscroll 會污染 A）；
        E1d′ 用有界 y=clamp(root.scrollTop,0,M)，橡皮筋期間 anchor 不追，
@@ -511,6 +563,15 @@ window.addEventListener("scroll", function(e){
         edgeLine.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
         trace("reanchor", "Abefore=" + Math.round(aBefore) + " reason=" + (y < aBefore ? "below" : "above") +
           " rawOverflow=" + (window.scrollY > maxScroll || window.scrollY < 0));
+      }
+    }
+    if (expMode === "E2a"){ /* 只在 sticky 門檻邊界切 bottom cap（頁頂跟文件／到 S 接 clamp），非逐幀寫入 */
+      var wantCap = sdaA > stickyStart || clampedY() >= stickyStart;
+      if (wantCap !== planeCapOn){
+        planeCapOn = wantCap;
+        plane.style.bottom = wantCap ? "calc(100vh - " + (Bc + Dsnap) + "px)" : "auto";
+        if (wantCap) plane.style.bottom = "calc(100dvh - " + (Bc + Dsnap) + "px)";
+        trace("plane-cap", "on=" + wantCap);
       }
     }
     if (traceOn){
@@ -607,7 +668,7 @@ document.getElementById("btn-motion").addEventListener("click", function(){
 function setExp(mode){
   expMode = mode;
   press("btn-exp-e0", mode === "E0"); press("btn-exp-e1a", mode === "E1a");
-  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d"); press("btn-exp-e1dp", mode === "E1dp"); press("btn-exp-e1e", mode === "E1e"); press("btn-exp-e1f", mode === "E1f"); press("btn-exp-e1g", mode === "E1g");
+  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d"); press("btn-exp-e1dp", mode === "E1dp"); press("btn-exp-e1e", mode === "E1e"); press("btn-exp-e1f", mode === "E1f"); press("btn-exp-e1g", mode === "E1g"); press("btn-exp-e2a", mode === "E2a");
   press("btn-exp-full", mode === "full");
   cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer);
   exitNative(); c = 0; panelScroll = 0; sheet.scrollTop = 0; lastEff = effectiveY();
@@ -622,7 +683,7 @@ function setExp(mode){
     logEl.style.display = "";
   }
   if (isExp() && target === 1) setupEdge();
-  else { edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda"); edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda"); edgeLineNative.style.visibility = "hidden"; clampTrack.style.visibility = "hidden"; }
+  else { edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda"); edgeLineFixed.style.visibility = "hidden"; edgeLineFixed.classList.remove("sda"); edgeLineNative.style.visibility = "hidden"; clampTrack.style.visibility = "hidden"; planeTrack.style.display = "none"; document.body.classList.remove("exp-e2a"); }
   renderCurrent();
 }
 document.getElementById("btn-exp-e0").addEventListener("click", function(){ setExp("E0"); });
@@ -634,6 +695,7 @@ document.getElementById("btn-exp-e1dp").addEventListener("click", function(){ se
 document.getElementById("btn-exp-e1e").addEventListener("click", function(){ setExp("E1e"); });
 document.getElementById("btn-exp-e1f").addEventListener("click", function(){ setExp("E1f"); });
 document.getElementById("btn-exp-e1g").addEventListener("click", function(){ setExp("E1g"); });
+document.getElementById("btn-exp-e2a").addEventListener("click", function(){ setExp("E2a"); });
 document.getElementById("btn-trace").addEventListener("click", function(){
   traceOn = !traceOn;
   press("btn-trace", traceOn).textContent = traceOn ? "trace 開" : "trace 關";
@@ -658,7 +720,7 @@ window.addEventListener("resize", function(){
     measure("width-change");
   }, 120);
 });
-measure('init'); setExp('E1g');
+measure('init'); setExp('E2a');
 </script>
 </body>
 </html>
