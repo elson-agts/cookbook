@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E1c′ SDA 校準</title>
+<title>篩選面板 fixture E1d 動態 anchor</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -74,13 +74,13 @@
   .card p{margin:0; color:var(--muted); font-size:14px}
   .log{position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom));
     z-index:20; background:rgba(46,42,36,.92); color:#f3ead9; border-radius:12px;
-    padding:9px 13px; font:12px/1.6 ui-monospace,monospace; pointer-events:none}
+    padding:9px 13px; font:12px/1.6 ui-monospace,monospace; pointer-events:none; white-space:pre-wrap; max-height:46vh; overflow:hidden}
 </style>
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E1c′ 校準</h1>
-  <p>E1c′ 修正 SDA 座標：range 起點 A=max(sticky 門檻 S, 開啟完成 scrollY)，避免 shell 未 sticky 時雙重位移。請分別在頁頂開啟跨過 sticky 門檻、以及已 sticky 中段開啟，慢捲／慣性／移動段反向，觀察紅線與同一張卡的間距是否漂移；停下後按「校準讀數」看 A／S／D／progress。其他組別保留對照。</p>
+  <h1>篩選面板 fixture E1d 動態 anchor</h1>
+  <p>E1d：SDA 移動段仍由 CSS 驅動，JS 只在捲出 range 邊界時重錨 anchor（c=0 時 A 跟隨 scrollY、c=D 時 A=scrollY−D），反向立即收起／展開、不再有固定 range 死區。E1c′ 固定 range 保留對照。驗收分兩類：區間內來回、刻意越界反向（上捲越過開啟點再下捲）。停下按「校準讀數」看 A／S／D／progress 與 trace ring（分辨端點死區與區間內停滯）。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -90,7 +90,8 @@
   <button id="btn-exp-e0" aria-pressed="false">E0′ 固定線</button>
   <button id="btn-exp-e1a" aria-pressed="false">E1a scroll 直寫</button>
   <button id="btn-exp-e1b" aria-pressed="false">E1b rAF</button>
-  <button id="btn-exp-e1c" aria-pressed="true">E1c′ SDA 校準</button>
+  <button id="btn-exp-e1c" aria-pressed="false">E1c′ 固定 range</button>
+  <button id="btn-exp-e1d" aria-pressed="true">E1d 動態 anchor</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
   <button id="btn-calibrate" aria-pressed="false">校準讀數</button>
 </div>
@@ -203,8 +204,17 @@ function measure(reason){
 var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
 var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
 var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 平面 translate 與原生 scrollTop 互斥，永不同時計入 */
-var expMode = "E0"; /* E0|E1a|E1b|E1c|full；E1c 現為 E1c′ 校準版 */
+var expMode = "E1d"; /* E0|E1a|E1b|E1c|E1d|full；E1c=E1c′ 固定 range 對照，E1d=動態 anchor */
 var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
+var traceRing = [], lastTraceAt = 0, reanchorCount = 0;
+function trace(kind){
+  var anim = edgeLine.getAnimations ? edgeLine.getAnimations()[0] : null;
+  var prog = anim && anim.effect && anim.effect.getComputedTiming ? anim.effect.getComputedTiming().progress : null;
+  traceRing.push(kind + " t=" + Math.round(performance.now()) + " y=" + Math.round(window.scrollY) +
+    " A=" + Math.round(sdaA) + " cExp=" + Math.round(Math.max(0, Math.min(Dsnap, window.scrollY - sdaA))) +
+    " prog=" + (prog == null ? "—" : Math.round(prog * 1000) / 1000) + " re=" + reanchorCount);
+  if (traceRing.length > 60) traceRing.shift();
+}
 function isExp(){ return expMode !== "full"; }
 var fingerDown = false, lastScrollAt = 0;
 var rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
@@ -298,9 +308,13 @@ function setupEdge(){
   edgeLine.style.visibility = "visible";
   lastEdgeTransform = "translateY(" + (Bc + Dsnap) + "px)";
   edgeLine.style.transform = lastEdgeTransform;
-  if (expMode === "E1c"){
+  if (expMode === "E1c" || expMode === "E1d"){
     /* E1c′：shell 未 sticky 前會隨列表自然上移，SDA 只能從 A=max(S,y0) 起算，
-       否則 shell 位移與 line 位移疊加成約 2 倍速（阿點 issue #14 判讀）。 */
+       否則 shell 位移與 line 位移疊加成約 2 倍速（阿點 issue #14 判讀）。
+       E1d：同起點，之後越界重錨（見 scroll handler），移動段仍 CSS 驅動。
+       S 在此重量：sentinel 在 shell 之前、normal flow，offsetTop 與 scrollY／reserve 無關，
+       controls 換行改變 header 高時可即時修正（阿點：S 量錯可致幾十 px 漂移）。 */
+    stickyStart = sentinel.offsetTop;
     sdaY0 = clampedY();
     sdaA = Math.max(stickyStart, sdaY0);
     if (Dsnap > 0 && window.CSS && CSS.supports("animation-timeline", "scroll(root block)") &&
@@ -311,6 +325,7 @@ function setupEdge(){
       edgeLine.style.setProperty("--edge-to", Bc + "px");
       edgeLine.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
       edgeLine.classList.add("sda");
+      reanchorCount = 0; trace("setup-" + expMode);
     }
   }
 }
@@ -328,7 +343,7 @@ function calibrationText(){
   var expectedTy = Bc + Dsnap - m;
   var expectedProgress = Dsnap > 0 ? m / Dsnap : 0;
   function n(v){ return v == null || isNaN(v) ? "—" : Math.round(v * 100) / 100; }
-  return "E1c′ A=" + n(sdaA) + " S=" + n(stickyStart) + " y0=" + n(sdaY0) +
+  return expMode + " A=" + n(sdaA) + " S=" + n(stickyStart) + " y0=" + n(sdaY0) +
     " D=" + n(Dsnap) + " scrollY=" + n(window.scrollY) +
     " scrollTop=" + n(se.scrollTop) + " scrollH=" + n(se.scrollHeight) +
     " clientH=" + n(se.clientHeight) +
@@ -341,7 +356,8 @@ function calibrationText(){
     " timing=" + (cs.animationTimingFunction || "?") +
     " transform=" + cs.transform +
     " progress=" + n(progress) + " expectedProgress=" + n(expectedProgress) +
-    " expectedTy=" + n(expectedTy);
+    " expectedTy=" + n(expectedTy) + " reanchors=" + reanchorCount +
+    "\ntrace(last " + traceRing.length + "):\n" + traceRing.slice(-20).join("\n");
 }
 function formalClose(compensate){
   generation++; cancelAnimationFrame(rafId);
@@ -406,7 +422,24 @@ window.addEventListener("scroll", function(e){
   lastScrollAt = performance.now();
   var eff = effectiveY(), dy = eff - lastEff;
   lastEff = eff;
-  if (expMode === "E0" || expMode === "E1c") return; /* E0′ 固定線／E1c SDA：JS 零寫入 */
+  if (expMode === "E0") return; /* E0′ 固定線：JS 零寫入 */
+  if (expMode === "E1c" || expMode === "E1d"){
+    /* SDA：移動段 CSS 驅動，JS 不逐幀寫 transform。
+       E1d 只在越界時重錨：y<A（c=0 端）A=y、y>A+D（c=D 端）A=y−D，
+       重錨當下 progress 不變（0 或 1），無跳變；反向立即移動、無死區。 */
+    var y = window.scrollY;
+    if (expMode === "E1d" && Dsnap > 0 && edgeLine.classList.contains("sda")){
+      var newA = y < sdaA ? Math.max(stickyStart, y) : (y > sdaA + Dsnap ? y - Dsnap : null); /* 低端不低於 S，避免未 sticky 雙重位移 */
+      if (newA !== null && Math.abs(newA - sdaA) >= 0.5){
+        sdaA = newA; reanchorCount++;
+        edgeLine.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
+        trace("reanchor");
+      }
+    }
+    var nowT = performance.now();
+    if (nowT - lastTraceAt >= 250){ lastTraceAt = nowT; trace("scroll"); }
+    return;
+  }
   if (dy === 0) return;
   if (expMode === "E1a" || expMode === "E1b"){
     c = Math.max(0, Math.min(Dsnap, c + dy));
@@ -493,7 +526,7 @@ document.getElementById("btn-motion").addEventListener("click", function(){
 function setExp(mode){
   expMode = mode;
   press("btn-exp-e0", mode === "E0"); press("btn-exp-e1a", mode === "E1a");
-  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c");
+  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d");
   press("btn-exp-full", mode === "full");
   cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer);
   exitNative(); c = 0; panelScroll = 0; sheet.scrollTop = 0; lastEff = effectiveY();
@@ -515,6 +548,7 @@ document.getElementById("btn-exp-e0").addEventListener("click", function(){ setE
 document.getElementById("btn-exp-e1a").addEventListener("click", function(){ setExp("E1a"); });
 document.getElementById("btn-exp-e1b").addEventListener("click", function(){ setExp("E1b"); });
 document.getElementById("btn-exp-e1c").addEventListener("click", function(){ setExp("E1c"); });
+document.getElementById("btn-exp-e1d").addEventListener("click", function(){ setExp("E1d"); });
 document.getElementById("btn-exp-full").addEventListener("click", function(){ setExp("full"); });
 document.getElementById("btn-calibrate").addEventListener("click", function(){
   logEl.style.display = "";
@@ -529,7 +563,7 @@ window.addEventListener("resize", function(){
     measure("width-change");
   }, 120);
 });
-measure('init'); setExp('E1c');
+measure('init'); setExp('E1d');
 </script>
 </body>
 </html>
