@@ -406,6 +406,8 @@
   .icon-btn-fixed.on{border-color:var(--accent);color:var(--accent)}
   .icon-btn-fixed .badge{position:absolute;top:-6px;right:-6px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 6px}
   .fb{display:flex;gap:8px;height:48px;position:relative}
+  /* v422: 搜尋區底部固定留白 8px（fixture 搜尋列 56=40+8+8）：裁切線在控制項底邊下 8px，chip 不貼控制項才消失；留白在版面流內，fpMeasure 量實際高 */
+  .fb-wrap{padding-bottom:8px}
   .fb-search{flex:1 1 auto;min-width:0;position:relative}
   .fb-search input{width:100%}
   .fb-random{flex:none;width:48px;height:48px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:15px;cursor:pointer;padding:0}
@@ -4976,7 +4978,7 @@
   var _tagFullH = 0;
   var _fp = {
     phase: "closed", q: 0, target: 0, c: 0, D: 0, F: 0, Bc: 0,
-    searchZone: 62, tagZone: 58, S: 0, A: 0, driver: "none",
+    searchZone: 70, tagZone: 58, S: 0, A: 0, driver: "none",
     saturated: false, minEff: 0, lastEff: 0, maxScroll: 0,
     fadeF: null, fadeAnchorY: 0, fadeAnchorF: 0,
     settleTimer: 0, settleRaf: 0, settleGen: 0, settleActive: false,
@@ -5036,7 +5038,7 @@
     // 開啟當下量測一次：搜尋區／標籤區／內容自然高／cap／sticky 門檻 S。
     syncHeaderHeight();
     var padTop = _toolsInner ? (parseFloat(getComputedStyle(_toolsInner).paddingTop) || 14) : 14;
-    _fp.searchZone = padTop + 48;
+    _fp.searchZone = padTop + (_fb ? _fb.offsetHeight : 56); // v422: 量搜尋區實際高（含底部 8px 留白），不硬寫 48
     var tagH = _tagFullH || (_tagSlot ? _tagSlot.offsetHeight : 52);
     _fp.tagZone = tagH + 6;
     _fp.Bc = _fp.searchZone + _fp.tagZone;
@@ -6536,7 +6538,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v421</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v422</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
