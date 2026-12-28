@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture 四組對照 E0′/E1a/E1b/E1c</title>
+<title>篩選面板 fixture E1c′ SDA 校準</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -22,13 +22,16 @@
   .controls button{border:1px solid var(--line); background:var(--card); color:var(--ink);
     border-radius:999px; padding:7px 13px; font-size:14px}
   .controls button[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+  #btn-calibrate{position:fixed; right:12px; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:21;
+    border:1px solid var(--line); background:var(--card); color:var(--ink);
+    border-radius:999px; padding:7px 13px; font-size:14px; box-shadow:0 2px 10px rgba(46,42,36,.14)}
 
   /* ── 持久 shell：永遠掛載，開關只改 q 推算出的值 ── */
   .sentinel{height:0}
   .edge-line{position:absolute; left:0; right:0; top:0; height:2px; z-index:4; background:var(--accent); visibility:hidden; will-change:transform}
   /* E1c：CSS scroll-driven animation，JS 不寫入；range 由開啟當下 scrollY 與 D 設定 */
   @keyframes edge-sda{from{transform:translateY(var(--edge-from))}to{transform:translateY(var(--edge-to))}}
-  .edge-line.sda{animation:edge-sda linear both; animation-timeline:scroll(root block)}
+  .edge-line.sda{animation:edge-sda linear both; animation-timeline:scroll(root block); animation-duration:auto}
   .shell{position:sticky; top:0; z-index:10; height:calc(var(--search-h) + var(--tag-h))}
   /* 單一背景層：一層半透明模糊＋下邊線，高度由 q 推算 */
   .surface{position:absolute; left:0; right:0; top:0; z-index:0;
@@ -76,19 +79,20 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture 四組對照</h1>
-  <p>四組同條件（模糊關、log 隱藏、面板交接停用）：先選組別、開啟篩選、捲動列表比較卡頓。E0′＝邊線固定不跟手；E1a＝scroll 事件直接寫邊線 transform；E1b＝單一 rAF 寫邊線；E1c＝CSS scroll-driven animation 驅動邊線、JS 不寫入（Safari 26+）。完整＝現行跟手參考。</p>
+  <h1>篩選面板 fixture E1c′ 校準</h1>
+  <p>E1c′ 修正 SDA 座標：range 起點 A=max(sticky 門檻 S, 開啟完成 scrollY)，避免 shell 未 sticky 時雙重位移。請分別在頁頂開啟跨過 sticky 門檻、以及已 sticky 中段開啟，慢捲／慣性／移動段反向，觀察紅線與同一張卡的間距是否漂移；停下後按「校準讀數」看 A／S／D／progress。其他組別保留對照。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
   <button id="btn-short" aria-pressed="false">短列表</button>
   <button id="btn-blur" aria-pressed="false">模糊關</button>
   <button id="btn-motion" aria-pressed="false">強制減少動態</button>
-  <button id="btn-exp-e0" aria-pressed="true">E0′ 固定線</button>
+  <button id="btn-exp-e0" aria-pressed="false">E0′ 固定線</button>
   <button id="btn-exp-e1a" aria-pressed="false">E1a scroll 直寫</button>
   <button id="btn-exp-e1b" aria-pressed="false">E1b rAF</button>
-  <button id="btn-exp-e1c" aria-pressed="false">E1c SDA</button>
+  <button id="btn-exp-e1c" aria-pressed="true">E1c′ SDA 校準</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
+  <button id="btn-calibrate" aria-pressed="false">校準讀數</button>
 </div>
 
 <div class="sentinel" id="sentinel" aria-hidden="true"></div>
@@ -199,7 +203,8 @@ function measure(reason){
 var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
 var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
 var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 平面 translate 與原生 scrollTop 互斥，永不同時計入 */
-var expMode = "E0"; /* E0|E1a|E1b|E1c|full 四組同條件對照 */
+var expMode = "E0"; /* E0|E1a|E1b|E1c|full；E1c 現為 E1c′ 校準版 */
+var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
 function isExp(){ return expMode !== "full"; }
 var fingerDown = false, lastScrollAt = 0;
 var rafId = 0, generation = 0, animFrom = 0, animStart = 0, animDur = 0;
@@ -291,14 +296,52 @@ function finishOpen(){
 function setupEdge(){
   edgeLine.classList.remove("sda"); edgeLine.style.animationRange = "";
   edgeLine.style.visibility = "visible";
-  edgeLine.style.transform = "translateY(" + (Bc + Dsnap) + "px)";
+  lastEdgeTransform = "translateY(" + (Bc + Dsnap) + "px)";
+  edgeLine.style.transform = lastEdgeTransform;
   if (expMode === "E1c"){
-    var start = Math.max(0, window.scrollY);
-    edgeLine.style.setProperty("--edge-from", (Bc + Dsnap) + "px");
-    edgeLine.style.setProperty("--edge-to", Bc + "px");
-    edgeLine.style.animationRange = start + "px " + (start + Dsnap) + "px";
-    edgeLine.classList.add("sda");
+    /* E1c′：shell 未 sticky 前會隨列表自然上移，SDA 只能從 A=max(S,y0) 起算，
+       否則 shell 位移與 line 位移疊加成約 2 倍速（阿點 issue #14 判讀）。 */
+    sdaY0 = clampedY();
+    sdaA = Math.max(stickyStart, sdaY0);
+    if (Dsnap > 0 && window.CSS && CSS.supports("animation-timeline", "scroll(root block)") &&
+        CSS.supports("animation-range", "10px 20px")){
+      edgeLine.style.removeProperty("transform");
+      lastEdgeTransform = "";
+      edgeLine.style.setProperty("--edge-from", (Bc + Dsnap) + "px");
+      edgeLine.style.setProperty("--edge-to", Bc + "px");
+      edgeLine.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
+      edgeLine.classList.add("sda");
+    }
   }
+}
+function calibrationText(){
+  var se = document.scrollingElement || document.documentElement;
+  var cs = getComputedStyle(edgeLine);
+  var anim = edgeLine.getAnimations ? edgeLine.getAnimations()[0] : null;
+  var progress = anim && anim.effect && anim.effect.getComputedTiming ?
+    anim.effect.getComputedTiming().progress : null;
+  var card = document.querySelector(".card");
+  var shellRect = document.getElementById("shell").getBoundingClientRect();
+  var lineRect = edgeLine.getBoundingClientRect();
+  var cardRect = card ? card.getBoundingClientRect() : null;
+  var m = Math.max(0, Math.min(Dsnap, se.scrollTop - sdaA));
+  var expectedTy = Bc + Dsnap - m;
+  var expectedProgress = Dsnap > 0 ? m / Dsnap : 0;
+  function n(v){ return v == null || isNaN(v) ? "—" : Math.round(v * 100) / 100; }
+  return "E1c′ A=" + n(sdaA) + " S=" + n(stickyStart) + " y0=" + n(sdaY0) +
+    " D=" + n(Dsnap) + " scrollY=" + n(window.scrollY) +
+    " scrollTop=" + n(se.scrollTop) + " scrollH=" + n(se.scrollHeight) +
+    " clientH=" + n(se.clientHeight) +
+    " vvH=" + n(window.visualViewport ? window.visualViewport.height : null) +
+    " shellTop=" + n(shellRect.top) + " lineTop=" + n(lineRect.top) +
+    " cardTop=" + n(cardRect ? cardRect.top : null) +
+    " line-card=" + n(cardRect ? lineRect.top - cardRect.top : null) +
+    " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
+    " timeline=" + (cs.animationTimeline || "?") +
+    " timing=" + (cs.animationTimingFunction || "?") +
+    " transform=" + cs.transform +
+    " progress=" + n(progress) + " expectedProgress=" + n(expectedProgress) +
+    " expectedTy=" + n(expectedTy);
 }
 function formalClose(compensate){
   generation++; cancelAnimationFrame(rafId);
@@ -367,14 +410,22 @@ window.addEventListener("scroll", function(e){
   if (dy === 0) return;
   if (expMode === "E1a" || expMode === "E1b"){
     c = Math.max(0, Math.min(Dsnap, c + dy));
+    var edgeTransform = "translateY(" + (Bc + Dsnap - c) + "px)";
     if (expMode === "E1a"){
-      edgeLine.style.transform = "translateY(" + (Bc + Dsnap - c) + "px)";
+      if (edgeTransform !== lastEdgeTransform){
+        lastEdgeTransform = edgeTransform;
+        edgeLine.style.transform = edgeTransform;
+      }
     } else if (!scrollRaf){
       var genB = generation;
       scrollRaf = requestAnimationFrame(function(){
         scrollRaf = 0;
         if (genB !== generation || expMode !== "E1b") return;
-        edgeLine.style.transform = "translateY(" + (Bc + Dsnap - c) + "px)";
+        var nextTransform = "translateY(" + (Bc + Dsnap - c) + "px)";
+        if (nextTransform !== lastEdgeTransform){
+          lastEdgeTransform = nextTransform;
+          edgeLine.style.transform = nextTransform;
+        }
       });
     }
     return;
@@ -401,6 +452,7 @@ document.addEventListener("pointerdown", function(){ fingerDown = true; clearTim
 ["pointerup","pointercancel"].forEach(function(type){
   document.addEventListener(type, function(){
     fingerDown = false;
+    if (isExp()) return; /* 實驗組交接停用，不排 idle timer */
     if ((phase === "open" || phase === "scrolling") && c <= Dsnap) scheduleIdleEnter();
   }, { passive: true });
 });
@@ -464,6 +516,10 @@ document.getElementById("btn-exp-e1a").addEventListener("click", function(){ set
 document.getElementById("btn-exp-e1b").addEventListener("click", function(){ setExp("E1b"); });
 document.getElementById("btn-exp-e1c").addEventListener("click", function(){ setExp("E1c"); });
 document.getElementById("btn-exp-full").addEventListener("click", function(){ setExp("full"); });
+document.getElementById("btn-calibrate").addEventListener("click", function(){
+  logEl.style.display = "";
+  logEl.textContent = calibrationText();
+});
 var resizeTimer = 0;
 window.addEventListener("resize", function(){
   clearTimeout(resizeTimer);
@@ -473,7 +529,7 @@ window.addEventListener("resize", function(){
     measure("width-change");
   }, 120);
 });
-measure('init'); setExp('E0');
+measure('init'); setExp('E1c');
 </script>
 </body>
 </html>
