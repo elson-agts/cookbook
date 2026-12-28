@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E1d 動態 anchor</title>
+<title>篩選面板 fixture E1d′ clamp 有界座標</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -13,6 +13,7 @@
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
   html{scroll-behavior:auto; overflow-anchor:none} /* 中段開關時不讓 scroll anchoring 抵消推擠（阿點 P0，Safari 待真機驗） */
   body,.reserve,main{overflow-anchor:none}
+  html.no-overscroll,html.no-overscroll body{overscroll-behavior-y:none} /* fixture 對照：停用回彈，不代表正式版取消原生回彈 */
   body{margin:0; background:var(--bg); color:var(--ink);
     font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
   header{padding:14px 16px 8px}
@@ -79,8 +80,8 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E1d 動態 anchor</h1>
-  <p>E1d：SDA 移動段仍由 CSS 驅動，JS 只在捲出 range 邊界時重錨 anchor（c=0 時 A 跟隨 scrollY、c=D 時 A=scrollY−D），反向立即收起／展開、不再有固定 range 死區。E1c′ 固定 range 保留對照。驗收分兩類：區間內來回、刻意越界反向（上捲越過開啟點再下捲）。停下按「校準讀數」看 A／S／D／progress 與 trace ring（分辨端點死區與區間內停滯）。</p>
+  <h1>篩選面板 fixture E1d′ clamp 有界座標</h1>
+  <p>E1d′：統一有界 root 座標 y=clamp(root.scrollTop,0,M)，橡皮筋 overscroll 不再把 anchor 推到合法範圍外；原版 E1d（raw scrollY）保留對照。trace 預設關（opt-in），手感測試時保持關閉。驗收兩情境：(1) 底部：快速滑到底、持續拉、放手回彈、真正反向，紅線不應逆向下移；(2) 中段區間內來回，分開測 Safari 工具列動／不動（或 PWA）、trace 關／開。另有「停用回彈對照」開關（只供 fixture 分辨）。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -91,7 +92,10 @@
   <button id="btn-exp-e1a" aria-pressed="false">E1a scroll 直寫</button>
   <button id="btn-exp-e1b" aria-pressed="false">E1b rAF</button>
   <button id="btn-exp-e1c" aria-pressed="false">E1c′ 固定 range</button>
-  <button id="btn-exp-e1d" aria-pressed="true">E1d 動態 anchor</button>
+  <button id="btn-exp-e1d" aria-pressed="false">E1d 原版 raw</button>
+  <button id="btn-exp-e1dp" aria-pressed="true">E1d′ clamp</button>
+  <button id="btn-trace" aria-pressed="false">trace 關</button>
+  <button id="btn-overscroll" aria-pressed="false">停用回彈對照關</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
   <button id="btn-calibrate" aria-pressed="false">校準讀數</button>
 </div>
@@ -183,6 +187,8 @@ renderList(30);
    一次手勢／動畫只用一份 D 快照（Dsnap）；同寬 resize（工具列伸縮）不改 D，
    寬度變化標記 pendingGeometry，回到 closed 才套用。 */
 var D = 0, Dsnap = 0, sheetH = 0, capH = 0, contentH = 0, maxScroll = 0;
+function rootEl(){ return document.scrollingElement || document.documentElement; }
+function updateMaxScroll(){ var r = rootEl(); maxScroll = Math.max(0, r.scrollHeight - r.clientHeight); return maxScroll; }
 var phase = "closed"; /* closed|opening|open|scrolling|closing */
 var pendingGeometry = false, lastWidth = window.innerWidth, measureLog = "";
 function measure(reason){
@@ -195,7 +201,7 @@ function measure(reason){
   if (phase !== "closed"){ pendingGeometry = true; return; }
   D = newD; Dsnap = D;
   clip.style.top = (SEARCH_H + GAP) + "px";
-  maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  updateMaxScroll();
   stickyStart = sentinel.offsetTop; /* 零高 normal-flow sentinel：sticky 門檻，不用 sticky 元素 offsetTop */
   renderCurrent();
 }
@@ -204,16 +210,22 @@ function measure(reason){
 var q = 0, target = 0, c = 0, lastEff = 0, scrollRaf = 0, idleTimer = 0;
 var stickyStart = 0; /* shell 文件頂：sticky 前 shell 跟列表上移，c 只累加 sticky 後 effectiveY（阿點：未修前 viewport 2 倍速） */
 var panelScroll = 0, panelMode = "transform"; /* 同一 contentScroll：content 平面 translate 與原生 scrollTop 互斥，永不同時計入 */
-var expMode = "E1d"; /* E0|E1a|E1b|E1c|E1d|full；E1c=E1c′ 固定 range 對照，E1d=動態 anchor */
+var expMode = "E1dp"; /* E0|E1a|E1b|E1c|E1d|E1dp|full；E1d=原版 raw 對照，E1dp=E1d′ clamp 有界座標 */
 var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
-var traceRing = [], lastTraceAt = 0, reanchorCount = 0;
-function trace(kind){
-  var anim = edgeLine.getAnimations ? edgeLine.getAnimations()[0] : null;
-  var prog = anim && anim.effect && anim.effect.getComputedTiming ? anim.effect.getComputedTiming().progress : null;
-  traceRing.push(kind + " t=" + Math.round(performance.now()) + " y=" + Math.round(window.scrollY) +
-    " A=" + Math.round(sdaA) + " cExp=" + Math.round(Math.max(0, Math.min(Dsnap, window.scrollY - sdaA))) +
-    " prog=" + (prog == null ? "—" : Math.round(prog * 1000) / 1000) + " re=" + reanchorCount);
-  if (traceRing.length > 60) traceRing.shift();
+var traceRing = [], lastTraceAt = 0, reanchorCount = 0, traceOn = false, mRef = 0, setupSerial = 0;
+/* trace 預設 off（opt-in）：關閉時零診斷讀取，不呼叫 getAnimations/getComputedTiming。
+   開啟時 fast ring 只記純數字，不讀 computed style（geometry 只在按校準讀數時讀）。 */
+function trace(kind, extra){
+  if (!traceOn) return;
+  var r = rootEl();
+  traceRing.push(kind + " t=" + Math.round(performance.now()) + " exp=" + expMode + " serial=" + setupSerial +
+    " rawY=" + Math.round(window.scrollY) + " rawRoot=" + Math.round(r.scrollTop) +
+    " y=" + Math.round(clampedY()) + " M=" + Math.round(maxScroll) +
+    " S=" + Math.round(stickyStart) + " D=" + Math.round(Dsnap) + " A=" + Math.round(sdaA) +
+    " mRef=" + Math.round(mRef) + " re=" + reanchorCount +
+    " vvH=" + Math.round(window.visualViewport ? window.visualViewport.height : -1) +
+    (extra ? " " + extra : ""));
+  if (traceRing.length > 200) traceRing.shift();
 }
 function isExp(){ return expMode !== "full"; }
 var fingerDown = false, lastScrollAt = 0;
@@ -279,7 +291,7 @@ function renderC(){
     panelUsable: f === 0 });
 }
 function renderCurrent(){ if (phase === "open" || phase === "scrolling") renderC(); else renderQ(q); }
-function clampedY(){ return Math.max(0, Math.min(maxScroll, window.scrollY)); }
+function clampedY(){ return Math.max(0, Math.min(maxScroll, rootEl().scrollTop)); }
 function effectiveY(){ return Math.max(0, clampedY() - stickyStart); }
 /* 3a 交接：進原生時 sheet 高改可見高、scrollTop=panelScroll，內容位置不變；
    出原生時讀回 scrollTop、還原全高＋transform，同一座標不跳。只在模式進出讀寫。 */
@@ -297,7 +309,7 @@ function exitNative(){
 }
 function finishOpen(){
   phase = "open"; c = 0;
-  maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  updateMaxScroll(); /* M 只在開啟完成／尺寸變化／scrollend 更新，不逐幀量 layout */
   /* stickyStart 不在 finishOpen 重量（中段開啟會把門檻改成當下 scrollY 形成死區） */
   lastEff = effectiveY();
   panelMode = "transform"; sheet.scrollTop = 0; renderC(); enterNative();
@@ -308,14 +320,16 @@ function setupEdge(){
   edgeLine.style.visibility = "visible";
   lastEdgeTransform = "translateY(" + (Bc + Dsnap) + "px)";
   edgeLine.style.transform = lastEdgeTransform;
-  if (expMode === "E1c" || expMode === "E1d"){
+  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp"){
     /* E1c′：shell 未 sticky 前會隨列表自然上移，SDA 只能從 A=max(S,y0) 起算，
        否則 shell 位移與 line 位移疊加成約 2 倍速（阿點 issue #14 判讀）。
        E1d：同起點，之後越界重錨（見 scroll handler），移動段仍 CSS 驅動。
        S 在此重量：sentinel 在 shell 之前、normal flow，offsetTop 與 scrollY／reserve 無關，
        controls 換行改變 header 高時可即時修正（阿點：S 量錯可致幾十 px 漂移）。 */
     stickyStart = sentinel.offsetTop;
+    updateMaxScroll();
     sdaY0 = clampedY();
+    setupSerial++; mRef = 0;
     sdaA = Math.max(stickyStart, sdaY0);
     if (Dsnap > 0 && window.CSS && CSS.supports("animation-timeline", "scroll(root block)") &&
         CSS.supports("animation-range", "10px 20px")){
@@ -356,7 +370,7 @@ function calibrationText(){
     " timing=" + (cs.animationTimingFunction || "?") +
     " transform=" + cs.transform +
     " progress=" + n(progress) + " expectedProgress=" + n(expectedProgress) +
-    " expectedTy=" + n(expectedTy) + " reanchors=" + reanchorCount +
+    " expectedTy=" + n(expectedTy) + " reanchors=" + reanchorCount + " M=" + n(maxScroll) + " mRef=" + n(mRef) + " trace=" + (traceOn ? "on" : "off") +
     "\ntrace(last " + traceRing.length + "):\n" + traceRing.slice(-20).join("\n");
 }
 function formalClose(compensate){
@@ -365,7 +379,7 @@ function formalClose(compensate){
   panelMode = "transform"; panelScroll = 0; sheet.scrollTop = 0;
   edgeLine.style.visibility = "hidden"; edgeLine.classList.remove("sda");
   if (clip.contains(document.activeElement)) btn.focus();
-  var y = window.scrollY;
+  var y = clampedY();
   phase = "closed"; target = 0; q = 0; c = 0;
   btn.setAttribute("aria-expanded", "false");
   renderQ(0); /* reserve 歸零回收 */
@@ -423,21 +437,27 @@ window.addEventListener("scroll", function(e){
   var eff = effectiveY(), dy = eff - lastEff;
   lastEff = eff;
   if (expMode === "E0") return; /* E0′ 固定線：JS 零寫入 */
-  if (expMode === "E1c" || expMode === "E1d"){
-    /* SDA：移動段 CSS 驅動，JS 不逐幀寫 transform。
-       E1d 只在越界時重錨：y<A（c=0 端）A=y、y>A+D（c=D 端）A=y−D，
-       重錨當下 progress 不變（0 或 1），無跳變；反向立即移動、無死區。 */
-    var y = window.scrollY;
-    if (expMode === "E1d" && Dsnap > 0 && edgeLine.classList.contains("sda")){
-      var newA = y < sdaA ? Math.max(stickyStart, y) : (y > sdaA + Dsnap ? y - Dsnap : null); /* 低端不低於 S，避免未 sticky 雙重位移 */
+  if (expMode === "E1c" || expMode === "E1d" || expMode === "E1dp"){
+    /* SDA：移動段 CSS 驅動，JS 不逐幀寫 transform，只在越界時重錨。
+       E1d 原版用 raw scrollY（保留對照，底部 overscroll 會污染 A）；
+       E1d′ 用有界 y=clamp(root.scrollTop,0,M)，橡皮筋期間 anchor 不追，
+       已達合法底端 m=D 時 A=M−D，回彈不使 c 減少，真正反向 y<M 才展開。 */
+    mRef = Math.max(0, Math.min(Dsnap, mRef + dy)); /* 規格模型純數字對照 */
+    var y = expMode === "E1dp" ? clampedY() : window.scrollY;
+    if ((expMode === "E1d" || expMode === "E1dp") && Dsnap > 0 && edgeLine.classList.contains("sda")){
+      var newA = y < sdaA ? Math.max(stickyStart, y) : (y > sdaA + Dsnap ? y - Dsnap : null);
       if (newA !== null && Math.abs(newA - sdaA) >= 0.5){
+        var aBefore = sdaA;
         sdaA = newA; reanchorCount++;
         edgeLine.style.animationRange = sdaA + "px " + (sdaA + Dsnap) + "px";
-        trace("reanchor");
+        trace("reanchor", "Abefore=" + Math.round(aBefore) + " reason=" + (y < aBefore ? "below" : "above") +
+          " rawOverflow=" + (window.scrollY > maxScroll || window.scrollY < 0));
       }
     }
-    var nowT = performance.now();
-    if (nowT - lastTraceAt >= 250){ lastTraceAt = nowT; trace("scroll"); }
+    if (traceOn){
+      var nowT = performance.now();
+      if (nowT - lastTraceAt >= 100){ lastTraceAt = nowT; trace("scroll"); }
+    }
     return;
   }
   if (dy === 0) return;
@@ -478,7 +498,9 @@ window.addEventListener("scroll", function(e){
   if (!fingerDown) scheduleIdleEnter(); /* 慣性/鍵盤/滑鼠：停捲後才交接 */
 }, { passive: true });
 document.addEventListener("scrollend", function(e){
-  if (e.target !== document || fingerDown) return;
+  if (e.target !== document) return;
+  updateMaxScroll(); /* scrollend 量一次 M；幾何變動不當反向手勢、不重錨 */
+  if (fingerDown) return;
   if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
 }, { passive: true });
 document.addEventListener("pointerdown", function(){ fingerDown = true; clearTimeout(idleTimer); }, { passive: true });
@@ -509,10 +531,10 @@ function press(id, on){
   return el;
 }
 document.getElementById("btn-long").addEventListener("click", function(){
-  press("btn-long", true); press("btn-short", false); renderList(30); maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight); if(phase==='closed')measure('list-long');
+  press("btn-long", true); press("btn-short", false); renderList(30); updateMaxScroll(); if(phase==='closed')measure('list-long');
 });
 document.getElementById("btn-short").addEventListener("click", function(){
-  press("btn-long", false); press("btn-short", true); renderList(3); maxScroll=Math.max(0,document.documentElement.scrollHeight-window.innerHeight); if(phase==='closed')measure('list-short');
+  press("btn-long", false); press("btn-short", true); renderList(3); updateMaxScroll(); if(phase==='closed')measure('list-short');
 });
 document.getElementById("btn-blur").addEventListener("click", function(){
   if (isExp()) return; /* 實驗組模糊鎖定關 */
@@ -526,7 +548,7 @@ document.getElementById("btn-motion").addEventListener("click", function(){
 function setExp(mode){
   expMode = mode;
   press("btn-exp-e0", mode === "E0"); press("btn-exp-e1a", mode === "E1a");
-  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d");
+  press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d"); press("btn-exp-e1dp", mode === "E1dp");
   press("btn-exp-full", mode === "full");
   cancelAnimationFrame(scrollRaf); scrollRaf = 0; clearTimeout(idleTimer);
   exitNative(); c = 0; panelScroll = 0; sheet.scrollTop = 0; lastEff = effectiveY();
@@ -549,6 +571,17 @@ document.getElementById("btn-exp-e1a").addEventListener("click", function(){ set
 document.getElementById("btn-exp-e1b").addEventListener("click", function(){ setExp("E1b"); });
 document.getElementById("btn-exp-e1c").addEventListener("click", function(){ setExp("E1c"); });
 document.getElementById("btn-exp-e1d").addEventListener("click", function(){ setExp("E1d"); });
+document.getElementById("btn-exp-e1dp").addEventListener("click", function(){ setExp("E1dp"); });
+document.getElementById("btn-trace").addEventListener("click", function(){
+  traceOn = !traceOn;
+  press("btn-trace", traceOn).textContent = traceOn ? "trace 開" : "trace 關";
+  if (traceOn){ traceRing = []; trace("trace-on"); }
+});
+document.getElementById("btn-overscroll").addEventListener("click", function(){
+  var on = document.documentElement.classList.toggle("no-overscroll");
+  press("btn-overscroll", on).textContent = on ? "停用回彈對照開" : "停用回彈對照關";
+  updateMaxScroll();
+});
 document.getElementById("btn-exp-full").addEventListener("click", function(){ setExp("full"); });
 document.getElementById("btn-calibrate").addEventListener("click", function(){
   logEl.style.display = "";
@@ -558,12 +591,12 @@ var resizeTimer = 0;
 window.addEventListener("resize", function(){
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(function(){
-    if (window.innerWidth === lastWidth){ measureLog = "same-width-resize-ignored innerH=" + window.innerHeight; if (!isExp()) renderCurrent(); return; }
+    if (window.innerWidth === lastWidth){ updateMaxScroll(); measureLog = "same-width-resize M-updated innerH=" + window.innerHeight; if (!isExp()) renderCurrent(); return; }
     lastWidth = window.innerWidth;
     measure("width-change");
   }, 120);
 });
-measure('init'); setExp('E1d');
+measure('init'); setExp('E1dp');
 </script>
 </body>
 </html>
