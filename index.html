@@ -5020,6 +5020,18 @@
     if (_fb && _fb._expand) h -= _fb._expand.offsetHeight; // lock 後 reserve 未回收，背景只到標籤列底邊
     if (h > 0) _toolsInner.style.setProperty("--tools-bg-h", h + "px");
   }
+  function fpSyncTagGeometry(oldH, newH){
+    // v421: 標籤列高度 0↔52 改變（無標籤時選篩選出現已選 chip、清除後消失）：
+    // 標籤槽在版面流內增高 delta，reserve 須同步減 delta，否則面板與列表分離 delta。
+    // Bc += delta、D -= delta、F 不變（Bc+D 不變，tracking margin/bottom 公式不受影響）。
+    var delta = newH - oldH;
+    if (!delta) { syncToolsBg(); return; }
+    if (_fp.phase === "closed" || _fp.phase === "lockedClosed" || !_fp.D) { syncToolsBg(); return; }
+    _fp.tagZone += delta; _fp.Bc += delta; _fp.D = Math.max(0, _fp.D - delta);
+    if (_fb && _fb._expand) _fb._expand.style.height = (_fp.D * (_fp.phase === "open" ? 1 : _fp.q)) + "px";
+    _fp.lastClipTop = -1;
+    syncToolsBg();
+  }
   function fpMeasure(){
     // 開啟當下量測一次：搜尋區／標籤區／內容自然高／cap／sticky 門檻 S。
     syncHeaderHeight();
@@ -5320,7 +5332,7 @@
   function fpAnimateTo(t){
     _fp.target = t;
     _fp.phase = t === 1 ? "opening" : "closing";
-    if (_fb && _fb._adv) _fb._adv.setAttribute("aria-expanded", t === 1 ? "true" : "false");
+    if (_fb && _fb._adv) { _fb._adv.setAttribute("aria-expanded", t === 1 ? "true" : "false"); _fb._adv.classList.toggle("on", t === 1 || activeFilterCount() > 0); } // v421: 收滿快速重開 recycle 會擦掉 on，這裡同步回來
     var gen = ++_fp.generation;
     cancelAnimationFrame(_fp.rafId);
     if ((reducedMotion && reducedMotion.matches) || _fp.q === t) {
@@ -5461,9 +5473,13 @@
     if (_fp.lockedPending && fpClampedY() <= _fp.S + _fp.pendingR + 48) fpRecycle("touch-boundary");
   }, { passive: true });
   ["pointerup", "touchend", "pointercancel", "touchcancel"].forEach(function(type){
-    document.addEventListener(type, function(){
+    document.addEventListener(type, function(e){
+      // v421: pointercancel（觸控）是瀏覽器接手原生捲動，不是放手；清 fingerDown
+      // 會讓淡出在手指仍按住時被 idle fallback 提早 settle（整合回歸，fixture 無此行）。
+      // 觸控放手只認 touchend/touchcancel/pointerup；滑鼠 cancel 才當放手。
+      if (type === "pointercancel" && e.pointerType && e.pointerType !== "mouse") return;
       _fp.fingerDown = false;
-      if (type === "pointercancel" || type === "touchcancel") return;
+      if (type === "touchcancel") return;
       if (state.view === "list" && _fp.driver === "native" && !_fp.lockedPending && _fp.phase === "open") {
         fpLatchIntent();
         if (_fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) fpScheduleSettle("release");
@@ -6520,7 +6536,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v420</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v421</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7233,10 +7249,12 @@
         tagBar.appendChild(b);
       });
       _tagSlot.appendChild(tagBar);
+      var prevTagH = _tagFullH;
       _tagFullH = tagBar.offsetHeight;
+      fpSyncTagGeometry(prevTagH, _tagFullH); // v421: 標籤列 0→52 時 reserve 同步縮，面板不與列表分離
       fpAfterContentSync(); // render 重建標籤列後還原淡出值
       _tagSlot.style.setProperty("--tag-h", _tagFullH + "px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", _tagFullH + "px");
-    } else { _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); }
+    } else { var prevTagH0 = _tagFullH; _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); fpSyncTagGeometry(prevTagH0, 0); fpAfterContentSync(); } // v421: 清除後標籤列 52→0，背景高同步更新不延伸
 
     var list = filtered();
     if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
