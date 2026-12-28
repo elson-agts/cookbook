@@ -4988,7 +4988,7 @@
   function fpUpdateMax(){ var r = fpRoot(); _fp.maxScroll = Math.max(0, r.scrollHeight - r.clientHeight); return _fp.maxScroll; }
   function fpClampedY(){ return Math.max(0, Math.min(_fp.maxScroll, fpRoot().scrollTop)); }
   function fpEff(){ return Math.max(0, fpClampedY() - _fp.S); }
-  function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  // v419: reducedMotion 已是上方 MediaQueryList 變數，勿再宣告同名函式（會被 var 覆蓋、呼叫拋 TypeError 使篩選點不開）
   function fpTags(){ return _tagSlot && _tagSlot.firstElementChild; }
   function fpWriteTag(op, usable){
     var tags = fpTags(); if (!tags) return;
@@ -5178,7 +5178,7 @@
     var from = f, start = performance.now();
     var dur = Math.max(90, 260 * Math.abs(to - from));
     _fp.fadeF = from; _fp.fadeAnchorY = y; _fp.fadeAnchorF = from;
-    if (reducedMotion()) {
+    if (reducedMotion && reducedMotion.matches) {
       _fp.fadeF = to; fpWriteFade(to);
       if (to === 1) fpLockClosed(); else fpFinishSettleReverse();
       return true;
@@ -5319,7 +5319,7 @@
     if (_fb && _fb._adv) _fb._adv.setAttribute("aria-expanded", t === 1 ? "true" : "false");
     var gen = ++_fp.generation;
     cancelAnimationFrame(_fp.rafId);
-    if (reducedMotion() || _fp.q === t) {
+    if ((reducedMotion && reducedMotion.matches) || _fp.q === t) {
       fpRenderQ(t);
       if (t === 1) fpFinishOpen(); else fpFormalClose(false);
       return;
@@ -6516,7 +6516,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v418</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v419</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
