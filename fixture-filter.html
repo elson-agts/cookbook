@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E4 單層半透明模糊</title>
+<title>篩選面板 fixture E4′ 單層半透明模糊</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -79,7 +79,7 @@
      （下緣 inset=100%-F，可視窗恆 [C, plane.bottom]）；內捲／clip A/B 不裁。
      關閉／lock 後 shell surface 同色同 blur 交還 [shell.top, Bc]。 */
   body.e4-blur .surface{-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
-  body.exp-e3a.e4-blur.plane-owns-bg .plane{overflow:visible}
+  body.exp-e3a.e4-blur.plane-owns-bg .plane{overflow:visible; display:flow-root} /* E4′：flow-root 建 BFC，防 content-mask margin-top 與 plane margin collapse 把 inner viewport 推入搜尋列（阿點 P0） */
   body.exp-e3a.e4-blur.plane-owns-bg .plane-surface{inset:calc(-1 * var(--search-h)) 0 0 0;
     background:rgba(247,242,233,.68); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
     clip-path:inset(var(--clip-top,0px) 0 0 0)} /* 上緣裁回 shell.top，不讓模糊層伸出工具列上方 */
@@ -157,8 +157,8 @@
 </head>
 <body class="e4-blur">
 <header>
-  <h1>篩選面板 fixture E4 單層半透明模糊</h1>
-  <p>E4（預設開）：在 E3b-2b″ 幾何之上，搜尋列＋面板背景改同一層 68% 半透明＋模糊（卡片透出但模糊、無交界線、搜尋框與按鈕維持實色）；關閉「E4 半透明模糊」即回到 E3 純色基準，兩者可直接 A/B。集中測試：先 E4 開捲列表收起／展開／淡出 settle／半收合內捲，看模糊是否卡頓、交界是否色差、內容是否穿透搜尋列；再關 E4 重複同一路徑比手感。間隙波動與首次直接滑面板（E3b-2b″ 待驗）一併在此版驗。trace 預設關。</p>
+  <h1>篩選面板 fixture E4′ 單層半透明模糊</h1>
+  <p>E4′（預設開，flow-root 修 margin collapse）：在 E3b-2b″ 幾何之上，搜尋列＋面板背景改同一層 68% 半透明＋模糊（卡片透出但模糊、無交界線、搜尋框與按鈕維持實色）；關閉「E4 半透明模糊」即回到 E3 純色基準，兩者可直接 A/B。集中測試：先 E4 開捲列表收起／展開／淡出 settle／半收合內捲，看模糊是否卡頓、交界是否色差、內容是否穿透搜尋列；再關 E4 重複同一路徑比手感。間隙波動與首次直接滑面板（E3b-2b″ 待驗）一併在此版驗。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
