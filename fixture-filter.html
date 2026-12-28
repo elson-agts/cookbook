@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E3b-2b″ prearm 首次手勢</title>
+<title>篩選面板 fixture E4 單層半透明模糊</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -72,6 +72,22 @@
   body.search-transparent .search-row{background:transparent !important} /* 對照：證明裁切不是靠搜尋列遮蔽 */
   body.exp-e2b .plane,body.exp-e3a .plane{background:transparent} /* E3a′：移除整層 clip-path，12px 邊際日後只遮內容、固定 C 裁切；整層裁切會露出 12px 背景穿透 */
   body.exp-e2b .plane-surface,body.exp-e3a .plane-surface{display:block}
+  /* E4：單層 68% 半透明＋blur 10px 對照（E3 幾何不變，關閉即 E3 純色基準）。
+     plane 擁有背景時 plane-surface 向上延伸搜尋列高，同一元素連續覆蓋
+     [shell.top, plane.bottom]；shell surface 隱藏、搜尋列透明，不疊第二層。
+     plane overflow visible 讓延伸段露出，內容改由 content-mask 上下裁切
+     （下緣 inset=100%-F，可視窗恆 [C, plane.bottom]）；內捲／clip A/B 不裁。
+     關閉／lock 後 shell surface 同色同 blur 交還 [shell.top, Bc]。 */
+  body.e4-blur .surface{-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
+  body.exp-e3a.e4-blur.plane-owns-bg .plane{overflow:visible}
+  body.exp-e3a.e4-blur.plane-owns-bg .plane-surface{inset:calc(-1 * var(--search-h)) 0 0 0;
+    background:rgba(247,242,233,.68); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    clip-path:inset(var(--clip-top,0px) 0 0 0)} /* 上緣裁回 shell.top，不讓模糊層伸出工具列上方 */
+  body.exp-e3a.e4-blur.plane-owns-bg .surface{visibility:hidden}
+  body.exp-e3a.e4-blur.plane-owns-bg .search-row{background:transparent}
+  body.exp-e3a.e4-blur .content-mask{clip-path:inset(var(--clip-top,0px) 0 max(0px, calc(100% - var(--plane-f,9999px))) 0)}
+  body.exp-e3a.e4-blur .content-mask.inner{clip-path:none}
+  body.exp-e3a.e4-blur.clip-off .content-mask{clip-path:none}
   /* E3a：淡出段底邊由原生 clamp 鎖在 Bc，只變 opacity。
      opacity 用 CSS scroll-driven animation（range=A+D → A+D+TAG_H，重錨時更新），
      JS 不逐幀寫入；兩段：面板先淡出、標籤完整型態後淡入。 */
@@ -139,10 +155,10 @@
     padding:9px 13px; font:12px/1.6 ui-monospace,monospace; pointer-events:none; white-space:pre-wrap; max-height:46vh; overflow:hidden}
 </style>
 </head>
-<body>
+<body class="e4-blur">
 <header>
-  <h1>篩選面板 fixture E3b-2b″ prearm 首次手勢</h1>
-  <p>E3b-2b″（預設）：列表停穩即預先切好面板內捲（prearm），下一次直接在面板滾輪／滑動一開始就是原生內捲，不被外層列表先消耗；外層意外捲動（鍵盤／捲軸／程式捲動）保底以舊幾何一次退出不跳。先捲列表收起約一半停住（等一下），不要先點面板、直接在面板滾輪或滑到最頂／最末（chip 有編號），再滑列表雙向接續；也試鍵盤捲列表。clip 停用 A/B 時不 prearm（隔離間隙波動診斷）。尚未做：半透明模糊背景（E4）。trace 預設關。</p>
+  <h1>篩選面板 fixture E4 單層半透明模糊</h1>
+  <p>E4（預設開）：在 E3b-2b″ 幾何之上，搜尋列＋面板背景改同一層 68% 半透明＋模糊（卡片透出但模糊、無交界線、搜尋框與按鈕維持實色）；關閉「E4 半透明模糊」即回到 E3 純色基準，兩者可直接 A/B。集中測試：先 E4 開捲列表收起／展開／淡出 settle／半收合內捲，看模糊是否卡頓、交界是否色差、內容是否穿透搜尋列；再關 E4 重複同一路徑比手感。間隙波動與首次直接滑面板（E3b-2b″ 待驗）一併在此版驗。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -161,6 +177,7 @@
   <button id="btn-exp-e2a" aria-pressed="false">E2a″ 最小 renderer</button>
   <button id="btn-exp-e2b" aria-pressed="false">E2b 純色 surface</button>
   <button id="btn-exp-e3a" aria-pressed="true">E3b-2b″ prearm 首次手勢</button>
+  <button id="btn-e4" aria-pressed="true">E4 半透明模糊開</button>
   <button id="btn-clip-ab" aria-pressed="false">clip 停用 A/B 關</button>
   <button id="btn-search-transparent" aria-pressed="false">搜尋列透明對照關</button>
   <button id="btn-trace" aria-pressed="false">trace 關</button>
@@ -511,7 +528,7 @@ function updateContentClip(cGeom){
   var inset = (isE3() && !clipABOff) ? CLIP_GAP + Math.max(0, Math.min(Dsnap, cGeom)) : 0; /* mask 原點=plane.top，C=shell.top+56 */
   if (Math.abs(inset - lastClipTop) < 0.01) return inset;
   lastClipTop = inset;
-  contentMask.style.setProperty("--clip-top", inset + "px");
+  plane.style.setProperty("--clip-top", inset + "px"); /* plane-surface 與 content-mask 共用同一 cGeom */
   return inset;
 }
 /* E3b-2b′ 內捲幾何單一 helper：V 隨 cGeom 變（B-C，扣橘底邊），
@@ -689,6 +706,7 @@ function setupPlaneAnim(){
   document.body.classList.add("plane-owns-bg");
   planeF = Dsnap + TAG_H;
   plane.style.height = planeF + "px";
+  contentMask.style.setProperty("--plane-f", planeF + "px"); /* E4 內容下緣裁切窗高 */
   if (isE3()) initInnerGeom(); /* 開啟先量 N、合法初始化，tracking 前內容已跟隨 */
   plane.style.marginTop = (stickyStart + SEARCH_H) + "px";
   plane.style.top = SEARCH_H + "px";
@@ -716,6 +734,7 @@ function setupPlaneTracking(){
   document.body.classList.add("plane-owns-bg");
   planeF = Dsnap + TAG_H;
   plane.style.height = planeF + "px";
+  contentMask.style.setProperty("--plane-f", planeF + "px"); /* E4 內容下緣裁切窗高 */
   if (isE3()){ resetInner(); initInnerGeom(); } /* 交接清快取重測 N，k=0 */
   plane.style.marginTop = (sdaA + Bc + Dsnap - planeF) + "px";
   plane.style.top = (Bc - planeF) + "px";
@@ -836,7 +855,7 @@ function calibrationText(){
     " planeBottom-card=" + n(cardRect ? planeRect.bottom - cardRect.top : null) +
     " F=" + n(planeF) + " capOn=" + planeCapOn + " planeDriver=" + planeDriver +
     " planeTransform=" + (plane.style.transform || "none") + " contentOpacity=" + (planeContent.style.opacity || "1") +
-    " C=" + n(shellRect.top + SEARCH_H + CLIP_GAP) + " inner=" + innerMode + " prearmCount=" + prearmCount + " prearmReason=" + (prearmReason || "-") + " k=" + n(innerK) + " innerS=" + n(contentMask.scrollTop) + " N=" + n(innerN) + " V=" + n(innerV) + " clipABOff=" + clipABOff + " clipTop=" + n(lastClipTop) + " maskTop=" + n(contentMask.getBoundingClientRect().top) + " visibleContentTop=" + n(contentMask.getBoundingClientRect().top + ((innerMode || clipABOff || !isE3()) ? 0 : Math.max(0,lastClipTop))) + " innerMaxS=" + n(Math.max(0, innerN - innerV)) + " innerT=" + n(lastInnerT) + " searchTransparent=" + document.body.classList.contains("search-transparent") +
+    " C=" + n(shellRect.top + SEARCH_H + CLIP_GAP) + " inner=" + innerMode + " prearmCount=" + prearmCount + " prearmReason=" + (prearmReason || "-") + " k=" + n(innerK) + " innerS=" + n(contentMask.scrollTop) + " N=" + n(innerN) + " V=" + n(innerV) + " e4Blur=" + document.body.classList.contains("e4-blur") + " clipABOff=" + clipABOff + " clipTop=" + n(lastClipTop) + " maskTop=" + n(contentMask.getBoundingClientRect().top) + " visibleContentTop=" + n(contentMask.getBoundingClientRect().top + ((innerMode || clipABOff || !isE3()) ? 0 : Math.max(0,lastClipTop))) + " innerMaxS=" + n(Math.max(0, innerN - innerV)) + " innerT=" + n(lastInnerT) + " searchTransparent=" + document.body.classList.contains("search-transparent") +
     " surfaceBottom=" + n(surface.getBoundingClientRect().bottom) + " tagBottom=" + n(tagRow.getBoundingClientRect().bottom) + " reserveH=" + n(reserve.offsetHeight) + " pendingR=" + n(pendingReserveR) + " pendingPrevY=" + n(pendingPrevY) + " recycleCount=" + recycleCount + " recycleReason=" + (recycleReason || "-") + " recycleClampY=" + n(recycleClampY) + " ownsBg=" + document.body.classList.contains("plane-owns-bg") + " saturated=" + planeSaturated + " minEff=" + n(minEff) + " lockedPending=" + lockedPendingRecycle + " fadeF=" + (fadeF===null?"-":fadeF.toFixed(3)) + " settleIntent=" + settleIntentDir + " intentAccum=" + settleIntentAccum.toFixed(2) + " latched=" + settleLatchedDir + " settleActive=" + settleActive + " settleRaf=" + !!settleRaf + " lastScrollAgo=" + n(performance.now()-lastScrollAt) + " planeMarginTop=" + plane.style.marginTop + " planeTopStyle=" + plane.style.top + " planeBottomStyle=" + plane.style.bottom + " shellBottom=" + n(shellRect.bottom) + " rootClientH=" + n(se.clientHeight) + " vvOffsetTop=" + n(window.visualViewport ? window.visualViewport.offsetTop : null) + " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (planeContent.style.animationRange || "c-driven") + " contentOpacity2=" + (planeContent.style.opacity || "1") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
@@ -1138,6 +1157,7 @@ document.getElementById("btn-motion").addEventListener("click", function(){
 function setExp(mode){
   if (lockedPendingRecycle) recyclePending("mode-switch"); /* 先補償回收，不直接清 pending／舊 q 推回 D */
   expMode = mode;
+  if (mode !== "E3a" && document.body.classList.contains("e4-blur")) setE4Blur(false); /* E4 只疊在 E3 基準，其他模式保持原對照條件 */
   press("btn-exp-e0", mode === "E0"); press("btn-exp-e1a", mode === "E1a");
   press("btn-exp-e1b", mode === "E1b"); press("btn-exp-e1c", mode === "E1c"); press("btn-exp-e1d", mode === "E1d"); press("btn-exp-e1dp", mode === "E1dp"); press("btn-exp-e1e", mode === "E1e"); press("btn-exp-e1f", mode === "E1f"); press("btn-exp-e1g", mode === "E1g"); press("btn-exp-e2a", mode === "E2a"); press("btn-exp-e2b", mode === "E2b"); press("btn-exp-e3a", mode === "E3a");
   press("btn-exp-full", mode === "full");
@@ -1180,15 +1200,25 @@ function setClipABOff(on){
   press("btn-clip-ab", on).textContent = on ? "clip 停用 A/B 開" : "clip 停用 A/B 關";
   lastClipTop = -1; updateContentClip(planeSaturated ? 0 : Math.min(c, Dsnap));
 }
-/* 透明對照與 clip-off 互斥：同時開會混雜裁切證據 */
+function setE4Blur(on){
+  document.body.classList.toggle("e4-blur", on);
+  press("btn-e4", on).textContent = on ? "E4 半透明模糊開" : "E4 半透明模糊關";
+}
+document.getElementById("btn-e4").addEventListener("click", function(){
+  var on = !document.body.classList.contains("e4-blur");
+  if (on){ if (expMode !== "E3a") setExp("E3a"); setClipABOff(false); setSearchTransparent(false); }
+  setE4Blur(on);
+});
+/* 透明對照與 clip-off 互斥：同時開會混雜裁切證據；兩者開啟時關 E4 隔離變因 */
 document.getElementById("btn-search-transparent").addEventListener("click", function(){
   var on = !document.body.classList.contains("search-transparent");
   if (on && clipABOff) setClipABOff(false);
+  if (on) setE4Blur(false);
   setSearchTransparent(on);
 });
 document.getElementById("btn-clip-ab").addEventListener("click", function(){
   var on = !clipABOff;
-  if (on) setSearchTransparent(false);
+  if (on){ setSearchTransparent(false); setE4Blur(false); }
   setClipABOff(on);
 });
 document.getElementById("btn-trace").addEventListener("click", function(){
