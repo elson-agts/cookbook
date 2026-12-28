@@ -158,7 +158,7 @@
 <body class="e4-blur">
 <header>
   <h1>篩選面板 fixture 按鈕頓感診斷（E4′ 幾何不變）</h1>
-  <p>按鈕頓感診斷版：E4′ 單層半透明模糊與 E3 幾何／settle／內捲不變，只加按鈕開關 timing 記錄（click→setup→每幀，動畫結束才輸出到下方 log，不逐幀寫 DOM）與低風險修正（首幀 rAF 時鐘、幾何快取、交接不重跑相同 setup）。測試：同一位置開關 3 次，再捲到其他位置開關 1 次；看頓感是否改善，並把 log 數字回報。間隙微幅波動已接受定版，不在此版處理。trace 預設關。</p>
+  <p>按鈕頓感診斷版：E4′ 單層半透明模糊與 E3 幾何／settle／內捲不變，只加按鈕開關 timing 記錄（click→setup→每幀，動畫結束才輸出到下方 log，不逐幀寫 DOM）與低風險修正（首幀 rAF 時鐘、幾何快取、交接不重跑相同 setup）。測試：同一位置開關 3 次，再捲到其他位置開關 1 次；看頓感是否改善，開關後按「複製本輪診斷」把最近至少 8 次完整紀錄貼回。間隙微幅波動已接受定版，不在此版處理。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -184,6 +184,7 @@
   <button id="btn-overscroll" aria-pressed="false">停用回彈對照關</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
   <button id="btn-calibrate" aria-pressed="false">校準讀數</button>
+  <button id="btn-copy-diag">複製本輪診斷（0）</button>
 </div>
 
 <div class="sentinel" id="sentinel" aria-hidden="true"></div>
@@ -364,7 +365,12 @@ var rafId = 0, generation = 0, animFrom = 0, animStart = null, animDur = 0;
    clickAt 由按鈕 click 記錄；setupMs/handoffMs 為同步 setup 耗時；frames 為每幀
    [距 click ms, 幀間隔 ms, renderQ 耗時 ms, q]。 */
 var btnDiag = null, btnDiagSeq = 0, lastBtnDiagText = "";
+var btnDiagHistory = [], BTN_DIAG_KEEP = 12; /* 至少保留最近 8 次，實際留 12 次 */
 function diagMark(key){ if (btnDiag) btnDiag[key] = performance.now(); }
+function updateCopyDiagBtn(){
+  var b = document.getElementById("btn-copy-diag");
+  if (b) b.textContent = "複製本輪診斷（" + btnDiagHistory.length + "）";
+}
 function diagFinish(note){
   if (!btnDiag) return;
   var d = btnDiag; btnDiag = null;
@@ -373,15 +379,52 @@ function diagFinish(note){
   var longFrames = gaps.filter(function(g){ return g > 25; }).length;
   var maxRender = d.frames.length ? Math.max.apply(null, d.frames.map(function(f){ return f[2]; })) : 0;
   function ms(a,b){ return (a != null && b != null) ? Math.round((a-b)*10)/10 : "-"; }
-  lastBtnDiagText = "btnDiag#" + d.seq + " " + d.dir + " y=" + Math.round(d.y) + " e4=" + d.e4 +
+  lastBtnDiagText = "btnDiag#" + d.seq + " dir=" + d.dir + (d.dir === "open" ? "（開）" : "（關）") +
+    " y=" + Math.round(d.y) + " qStart=" + d.qStart.toFixed(2) + " phaseStart=" + d.phaseStart + " e4=" + d.e4 +
     " click→setupStart=" + ms(d.setupStart,d.clickAt) + "ms setup=" + ms(d.setupEnd,d.setupStart) +
-    "ms click→firstFrame=" + ms(d.firstFrameAt,d.clickAt) + "ms frames=" + d.frames.length +
+    "ms firstFrame=" + ms(d.firstFrameAt,d.clickAt) + "ms frames=" + d.frames.length +
     " maxGap=" + Math.round(maxGap*10)/10 + "ms longFrames(>25ms)=" + longFrames +
     " maxRender=" + Math.round(maxRender*10)/10 + "ms handoff=" + ms(d.handoffEnd,d.handoffStart) +
-    "ms total=" + ms(performance.now(),d.clickAt) + "ms" + (note ? " " + note : "") +
+    "ms total=" + ms(performance.now(),d.clickAt) + "ms" + (note ? " note=" + note : "") +
     "\nframes(t,gap,render,q)=" + d.frames.map(function(f){ return Math.round(f[0]) + "/" + Math.round(f[1]) + "/" + (Math.round(f[2]*10)/10) + "/" + f[3].toFixed(2); }).join(" ");
-  logEl.textContent = lastBtnDiagText;
+  btnDiagHistory.push(lastBtnDiagText);
+  while (btnDiagHistory.length > BTN_DIAG_KEEP) btnDiagHistory.shift();
+  updateCopyDiagBtn();
+  logEl.textContent = lastBtnDiagText + "\n（已保留最近 " + btnDiagHistory.length + " 次，按「複製本輪診斷」複製全部）";
   trace("btn-diag", lastBtnDiagText.replace(/\n/g," "));
+}
+function btnDiagReportText(){
+  var head = "cookbook fixture 按鈕頓感診斷（最近 " + btnDiagHistory.length + " 次）" +
+    "\n時間=" + new Date().toISOString() + " exp=" + expMode +
+    " e4=" + (document.body.classList.contains("e4-blur") ? "on" : "off") +
+    " viewport=" + window.innerWidth + "x" + window.innerHeight +
+    " vvH=" + Math.round(window.visualViewport ? window.visualViewport.height : -1) +
+    " UA=" + navigator.userAgent;
+  return head + "\n\n" + (btnDiagHistory.length ? btnDiagHistory.join("\n\n") : "（尚無紀錄：先開關篩選面板）");
+}
+function copyBtnDiag(){
+  var text = btnDiagReportText();
+  function done(ok){
+    var b = document.getElementById("btn-copy-diag");
+    logEl.style.display = "";
+    logEl.textContent = ok ? "已複製本輪診斷（" + btnDiagHistory.length + " 次），可直接貼上回報。" :
+      "複製失敗，請長按下方文字手動複製：\n" + text;
+    if (b){ b.textContent = ok ? "已複製（" + btnDiagHistory.length + "）" : "複製失敗";
+      setTimeout(updateCopyDiagBtn, 2000); }
+  }
+  function fallback(){
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly","");
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta); done(!!ok);
+    } catch(e){ done(false); }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ done(true); }, fallback);
+  } else fallback();
 }
 /* 幾何快取：stickyStart／innerN／planeF 只在寬度或 D 改變時重量；
    同位置反覆開關與交接不重讀 offsetTop/offsetHeight 強制 layout。 */
@@ -1178,12 +1221,14 @@ sheet.addEventListener("scroll", function(){
   }, { passive: true });
 });
 btn.addEventListener("click", function(){
+  if (btnDiag) diagFinish("interrupted-by-next-click"); /* 連按反向：前一次也入紀錄，不被覆寫 */
   btnDiag = { seq: ++btnDiagSeq, dir: target === 1 ? "close" : "open", clickAt: performance.now(),
-    y: clampedY(), e4: document.body.classList.contains("e4-blur") ? "on" : "off", frames: [] };
+    y: clampedY(), qStart: q, phaseStart: phase,
+    e4: document.body.classList.contains("e4-blur") ? "on" : "off", frames: [] };
   setTarget(target === 1 ? 0 : 1);
 });
 document.addEventListener("keydown", function(e){
-  if (e.key === "Escape" && target === 1) setTarget(0);
+  if (e.key === "Escape" && target === 1){ if (btnDiag) diagFinish("interrupted-by-escape"); setTarget(0); }
   if (innerMode && ["PageDown","PageUp","ArrowDown","ArrowUp","Home","End"," "].indexOf(e.key) >= 0 &&
       !(e.target && e.target.closest && e.target.closest("button,input,textarea,select,[contenteditable]"))) exitInner(); /* 鍵盤捲列表前先退出，舊幾何接手 */
 });
@@ -1287,6 +1332,7 @@ document.getElementById("btn-overscroll").addEventListener("click", function(){
   updateMaxScroll();
 });
 document.getElementById("btn-exp-full").addEventListener("click", function(){ setExp("full"); });
+document.getElementById("btn-copy-diag").addEventListener("click", copyBtnDiag);
 document.getElementById("btn-calibrate").addEventListener("click", function(){
   logEl.style.display = "";
   logEl.textContent = calibrationText();
