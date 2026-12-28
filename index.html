@@ -414,46 +414,24 @@
   .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
   .rnd-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
   .fb-tags-flow{margin-top:0}
-  /* 進階篩選實驗版：展開區在版面流內（非覆蓋），從搜尋列與標籤列之間
-     往下長出、同步推擠下方列表，關閉反向；無右滑入。搜尋列不縮小。 */
-  /* 展開時標籤列被擠掉：高度收合至 0、不可點不可聚焦，收合時恢復；
-     不同時存在兩個標籤篩選。 */
-  /* 標籤列左右貼齊畫面邊緣（v395）：全寬由 tag-slot 負邊距達成，
-     tags 本身 margin 0；原 tags 負邊距被 tag-slot overflow:hidden 裁掉，
-     左右各留 16px 間隙。chip 初始內距仍 16px，橫捲時可碰邊。 */
+  /* v417 正式整合 fixture 選定路徑（issue #14）：單一持久平面＋原生 sticky
+     雙 inset clamp。reserve 只負責推擠，平面底邊與內容同一元素；
+     背景為平面上單一 68% 半透明模糊層，向上延伸覆蓋搜尋列，
+     關閉／收滿 lock 當幀交還工具列常駐層。內容裁切上緣貼搜尋列底邊。 */
   .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,52px)}
   .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0}
-  /* v411 工具列背景拆常駐層（修開關一次後背景變透明、邊線變細變色）：
-     搜尋區背景由 list-tools-inner::before 常駐，標籤區背景＋下邊線由
-     tag-slot::before 常駐（top 12px 以下，12px 以上歸搜尋區層），
-     面板背景＋下邊線由 clip 提供。三層同色同模糊，開關面板不再切換
-     工具列本身的 background/backdrop/border，關閉後必然回到原樣。
-     面板開啟時標籤背景淡出（clip 背景接手，不疊兩層變濃）。 */
-  /* v412 背景改單一常駐層（見 list-tools-inner::before）：v411 三層各自
-     backdrop-filter，相接處（搜尋列下／標籤列上、面板右上）必有交界線，
-     重疊處還會加深。單層高度由 JS 依狀態控制（--tools-bg-h）。 */
-  /* v407：開啟面板要推擠列表（v406 純覆蓋被否決），但捲動收起維持
-     transform 雙向高效。做法：標籤槽下方留一段版面流間隔（高度＝
-     面板高－標籤列高），開啟時長出把列表往下推、關閉時收回；
-     面板本身絕對定位覆蓋標籤槽＋間隔，捲動時只改 transform 上移，
-     間隔高度不變，面板下緣與列表同速、交界一致，慣性不被打斷。
-     標籤列完整型態只淡入淡出、錨定下緣、層級在面板之上不被裁切。 */
-  .tag-slot.squeezed{pointer-events:none}
-  .fb-expand{position:relative;z-index:2;height:0;pointer-events:none}
-  /* v410 開／關過渡用 WAAPI（間隔高度＋面板位移同步 0.34s）：
-     v409 CSS transition 版真機面板不出現，改 WAAPI 且終點先寫入
-     inline style，動畫失敗／被取消時面板仍停在終點，不會消失。 */
-  /* v411 消失邊際下移：clip 上緣在搜尋列下緣下方 12px，面板內捲動時
-     內容在此邊際消失，不再貼著搜尋元素；sheet padding-top 同步減 12，
-     第一列位置不變。clip 高度由 JS 依捲動收起量控制（見 applyCollapseVisual）：
-     下邊線隨收起上移、到原工具列下緣停止，內容持續上滑出。 */
-  .fb-expand-clip{position:absolute;left:-16px;right:-16px;top:calc(-1 * var(--tag-h,52px) + 12px);height:var(--panel-full,0px);overflow:hidden;contain:layout paint;pointer-events:none;display:none}
-  .fb-expand.open .fb-expand-clip{display:block}
-  /* 面板半透明由祖先工具列統一提供（v391，見下方 list-tools-inner）：
-     搜尋列、間隙與面板同一層半透明模糊，不疊兩層變濃。
-     面板內文維持原深色系（--ink/--muted/chip 原色），不改淺色。 */
-  .fb-sheet{max-height:min(36vh,350px);max-height:min(36svh,350px);overflow-y:auto;overscroll-behavior:contain;margin:0;padding:2px 16px 10px;scrollbar-width:none;pointer-events:auto;background:transparent;will-change:transform}
-  .fb-sheet::-webkit-scrollbar{display:none}
+  .fb-expand{position:relative;z-index:2;height:0;pointer-events:none;overflow-anchor:none}
+  .fb-plane-track{position:absolute;top:0;bottom:0;left:0;right:0;margin:0 auto;max-width:760px;z-index:8;display:none;overflow:clip;pointer-events:none}
+  .fb-plane{position:sticky;overflow:visible;display:flow-root;background:transparent;border-bottom:1px solid var(--line);will-change:transform;pointer-events:none}
+  body.fp-owns-bg .fb-plane{pointer-events:auto}
+  .fb-plane-surface{position:absolute;left:0;right:0;top:calc(-1 * var(--fp-search-zone,62px));bottom:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);clip-path:inset(var(--fp-clip-top,0px) 0 0 0);pointer-events:none}
+  .fb-content-mask{position:relative;clip-path:inset(var(--fp-clip-top,0px) 0 max(0px,calc(100% - var(--fp-plane-f,9999px))) 0)}
+  .fb-content-mask.inner{clip-path:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
+  .fb-content-mask.inner::-webkit-scrollbar{display:none}
+  .fb-sheet{margin:0;padding:2px 16px 10px;background:transparent;will-change:opacity,transform}
+  .fb-probe{position:absolute;visibility:hidden;pointer-events:none;height:min(36vh,350px);height:min(36svh,350px);width:1px}
+  body.fp-owns-bg .list-tools-inner::before{visibility:hidden}
+  body.fp-owns-bg .tag-slot{pointer-events:none}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
   .fb-sec-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
@@ -511,7 +489,6 @@
      padding 不殘留間隙（v402 grid 列殘留約 20px）。
      v404：槽不裁切（overflow visible），標籤列完整高度只改 opacity
      淡入淡出，不被槽高裁成半截與面板重疊。 */
-  .tag-slot.squeezed .tags{opacity:0}
 </style>
 </head>
 <body>
@@ -4959,7 +4936,7 @@
   var _fb = null;
   // 搜尋＋標籤列：工具列為重用節點，sticky 固定不隨捲動收起（v400，
   // Yeh 真機回報捲動收放不穩定，取消該設計；面板開啟也不需鎖定）。
-  var _toolsEl = null, _toolsInner = null, _tagSlot = null;
+  var _toolsEl = null, _toolsInner = null, _tagSlot = null, _sentinel = null;
   var _headerH = 0;
   function syncHeaderHeight(){
     var h = document.querySelector("header");
@@ -4974,7 +4951,9 @@
     _toolsInner.appendChild(filterBar());
     _tagSlot = document.createElement("div"); _tagSlot.className = "tag-slot";
     _toolsInner.appendChild(_tagSlot); // 標籤槽保留全高，面板開啟時淡出不並存
-    if (_fb && _fb._expand) _toolsInner.appendChild(_fb._expand); // 版面流間隔在標籤槽下方，長出時推擠列表
+    if (_fb && _fb._expand) _toolsInner.appendChild(_fb._expand); // reserve 在標籤槽下方，長出時推擠列表
+    _sentinel = document.createElement("div"); _sentinel.setAttribute("aria-hidden", "true");
+    _sentinel.style.height = "0"; _sentinel.style.overflowAnchor = "none";
     _toolsEl.appendChild(_toolsInner);
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(function(){ syncHeaderHeight(); });
@@ -4984,311 +4963,531 @@
     syncHeaderHeight();
     return _toolsEl;
   }
-  window.addEventListener("resize", function(){ syncHeaderHeight(); updateStatusPill(); if (state.advOpen) { syncPanelGeometry(); applyCollapseVisual(); } else syncToolsBg(); }, { passive: true });
-  // v406 面板隨捲收起重做（覆蓋式）：v405 在版面流內收高＋scrollY 補償
-  // 會打斷 iOS 慣性、變單向且效能差，全部移除。面板絕對定位覆蓋列表，
-  // 收起量由絕對捲動位置推導（scrollY - 錨點），只寫 sheet transform 與
-  // 標籤列 opacity，不改版面高度、不讀 layout、不呼叫 scrollTo。
-  // 面板下緣上移量＝捲動量，與列表同速，交界保持一致；上捲即反向展開；
-  // 收起量歸零時錨點跟隨目前位置，之後下捲立刻再收起（無死區、雙向）。
-  // 收滿＝正式關閉，標籤槽全程保留高度，關閉當下無任何版面跳動。
-  var _collapseAmt = 0, _collapseFull = 0, _tagFullH = 0, _spacerSpace = 0, _panelTop = 0;
-  // v412 單一背景層高度：關閉＝工具列全高；開啟＝面板下緣
-  // （panelTop+12+clip 高），捲動收起時隨下邊線上移、到原工具列下緣停止。
-  function syncToolsBg(){
-    if (!_toolsInner) return;
-    var h;
-    if ((state.advOpen || _panelClosing) && _collapseFull) {
-      var clipH = _collapseFull - Math.min(_collapseAmt, _spacerSpace);
-      h = _panelTop + 12 + clipH;
-    } else {
-      h = _toolsInner.offsetHeight;
+  // v417 篩選面板正式整合（issue #14 fixture 選定路徑，凍結 a55b67a 幾何）：
+  // 按鈕段單一 q 推擠（reserve／平面 transform／內容與標籤兩段 opacity），
+  // 捲動段原生 sticky 雙 inset clamp（移動段零逐幀 JS 寫入），全展開飽和
+  // 只記 minEff、反向首次位移一次重錨；淡出段底邊鎖定只變 opacity，
+  // settle 意圖 6px 遲滯＋放手 latch＋單一入口；收滿 lock 交還背景、
+  // reserve 安全界線回收；半收合原生內捲 signed k 交接＋停穩 prearm；
+  // 單層 68% 半透明模糊背景（搜尋列＋面板同一元素）。
+  var _tagFullH = 0;
+  var _fp = {
+    phase: "closed", q: 0, target: 0, c: 0, D: 0, F: 0, Bc: 0,
+    searchZone: 62, tagZone: 58, S: 0, A: 0, driver: "none",
+    saturated: false, minEff: 0, lastEff: 0, maxScroll: 0,
+    fadeF: null, fadeAnchorY: 0, fadeAnchorF: 0,
+    settleTimer: 0, settleRaf: 0, settleGen: 0, settleActive: false,
+    intentDir: 1, intentAccum: 0, latchedDir: 0,
+    innerMode: false, innerK: 0, innerN: 0, innerV: 0, lastInnerT: 0,
+    prearmTimer: 0, fingerDown: false, lastScrollAt: 0,
+    lockedPending: false, pendingR: 0, pendingPrevY: 0, pendingGen: 0, recycleTimer: 0,
+    rafId: 0, generation: 0, lastClipTop: -1, pendingOpen: false, suppress: false,
+    geoWidth: -1, geoSig: "", geoInnerN: 0, lastWidth: window.innerWidth
+  };
+  function fpRoot(){ return document.scrollingElement || document.documentElement; }
+  function fpUpdateMax(){ var r = fpRoot(); _fp.maxScroll = Math.max(0, r.scrollHeight - r.clientHeight); return _fp.maxScroll; }
+  function fpClampedY(){ return Math.max(0, Math.min(_fp.maxScroll, fpRoot().scrollTop)); }
+  function fpEff(){ return Math.max(0, fpClampedY() - _fp.S); }
+  function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  function fpTags(){ return _tagSlot && _tagSlot.firstElementChild; }
+  function fpWriteTag(op, usable){
+    var tags = fpTags(); if (!tags) return;
+    tags.style.transition = "none";
+    tags.style.opacity = String(op);
+    tags.style.visibility = op > 0 ? "visible" : "hidden";
+    tags.style.pointerEvents = usable ? "" : "none";
+    if (_tagSlot) {
+      _tagSlot.setAttribute("aria-hidden", usable ? "false" : "true");
+      if ("inert" in _tagSlot) _tagSlot.inert = !usable;
     }
+  }
+  function fpRestoreTag(){
+    var tags = fpTags();
+    if (tags) { tags.style.transition = ""; tags.style.opacity = ""; tags.style.visibility = ""; tags.style.pointerEvents = ""; }
+    if (_tagSlot) { _tagSlot.removeAttribute("aria-hidden"); if ("inert" in _tagSlot) _tagSlot.inert = false; }
+  }
+  function fpSheetUsable(on){
+    if (!_fb || !_fb._sheet) return;
+    if ("inert" in _fb._sheet) _fb._sheet.inert = !on;
+    _fb._sheet.setAttribute("aria-hidden", on ? "false" : "true");
+  }
+  function syncToolsBg(){
+    if (!_toolsInner || document.body.classList.contains("fp-owns-bg")) return;
+    var h = _toolsInner.offsetHeight;
     if (h) _toolsInner.style.setProperty("--tools-bg-h", h + "px");
   }
-  var _collapseAnchorY = 0, _collapseRaf = false, _scrollClosing = false, _panelAnim = null, _panelClosing = false, _panelOpening = false;
-  // v413：淡出段停止捲動自動跑完漸變；面板收到中途暫停時轉內部捲動模式
-  var _collapseDir = 1, _scrollStopTimer = null, _fadeFinishing = false, _fadeFinishRaf = null, _fadeFinishY = 0;
-  var _pageTouching = false, _inertiaRaf = null, _inertiaLastY = 0, _inertiaStableAt = 0; // v415 停捲偵測
-  var _sheetInternal = false, _sheetVirtualScroll = 0, _sheetExpectedScroll = -1, _prevCollapseAmt = 0; // v414 統一內部捲動模型
-  function reducedMotion(){ return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
-  function syncPanelGeometry(){
-    if (!_fb || !_fb._sheet) return;
-    _fb._sheet.style.height = ""; // 先清固定高再量，內容變化時量到新高度（v414 不轉模式，虛擬捲動量保留）
-    if (_fb._sheet.offsetHeight) _collapseFull = _fb._sheet.offsetHeight;
-    if (_collapseFull) { var _clipH0 = _collapseFull - Math.min(_collapseAmt, Math.max(0, _collapseFull - (_tagFullH || 0) + 6)); _fb._clip.style.height = _clipH0 + "px"; _fb._sheet.style.height = ((state.advOpen && _collapseAmt > 0) ? _clipH0 : _collapseFull) + "px"; if (state.advOpen && _collapseAmt > 0) { _fb._sheet.scrollTop = _sheetVirtualScroll; _sheetExpectedScroll = _fb._sheet.scrollTop; } }
-    var top = _fb.offsetTop + _fb._bar.offsetHeight;
-    _panelTop = top;
-    if (_toolsInner) {
-      _toolsInner.style.setProperty("--panel-top", top + "px");
-      _toolsInner.style.setProperty("--panel-full", _collapseFull + "px");
-      _toolsInner.style.setProperty("--tag-h", (_tagFullH || 0) + "px");
-    }
-    _spacerSpace = Math.max(0, _collapseFull - (_tagFullH || 0) + 6); // clip 上緣下移 12、工具列下內距 6：間隔＝面板高－標籤高＋6（v411）
-    if (state.advOpen && !_panelAnim && !_panelOpening) _fb._expand.style.height = _spacerSpace + "px"; // 內容高度變化時間隔同步；開啟動畫待啟動時不可先設全高，否則推擠直接跳開無過渡（v408）
-    if (_collapseAmt > _collapseFull) _collapseAmt = _collapseFull;
-    syncToolsBg();
-  }
-  function currentSheetTy(){
-    if (!_fb || !_fb._sheet || !_fb._clip) return -_collapseFull;
-    return _fb._sheet.getBoundingClientRect().top - _fb._clip.getBoundingClientRect().top;
-  }
-  var _panelAnims = [];
-  function stopPanelAnim(){
-    if (_panelAnim) { clearTimeout(_panelAnim); _panelAnim = null; }
-    _panelAnims.forEach(function(a){ try { a.cancel(); } catch(e){} });
-    _panelAnims = [];
-  }
-  function cancelPanelAnim(){
-    var spacerH = _fb && _fb._expand ? _fb._expand.offsetHeight : 0;
-    var ty = currentSheetTy();
-    stopPanelAnim();
-    return { spacerH: spacerH, ty: ty };
-  }
-  // 開／關動畫：間隔高度與面板位移同步 WAAPI 0.34s，列表被推下／
-  // 拉回與面板下緣同速（v410）。終點先寫入 inline style，WAAPI 只負責
-  // 過渡視覺；動畫被取消或失敗時面板仍停在終點（開啟必出現），
-  // timeout 再強制落點一次。動畫期間 applyCollapse 不接手（見下方），
-  // 免捲動事件取消動畫定格（v408 直接跳開的根因）。
-  function animatePanel(opening, fromSpacerH, fromTy){
-    stopFadeFinish();
-    _sheetInternal = false;
-    syncPanelGeometry();
-    _panelOpening = false;
-    stopPanelAnim();
-    var toSpacerH = opening ? _spacerSpace : 0;
-    var toTy = opening ? 0 : -_collapseFull;
-    // 終點先落 inline：這是面板一定出現的保證，不依賴動畫完成
-    _fb._expand.style.height = toSpacerH + "px";
-    _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
-    var settle = function(){
-      _panelAnim = null;
-      stopPanelAnim();
-      _fb._expand.style.height = toSpacerH + "px";
-      _fb._sheet.style.transform = opening ? "" : "translate3d(0," + toTy + "px,0)";
-      _fb._sheet.style.opacity = "";
-      syncToolsBg();
-      _prevCollapseAmt = _collapseAmt; _collapseAnchorY = window.scrollY || 0; // 動畫後重新錨定，捲動收起從現在算
-      if (!state.advOpen && _panelClosing) { _panelClosing = false; updateFilterBar(); }
-    };
-    if (reducedMotion() || !_fb._expand.animate || Math.abs(toSpacerH - fromSpacerH) < 1 && Math.abs(toTy - fromTy) < 1) { settle(); return; }
-    var dur = Math.max(120, 340 * Math.max(Math.abs(toSpacerH - fromSpacerH) / Math.max(1,_spacerSpace), Math.abs(toTy - fromTy) / Math.max(1,_collapseFull)));
-    var ease = "cubic-bezier(.32,.72,.24,1)";
-    try {
-      _panelAnims = [
-        _fb._expand.animate([{ height: fromSpacerH + "px" }, { height: toSpacerH + "px" }], { duration: dur, easing: ease, fill: "forwards" }),
-        _fb._sheet.animate([{ transform: "translate3d(0," + fromTy + "px,0)" }, { transform: "translate3d(0," + toTy + "px,0)" }], { duration: dur, easing: ease, fill: "forwards" })
-      ];
-    } catch(e) { _panelAnims = []; }
-    _panelAnim = setTimeout(settle, dur + 40);
-  }
-  function applyCollapseVisual(){
-    if (!_fb || !_fb._sheet) return;
-    // v412 上滑關閉最後一段：下邊線到原工具列下緣停止（不變），
-    // 內容也停止上滑（位移停在間隔量）、改淡出，標籤列同步淡入。
-    var fadeProg = (_collapseFull && _tagFullH) ? Math.max(0, Math.min(1, (_collapseAmt - _spacerSpace) / Math.max(1, _tagFullH - 6))) : 0;
-    if (!_panelOpening && !_panelAnim && _collapseFull) {
-      // v414 統一模型：sheet 高度恆等於可見 clip 高，收起量變化以
-      // scrollTop 同量增減呈現（內容與下邊線同速）；面板內捲動只改
-      // 虛擬捲動量、不改收起量，之後頁面捲動接續不需模式轉換、不跳。
-      var clipH = _collapseFull - Math.min(_collapseAmt, _spacerSpace);
-      var moveDelta = Math.min(_collapseAmt, _spacerSpace) - Math.min(_prevCollapseAmt, _spacerSpace);
-      _sheetVirtualScroll += moveDelta;
-      _prevCollapseAmt = _collapseAmt;
-      _fb._clip.style.height = clipH + "px";
-      _fb._sheet.style.height = clipH + "px";
-      _fb._sheet.style.transform = "";
-      _fb._sheet.style.opacity = fadeProg ? String(1 - fadeProg) : "";
-      _fb._sheet.scrollTop = _sheetVirtualScroll;
-      _sheetExpectedScroll = _fb._sheet.scrollTop;
-      _sheetInternal = _collapseAmt > 0;
-    }
-    syncToolsBg();
-    var tags = _tagSlot && _tagSlot.firstElementChild;
-    if (!tags) return;
-    if (state.advOpen && _collapseAmt > 0 && _collapseFull && _tagFullH) {
-      // 標籤列只在最後一段（面板剩餘高度 <= 標籤列全高、工具列快恢復）
-      // 才淡入；完整型態、錨定下緣、只改 opacity，過渡停用免逐幀打架。
-      var prog = fadeProg; // 下邊線停住後才淡入，與內容淡出同步（v412）
-      tags.style.transition = "none";
-      tags.style.opacity = String(prog);
+  function fpMeasure(){
+    // 開啟當下量測一次：搜尋區／標籤區／內容自然高／cap／sticky 門檻 S。
+    syncHeaderHeight();
+    var padTop = _toolsInner ? (parseFloat(getComputedStyle(_toolsInner).paddingTop) || 14) : 14;
+    _fp.searchZone = padTop + 48;
+    var tagH = _tagFullH || (_tagSlot ? _tagSlot.offsetHeight : 52);
+    _fp.tagZone = tagH + 6;
+    _fp.Bc = _fp.searchZone + _fp.tagZone;
+    var cap = _fb._probe ? _fb._probe.offsetHeight : Math.min(window.innerHeight * 0.36, 350);
+    var sig = _fb._sheetSig || "";
+    if (_fp.geoInnerN > 0 && _fp.geoSig === sig && _fp.geoWidth === window.innerWidth) {
+      _fp.innerN = _fp.geoInnerN;
     } else {
-      tags.style.transition = "";
-      tags.style.opacity = "";
+      _fp.innerN = _fb._sheet.offsetHeight;
+      if (_fp.innerN > 0) { _fp.geoInnerN = _fp.innerN; _fp.geoSig = sig; _fp.geoWidth = window.innerWidth; }
+    }
+    var panelH = Math.min(_fp.innerN, cap);
+    _fp.D = Math.max(0, panelH - tagH + 6);
+    _fp.F = _fp.D + _fp.tagZone;
+    _fp.S = _sentinel ? Math.max(0, _sentinel.getBoundingClientRect().top + (window.scrollY || 0) - _headerH) : 0;
+    fpUpdateMax();
+  }
+  function fpUpdateClip(cGeom){
+    if (_fp.innerMode) return;
+    var inset = Math.max(0, Math.min(_fp.D, cGeom));
+    if (Math.abs(inset - _fp.lastClipTop) < 0.01) return;
+    _fp.lastClipTop = inset;
+    _fb._plane.style.setProperty("--fp-clip-top", inset + "px");
+  }
+  function fpInnerGeom(cGeom){
+    var cg = Math.max(0, Math.min(_fp.D, cGeom));
+    var V = Math.max(0, _fp.F - cg - 1);
+    var maxS = Math.max(0, _fp.innerN - V);
+    var s = Math.max(0, Math.min(maxS, cg + _fp.innerK));
+    return { cg: cg, V: V, maxS: maxS, s: s, t: cg - s };
+  }
+  function fpApplyInnerOffset(cGeom){
+    if (_fp.innerMode || !_fb) return;
+    if (!_fp.innerN) _fp.innerN = _fb._sheet.offsetHeight;
+    var g = fpInnerGeom(cGeom); _fp.innerV = g.V;
+    if (Math.abs(g.t - _fp.lastInnerT) > 0.01) {
+      _fp.lastInnerT = g.t;
+      _fb._sheet.style.transform = "translateY(" + g.t + "px)";
     }
   }
-
-  // v413 面板收到中途（收起量在 0 與間隔之間）暫停時，面板也要能完整
-  // scroll：位移模式下 sheet 上段被 clip 裁掉、捲不回頂部。暫停時轉成
-  // 內部捲動模式——sheet 高度改等於可見 clip 高、位移歸零、scrollTop
-  // 加上收起量，畫面內容位置完全不變，但捲動範圍變完整（可捲回最上、
-  // 也可捲到最下）。使用者在面板內捲動的位置等效於收起量增減，轉回
-  // 位移模式時以等效收起量接續（夾在 0 與間隔之間，超出部分留在
-  // scrollTop），頁面再捲動時不跳。
-  function enterSheetInternal(){
-    // v414 已是統一內部捲動模型（sheet 高＝可見高），暫停／碰面板
-    // 不需轉換，直接同步視覺即可完整捲回頂部與底部。
-    if (!state.advOpen || !_collapseFull) return;
-    applyCollapseVisual();
+  function fpEnterInner(reason){
+    if (_fp.innerMode || _fp.driver !== "native" || _fp.lockedPending || _fp.settleRaf) return false;
+    if (_fp.c > _fp.D) return false;
+    var cg = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
+    if (!_fp.innerN) _fp.innerN = _fb._sheet.offsetHeight;
+    var g = fpInnerGeom(cg); _fp.innerV = g.V;
+    if (g.maxS <= 0) return false; // 內容不需內捲：手勢留給列表收起
+    _fp.innerMode = true;
+    _fb._mask.classList.add("inner");
+    _fb._mask.style.marginTop = cg + "px";
+    _fb._mask.style.height = _fp.innerV + "px";
+    _fb._sheet.style.transform = ""; _fp.lastInnerT = 0;
+    _fb._mask.scrollTop = g.s;
+    return true;
   }
-  function exitSheetInternal(){
-    return { amt: _collapseAmt, pauseY: window.scrollY || 0 };
+  function fpExitInner(){
+    if (!_fp.innerMode) return false;
+    var cg = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
+    _fp.innerK = _fb._mask.scrollTop - cg;
+    _fp.innerMode = false;
+    _fb._mask.classList.remove("inner");
+    _fb._mask.style.marginTop = ""; _fb._mask.style.height = "";
+    _fb._mask.scrollTop = 0;
+    _fp.lastClipTop = -1; fpUpdateClip(cg);
+    _fp.lastInnerT = 9999; fpApplyInnerOffset(cg);
+    return true;
   }
-  function closePanelFromScroll(){
-    _collapseAmt = _collapseFull;
-    applyCollapseVisual(); // 標籤列 opacity 已到 1、面板完全淡出
+  function fpCanPrearm(){
+    return !_fp.innerMode && _fp.driver === "native" && !_fp.lockedPending &&
+      !_fp.settleRaf && !_fp.fingerDown && _fp.phase === "open" && _fp.c <= _fp.D;
+  }
+  function fpSchedulePrearm(){
+    clearTimeout(_fp.prearmTimer);
+    var gen = _fp.generation;
+    _fp.prearmTimer = setTimeout(function(){
+      if (gen !== _fp.generation) return;
+      if (_fp.fingerDown || performance.now() - _fp.lastScrollAt < 160) { fpSchedulePrearm(); return; }
+      if (fpCanPrearm()) fpEnterInner("prearm");
+    }, 180);
+  }
+  function fpResetInner(){
+    clearTimeout(_fp.prearmTimer);
+    _fp.innerMode = false; _fp.innerK = 0; _fp.innerV = 0; _fp.lastInnerT = 0;
+    if (_fb && _fb._mask) {
+      _fb._mask.classList.remove("inner");
+      _fb._mask.style.marginTop = ""; _fb._mask.style.height = "";
+      _fb._mask.scrollTop = 0;
+    }
+    if (_fb && _fb._sheet) _fb._sheet.style.transform = "";
+  }
+  function fpUpdateIntent(dy){
+    if (!dy || _fp.latchedDir) return _fp.intentDir;
+    var dir = dy > 0 ? 1 : -1;
+    if (dir === _fp.intentDir) { _fp.intentAccum = 0; return _fp.intentDir; }
+    _fp.intentAccum += Math.abs(dy);
+    if (_fp.intentAccum >= 6) { _fp.intentDir = dir; _fp.intentAccum = 0; }
+    return _fp.intentDir;
+  }
+  function fpLatchIntent(){ if (!_fp.latchedDir) _fp.latchedDir = _fp.intentDir; return _fp.latchedDir; }
+  function fpResetIntent(dir){ _fp.intentDir = dir || _fp.latchedDir || _fp.intentDir; _fp.intentAccum = 0; _fp.latchedDir = 0; }
+  function fpCancelSettle(keepProgress, anchorY){
+    _fp.settleGen++; cancelAnimationFrame(_fp.settleRaf); _fp.settleRaf = 0;
+    _fp.settleActive = false; clearTimeout(_fp.settleTimer);
+    if (keepProgress && _fp.fadeF !== null) {
+      _fp.fadeAnchorY = anchorY != null ? anchorY : fpClampedY();
+      _fp.fadeAnchorF = _fp.fadeF;
+    }
+  }
+  function fpWriteFade(f){
+    _fb._sheet.style.opacity = String(Math.max(0, 1 - f / 0.5));
+    fpWriteTag(Math.max(0, (f - 0.5) / 0.5), f >= 1);
+    fpSheetUsable(f === 0);
+  }
+  function fpEnterSaturated(y){
+    fpCancelSettle(false); _fp.fadeF = null;
+    _fb._sheet.style.opacity = "1";
+    fpWriteTag(0, false); fpSheetUsable(true);
+    _fp.saturated = true;
+    _fp.minEff = Math.max(0, y - _fp.S);
+    var wantMargin = (_fp.S + _headerH + _fp.searchZone) + "px";
+    var wantTop = (_headerH + _fp.searchZone) + "px";
+    if (_fb._plane.style.marginTop !== wantMargin) _fb._plane.style.marginTop = wantMargin;
+    if (_fb._plane.style.top !== wantTop) _fb._plane.style.top = wantTop;
+    if (_fb._plane.style.bottom !== "auto") _fb._plane.style.bottom = "auto";
+    if (_fb._plane.style.transform) _fb._plane.style.transform = "";
+  }
+  function fpEnterTracking(y){
+    _fp.saturated = false;
+    _fp.A = _fp.S + _fp.minEff;
+    _fb._plane.style.marginTop = (_fp.A + _headerH + _fp.Bc + _fp.D - _fp.F) + "px";
+    _fb._plane.style.top = (_headerH + _fp.Bc - _fp.F) + "px";
+    _fb._plane.style.bottom = "calc(100vh - " + (_headerH + _fp.Bc + _fp.D) + "px)";
+    _fb._plane.style.bottom = "calc(100dvh - " + (_headerH + _fp.Bc + _fp.D) + "px)";
+  }
+  function fpFinishSettleReverse(){
+    var y = fpClampedY();
+    _fp.settleActive = false; fpResetIntent(-1);
+    _fp.fadeF = null;
+    _fp.A = Math.max(_fp.S, y - _fp.D);
+    _fb._plane.style.marginTop = (_fp.A + _headerH + _fp.Bc + _fp.D - _fp.F) + "px";
+    _fp.c = Math.max(0, Math.min(_fp.D + _fp.tagZone, y - _fp.A));
+    fpWriteFade(0);
+    fpUpdateClip(Math.min(_fp.c, _fp.D));
+    fpSchedulePrearm();
+  }
+  function fpTrySettle(reason){
+    if (_fp.settleActive || _fp.settleRaf) return false;
+    if (_fp.driver !== "native" || _fp.lockedPending || _fp.saturated || _fp.fingerDown) return false;
+    var y = fpClampedY();
+    var f = _fp.fadeF !== null ? _fp.fadeF : (_fp.c - _fp.D) / _fp.tagZone;
+    if (!(f > 0.001 && f < 0.999)) return false;
+    clearTimeout(_fp.settleTimer); _fp.settleActive = true;
+    var to = fpLatchIntent() < 0 ? 0 : 1;
+    var gen = ++_fp.settleGen;
+    var from = f, start = performance.now();
+    var dur = Math.max(90, 260 * Math.abs(to - from));
+    _fp.fadeF = from; _fp.fadeAnchorY = y; _fp.fadeAnchorF = from;
+    if (reducedMotion()) {
+      _fp.fadeF = to; fpWriteFade(to);
+      if (to === 1) fpLockClosed(); else fpFinishSettleReverse();
+      return true;
+    }
+    var step = function(now){
+      if (gen !== _fp.settleGen) return;
+      var p = Math.min(1, (now - start) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      _fp.fadeF = from + (to - from) * e;
+      fpWriteFade(_fp.fadeF);
+      if (p < 1) { _fp.settleRaf = requestAnimationFrame(step); return; }
+      _fp.settleRaf = 0; _fp.settleActive = false;
+      if (to === 1) fpLockClosed(); else fpFinishSettleReverse();
+    };
+    _fp.settleRaf = requestAnimationFrame(step);
+    return true;
+  }
+  function fpScheduleSettle(reason){
+    clearTimeout(_fp.settleTimer);
+    _fp.settleTimer = setTimeout(function(){
+      if (_fp.fingerDown) return;
+      if (performance.now() - _fp.lastScrollAt < 180) { fpScheduleSettle(reason); return; }
+      fpTrySettle(reason);
+    }, 200);
+  }
+  function fpLockClosed(){
+    fpCancelSettle(false); fpResetIntent(1);
+    _fp.fadeF = null; _fp.lockedPending = true;
+    _fp.target = 0; _fp.phase = "lockedClosed"; _fp.q = 0; _fp.c = _fp.D + _fp.tagZone;
+    fpResetInner();
+    _fp.pendingR = _fb._expand.offsetHeight;
+    _fp.pendingPrevY = fpClampedY(); _fp.pendingGen++;
     state.advOpen = false;
-    _scrollClosing = true;
-    updateFilterBar();
-    _scrollClosing = false;
+    document.body.classList.remove("fp-owns-bg");
+    _fb._plane.style.visibility = "hidden";
+    _fb._sheet.style.opacity = "0"; fpSheetUsable(false);
+    fpRestoreTag();
+    if (_fb._adv) { _fb._adv.setAttribute("aria-expanded", "false"); _fb._adv.classList.toggle("on", activeFilterCount() > 0); }
     var ae = document.activeElement;
     if (ae && _fb._sheet.contains(ae) && _fb._adv) _fb._adv.focus({ preventScroll: true });
+    syncToolsBg();
+    fpScheduleRecycle();
   }
-  // v413 淡出段（收起量超過間隔、內容淡出＋標籤淡入）停止捲動時，
-  // 把漸變動畫跑完，不停在半淡狀態：往關閉方向捲就跑到完全關閉，
-  // 往回捲就跑回淡出開始點（內容全不透明、標籤全淡出）並轉內部捲動。
-  // 跑完途中使用者再捲動（scrollY 改變）即取消、回到跟手。
-  function stopFadeFinish(){
-    if (_fadeFinishRaf) cancelAnimationFrame(_fadeFinishRaf);
-    _fadeFinishRaf = null;
-    _fadeFinishing = false;
+  function fpRecycle(reason){
+    if (!_fp.lockedPending) return false;
+    fpFormalClose(true);
+    return true;
   }
-  function startFadeFinish(){
-    if (_fadeFinishing || !state.advOpen || !_collapseFull) return;
-    var target = _collapseDir < 0 ? _spacerSpace : _collapseFull;
-    var from = _collapseAmt;
-    if (Math.abs(target - from) < 1) {
-      if (target >= _collapseFull) closePanelFromScroll();
+  function fpScheduleRecycle(){
+    clearTimeout(_fp.recycleTimer);
+    var gen = _fp.pendingGen;
+    _fp.recycleTimer = setTimeout(function(){
+      if (!_fp.lockedPending || gen !== _fp.pendingGen) return;
+      if (_fp.fingerDown || performance.now() - _fp.lastScrollAt < 180) { fpScheduleRecycle(); return; }
+      fpRecycle("idle");
+    }, 200);
+  }
+  function fpSetupAnim(keepOffset){
+    _fb._track.style.display = "block"; // 先顯示才量得到內容自然高
+    _fb._plane.style.visibility = "hidden";
+    if (!keepOffset) fpMeasure();
+    clearTimeout(_fp.recycleTimer); fpCancelSettle(false);
+    _fp.fadeF = null; _fp.lockedPending = false; _fp.saturated = false;
+    fpResetInner();
+    if (keepOffset) _fb._sheet.style.transform = "translateY(" + keepOffset + "px)";
+    _fb._plane.style.visibility = "";
+    document.body.classList.add("fp-owns-bg");
+    _fb._plane.style.height = _fp.F + "px";
+    _fb._plane.style.setProperty("--fp-search-zone", _fp.searchZone + "px");
+    _fb._mask.style.setProperty("--fp-plane-f", _fp.F + "px");
+    _fb._plane.style.marginTop = (_fp.S + _headerH + _fp.searchZone) + "px";
+    _fb._plane.style.top = (_headerH + _fp.searchZone) + "px";
+    _fb._plane.style.bottom = "auto";
+    _fb._plane.style.opacity = "";
+    _fp.lastClipTop = -1;
+    fpUpdateClip(_fp.D);
+  }
+  function fpFinishOpen(){
+    _fp.phase = "open"; _fp.c = 0;
+    fpUpdateMax();
+    _fp.A = Math.max(_fp.S, fpClampedY());
+    _fp.driver = "native";
+    clearTimeout(_fp.recycleTimer); fpCancelSettle(false);
+    _fp.fadeF = null; _fp.lockedPending = false;
+    _fb._plane.style.visibility = "";
+    _fb._track.style.display = "block";
+    document.body.classList.add("fp-owns-bg");
+    _fb._plane.style.height = _fp.F + "px";
+    _fb._plane.style.transform = ""; _fb._plane.style.opacity = "";
+    _fb._sheet.style.opacity = "1";
+    fpWriteTag(0, false); fpSheetUsable(true);
+    fpEnterSaturated(fpClampedY());
+    _fp.lastClipTop = -1; fpUpdateClip(0);
+    fpApplyInnerOffset(0);
+    if (fpCanPrearm()) fpEnterInner("open");
+    _fp.lastEff = fpEff();
+  }
+  function fpFormalClose(compensate){
+    _fp.generation++; cancelAnimationFrame(_fp.rafId);
+    clearTimeout(_fp.recycleTimer); fpCancelSettle(false);
+    var recycleR = _fp.lockedPending ? _fp.pendingR : _fp.D;
+    _fp.fadeF = null; _fp.lockedPending = false; _fp.saturated = false;
+    fpResetIntent(1);
+    fpResetInner();
+    if (_fb) {
+      _fb._track.style.display = "none";
+      _fb._plane.style.transform = ""; _fb._plane.style.opacity = ""; _fb._plane.style.visibility = "";
+      _fb._sheet.style.opacity = ""; fpSheetUsable(false);
+      _fb._expand.style.height = "0px";
+    }
+    document.body.classList.remove("fp-owns-bg");
+    var y = fpClampedY();
+    _fp.phase = "closed"; _fp.target = 0; _fp.q = 0; _fp.c = 0; _fp.driver = "none";
+    state.advOpen = false;
+    if (_fb) _fb._wasOpen = false;
+    fpRestoreTag();
+    if (compensate && recycleR) {
+      fpUpdateMax();
+      var yNew = Math.max(0, Math.min(_fp.maxScroll, y - recycleR));
+      if (Math.abs(yNew - y) >= 0.5) window.scrollTo(0, yNew);
+    }
+    _fp.pendingR = 0;
+    _fp.lastEff = fpEff();
+    syncToolsBg();
+  }
+  function fpRenderQ(v){
+    _fp.q = v;
+    _fb._expand.style.height = (_fp.D * v) + "px";
+    _fb._plane.style.transform = "translateY(" + (-(_fp.D * (1 - v))) + "px)";
+    fpUpdateClip(_fp.D * (1 - v));
+    _fb._sheet.style.opacity = String(Math.max(0, Math.min(1, (v - 0.5) / 0.5)));
+    fpWriteTag(Math.max(0, 1 - v / 0.5), _fp.phase === "closed" && v === 0);
+    fpSheetUsable(v >= 1);
+  }
+  function fpAnimateTo(t){
+    _fp.target = t;
+    _fp.phase = t === 1 ? "opening" : "closing";
+    if (_fb && _fb._adv) _fb._adv.setAttribute("aria-expanded", t === 1 ? "true" : "false");
+    var gen = ++_fp.generation;
+    cancelAnimationFrame(_fp.rafId);
+    if (reducedMotion() || _fp.q === t) {
+      fpRenderQ(t);
+      if (t === 1) fpFinishOpen(); else fpFormalClose(false);
       return;
     }
-    _fadeFinishing = true;
-    _fadeFinishY = window.scrollY || 0;
-    var span = Math.max(1, (_tagFullH || 0) - 6);
-    var dur = reducedMotion() ? 0 : Math.max(120, Math.min(260, 260 * Math.abs(target - from) / span));
-    var t0 = null;
-    var step = function(ts){
-      if (!_fadeFinishing) return;
-      if (t0 === null) t0 = ts;
-      var prog = dur ? Math.min(1, (ts - t0) / dur) : 1;
-      var ease = 1 - Math.pow(1 - prog, 3);
-      _collapseAmt = from + (target - from) * ease;
-      applyCollapseVisual();
-      if (prog < 1) { _fadeFinishRaf = requestAnimationFrame(step); return; }
-      _fadeFinishRaf = null;
-      _fadeFinishing = false;
-      _collapseAmt = target;
-      if (target >= _collapseFull) { closePanelFromScroll(); return; }
-      _collapseAnchorY = (window.scrollY || 0) - target;
-      applyCollapseVisual();
-      enterSheetInternal();
+    var animFrom = _fp.q, animStart = null;
+    var animDur = Math.max(90, 340 * Math.abs(t - _fp.q));
+    var step = function(now){
+      if (gen !== _fp.generation) return;
+      if (animStart === null) animStart = now; // 首幀 rAF 時鐘 p=0
+      var p = Math.min(1, (now - animStart) / animDur);
+      var e = 1 - Math.pow(1 - p, 3);
+      fpRenderQ(animFrom + (t - animFrom) * e);
+      if (p < 1) _fp.rafId = requestAnimationFrame(step);
+      else if (t === 1) fpFinishOpen();
+      else fpFormalClose(false);
     };
-    _fadeFinishRaf = requestAnimationFrame(step);
+    _fp.rafId = requestAnimationFrame(step);
   }
-  function onScrollStop(){
-    _scrollStopTimer = null;
-    if (_panelAnim || _panelOpening) { scheduleScrollStop(); return; } // v414 動畫中先不跑，稍後再檢查，不漏掉停捲
-    if (!state.advOpen || state.view !== "list" || _fadeFinishing) return;
-    // v415 停捲當下以目前 scrollY 重算收起量，不靠最後一幀 rAF 是否已跑：
-    // scrollend／慣性停止觸發時 _collapseAmt 可能還是舊值而漏判淡出段。
-    if (_collapseFull) {
-      var amtNow = (window.scrollY || 0) - _collapseAnchorY;
-      if (amtNow > 0 && amtNow < _collapseFull && Math.abs(amtNow - _collapseAmt) > 0.5) {
-        if (amtNow > _collapseAmt) _collapseDir = 1; else _collapseDir = -1;
-        _collapseAmt = amtNow;
-        applyCollapseVisual();
-      }
+  function fpStartOpen(){
+    if (_fp.lockedPending) fpRecycle("reopen");
+    if (_fp.phase === "closed") {
+      _fp.driver = "anim"; _fp.c = 0; _fp.q = 0;
+      fpSetupAnim();
+      fpRenderQ(0);
     }
-    if (_collapseAmt > _spacerSpace && _collapseAmt < _collapseFull) startFadeFinish();
-    else if (_collapseAmt > 0 && _collapseAmt <= _spacerSpace) enterSheetInternal();
+    fpAnimateTo(1);
   }
-  // v415 停捲偵測以 scrollend 為主：Safari 26.2（iOS 26.2）起支援，
-  // 舊版 iOS 沒有此事件。備援不靠固定延時猜測：touchend 後逐幀監看
-  // scrollY，慣性捲動期間位置持續變化就重置穩定計時，位置連續
-  // 90ms 不變才判定停捲（手指還按著時不判定，touchstart 取消監看）。
-  function stopInertiaWatch(){
-    if (_inertiaRaf) cancelAnimationFrame(_inertiaRaf);
-    _inertiaRaf = null;
-  }
-  function startInertiaWatch(){
-    stopInertiaWatch();
-    _inertiaLastY = window.scrollY || 0;
-    _inertiaStableAt = performance.now();
-    var tick = function(){
-      _inertiaRaf = null;
-      if (_pageTouching || !state.advOpen || state.view !== "list") return;
-      var y = window.scrollY || 0;
-      var now = performance.now();
-      if (Math.abs(y - _inertiaLastY) > 0.5) { _inertiaLastY = y; _inertiaStableAt = now; }
-      else if (now - _inertiaStableAt >= 90) { onScrollStop(); return; }
-      _inertiaRaf = requestAnimationFrame(tick);
-    };
-    _inertiaRaf = requestAnimationFrame(tick);
-  }
-  function scheduleScrollStop(){
-    if (_scrollStopTimer) clearTimeout(_scrollStopTimer);
-    _scrollStopTimer = setTimeout(onScrollStop, 150);
-  }
-  function resetCollapse(){
-    stopFadeFinish();
-    _sheetInternal = false;
-    _sheetVirtualScroll -= Math.min(_collapseAmt, _spacerSpace);
-    _prevCollapseAmt = 0;
-    _collapseAmt = 0;
-    _collapseAnchorY = window.scrollY || 0;
-    stopPanelAnim();
-    applyCollapseVisual();
-  }
-  function applyCollapse(){
-    _collapseRaf = false;
-    if (_panelAnim || _panelOpening) { _collapseAnchorY = window.scrollY || 0; return; } // 開／關動畫期間捲動不接手，免取消過渡定格全高（v409）
-    if (!_fb || !state.advOpen || state.view !== "list") return;
-    if (!_collapseFull) syncPanelGeometry();
-    if (!_collapseFull) return;
-    var y = window.scrollY || 0;
-    if (_fadeFinishing) {
-      if (Math.abs(y - _fadeFinishY) <= 2) return; // 漸變自動跑完中，捲動位置沒變不接手
-      stopFadeFinish(); // 使用者再捲動：取消自動跑完，回到跟手
-    }
-    var amt = y - _collapseAnchorY; // v414 面板內捲動不改收起量，錨點不變，接續頁面捲動不跳
-    if (amt > _collapseAmt) _collapseDir = 1;
-    else if (amt < _collapseAmt) _collapseDir = -1;
-    if (amt <= 0) {
-      _collapseAmt = 0;
-      _collapseAnchorY = y; // 錨點跟隨，之後下捲立刻收起
-      applyCollapseVisual();
+  function fpSetTarget(t){
+    if (t === 1) { fpStartOpen(); return; }
+    if (_fp.phase === "open" && _fp.driver === "native") {
+      var toolsY = _toolsEl ? _toolsEl.getBoundingClientRect().top : _headerH;
+      var bottomNow = _fb._plane.getBoundingClientRect().bottom;
+      var qNow = _fp.D > 0 ? Math.max(0, Math.min(1, (bottomNow - toolsY - _fp.Bc) / _fp.D)) : 0;
+      if (qNow <= 0) { fpFormalClose(true); return; }
+      var yNow = fpClampedY(), delta = _fp.D - _fp.D * qNow;
+      _fp.phase = "closing"; _fp.driver = "anim"; _fp.q = qNow;
+      fpExitInner();
+      fpSetupAnim(-_fp.innerK || 0.0001); // 保留內容位移，關閉不跳；非零避免 falsy 重量測
+      fpRenderQ(qNow);
+      fpUpdateMax();
+      var yNew = Math.max(0, Math.min(_fp.maxScroll, yNow - delta));
+      if (Math.abs(yNew - yNow) >= 0.5) window.scrollTo(0, yNew);
+      _fp.lastEff = fpEff();
+      fpAnimateTo(0);
       return;
     }
-    stopPanelAnim();
-    if (state.advOpen) _fb._expand.style.height = _spacerSpace + "px"; // 捲動接手時間隔定格全高，只改 transform
-    if (amt >= _collapseFull) { closePanelFromScroll(); return; }
-    _collapseAmt = amt;
-    applyCollapseVisual();
-    scheduleScrollStop(); // v414 amt 更新後再排停捲檢查，免計時先於 rAF 觸發而漏跑淡出
+    if (_fp.phase === "lockedClosed") { fpRecycle("close"); return; }
+    fpAnimateTo(0);
+  }
+  function fpAfterContentSync(){
+    // 選項集合改變重建後：內容高可能變，更新 innerN；幾何 D 維持本次快照，
+    // 下次開啟重新量測。標籤列重建後還原淡出值。
+    if (_fp.phase === "closed" || _fp.phase === "lockedClosed") return;
+    _fp.innerN = _fb._sheet.offsetHeight;
+    _fp.geoInnerN = _fp.innerN; _fp.geoSig = _fb._sheetSig || ""; _fp.geoWidth = window.innerWidth;
+    if (_fp.phase === "open") {
+      var cg = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
+      if (_fp.innerMode) {
+        var g = fpInnerGeom(cg); _fp.innerV = g.V;
+        _fb._mask.style.height = g.V + "px";
+        _fb._mask.scrollTop = g.s;
+      } else { _fp.lastInnerT = 9999; fpApplyInnerOffset(cg); }
+      if (_fp.c > _fp.D) fpWriteFade(_fp.fadeF !== null ? _fp.fadeF : (_fp.c - _fp.D) / _fp.tagZone);
+      else { _fb._sheet.style.opacity = "1"; fpWriteTag(0, false); }
+    } else if (_fp.phase === "opening" || _fp.phase === "closing") {
+      fpRenderQ(_fp.q);
+    }
   }
   window.addEventListener("scroll", function(e){
-    if (e.target && e.target !== document && e.target !== window) return; // 面板內部捲動不算頁面捲動
-    if (!state.advOpen || state.view !== "list") return;
-    scheduleScrollStop(); // 停止捲動後：淡出段跑完漸變、中途暫停轉面板內部捲動（v413）
-    if (_collapseRaf) return;
-    _collapseRaf = true;
-    requestAnimationFrame(applyCollapse);
+    if (e.target !== document) return;
+    _fp.lastScrollAt = performance.now();
+    if (state.view !== "list") return;
+    if (_fp.lockedPending) {
+      var yP = fpClampedY(), prevP = _fp.pendingPrevY;
+      _fp.pendingPrevY = yP;
+      if (yP < prevP - 0.5 && yP <= _fp.S + _fp.pendingR + 48) fpRecycle("safety-boundary");
+      return;
+    }
+    if (_fp.phase !== "open" || _fp.driver !== "native") return;
+    var eff = fpEff(), dy = eff - _fp.lastEff;
+    _fp.lastEff = eff;
+    if (dy === 0) return;
+    var y = fpClampedY();
+    var eff3 = Math.max(0, y - _fp.S);
+    if (_fp.innerMode) fpExitInner();
+    if (_fp.saturated) {
+      if (eff3 > _fp.minEff + 0.5) fpEnterTracking(y);
+      else { _fp.minEff = Math.min(_fp.minEff, eff3); _fp.c = 0; }
+    }
+    if (!_fp.saturated) {
+      var fadeL = _fp.A + _fp.D, fadeU = fadeL + _fp.tagZone;
+      if (_fp.fadeF !== null && y <= fadeL) {
+        fpCancelSettle(false); _fp.fadeF = null; fpWriteFade(0);
+      }
+      if (y <= _fp.A + 0.5 && eff3 <= Math.max(0, _fp.A - _fp.S) + 0.5) {
+        if (y < _fp.A - 0.5 || _fp.c <= 0.5) { fpEnterSaturated(y); _fp.c = 0; }
+      }
+      if (!_fp.saturated) {
+        if (_fp.settleRaf) fpCancelSettle(true, y - dy);
+        fpUpdateIntent(dy);
+        if (_fp.fadeF !== null) {
+          var fNow = _fp.fadeAnchorF + (y - _fp.fadeAnchorY) / _fp.tagZone;
+          if (y >= fadeU || fNow >= 1) { fpLockClosed(); return; }
+          if (fNow <= 0) { _fp.fadeF = 0; _fp.c = _fp.D; fpWriteFade(0); }
+          else { _fp.fadeF = fNow; _fp.c = _fp.D + fNow * _fp.tagZone; fpWriteFade(fNow); }
+        } else {
+          _fp.c = Math.max(0, Math.min(_fp.D + _fp.tagZone, y - _fp.A));
+          if (_fp.c > _fp.D) fpWriteFade((_fp.c - _fp.D) / _fp.tagZone);
+          else if (_fb._sheet.style.opacity !== "1") { _fb._sheet.style.opacity = "1"; fpWriteTag(0, false); fpSheetUsable(true); }
+          if (y >= fadeU) { fpLockClosed(); return; }
+        }
+        if (!_fp.fingerDown && _fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) fpScheduleSettle("idle-fallback");
+      }
+    }
+    var cgNow = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
+    fpUpdateClip(cgNow); fpApplyInnerOffset(cgNow);
+    if (!_fp.innerMode && _fp.c <= _fp.D) fpSchedulePrearm();
   }, { passive: true });
-  // v415 停捲以 scrollend 為主（document 層級、直接判定不再延時排程，
-  // 面板內部捲動的 scrollend 不算頁面停捲）；touchend 後啟動慣性監看
-  // 備援舊版 iOS。scroll 的 150ms 延時檢查保留給鍵盤／滑鼠捲動。
   document.addEventListener("scrollend", function(e){
     if (e.target !== document) return;
-    stopInertiaWatch();
-    if (state.advOpen && state.view === "list") onScrollStop();
+    fpUpdateMax();
+    if (_fp.fingerDown || state.view !== "list") return;
+    if (_fp.lockedPending) { fpRecycle("scrollend"); return; }
+    if (_fp.phase === "open" && _fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) { fpTrySettle("scrollend"); return; }
+    if (fpCanPrearm()) fpEnterInner("scrollend");
   }, { passive: true });
-  window.addEventListener("touchstart", function(){ _pageTouching = true; stopInertiaWatch(); }, { passive: true });
-  window.addEventListener("touchend", function(e){
-    _pageTouching = false;
-    if (!state.advOpen || state.view !== "list") return;
-    if (e.target && e.target.closest && e.target.closest(".fb-sheet")) return; // 面板內觸控不算頁面捲動
-    startInertiaWatch();
+  document.addEventListener("pointerdown", function(e){
+    _fp.fingerDown = true;
+    if (state.view === "list" && _fp.driver === "native" && !_fp.lockedPending && _fb) {
+      if (_fb._plane.contains(e.target)) fpEnterInner();
+      else if (_fp.innerMode) fpExitInner();
+    }
+    clearTimeout(_fp.settleTimer); fpResetIntent();
+    if (_fp.settleRaf) fpCancelSettle(true);
+    if (_fp.lockedPending && fpClampedY() <= _fp.S + _fp.pendingR + 48) fpRecycle("touch-boundary");
   }, { passive: true });
-  window.addEventListener("touchcancel", function(){ _pageTouching = false; }, { passive: true });
+  ["pointerup", "touchend", "pointercancel", "touchcancel"].forEach(function(type){
+    document.addEventListener(type, function(){
+      _fp.fingerDown = false;
+      if (type === "pointercancel" || type === "touchcancel") return;
+      if (state.view === "list" && _fp.driver === "native" && !_fp.lockedPending && _fp.phase === "open") {
+        fpLatchIntent();
+        if (_fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) fpScheduleSettle("release");
+        if (_fp.c <= _fp.D) fpSchedulePrearm();
+      }
+    }, { passive: true });
+  });
+  window.addEventListener("wheel", function(e){
+    if (state.view !== "list" || !_fb) return;
+    if (_fb._plane.contains(e.target)) fpEnterInner();
+    else if (_fp.innerMode) fpExitInner();
+  }, { passive: true });
+  document.addEventListener("keydown", function(e){
+    if (_fp.innerMode && ["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End", " "].indexOf(e.key) >= 0 &&
+        !(e.target && e.target.closest && e.target.closest("button,input,textarea,select,[contenteditable]"))) fpExitInner();
+  });
+  var _fpResizeTimer = 0;
+  window.addEventListener("resize", function(){
+    syncHeaderHeight(); updateStatusPill();
+    clearTimeout(_fpResizeTimer);
+    _fpResizeTimer = setTimeout(function(){
+      if (window.innerWidth === _fp.lastWidth) { fpUpdateMax(); return; }
+      _fp.lastWidth = window.innerWidth;
+      _fp.geoInnerN = 0; _fp.geoSig = "";
+      if (_fp.phase !== "closed") fpFormalClose(false); // 寬度變幾何失效，確定性關閉
+      syncToolsBg();
+    }, 120);
+  }, { passive: true });
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -5334,14 +5533,23 @@
     adv.addEventListener("click", function(){ state.advOpen = !state.advOpen; updateFilterBar(); });
     bar.appendChild(adv);
     wrap.appendChild(bar);
-    // 展開區：由 toolsEl 掛在搜尋列與標籤列之間（版面流內）往下展開
+    // reserve：版面流內推擠量；平面持久掛 body（render 重建列表不卸下）
     var expand = document.createElement("div"); expand.className = "fb-expand";
-    var clip = document.createElement("div"); clip.className = "fb-expand-clip";
+    var track = document.createElement("div"); track.className = "fb-plane-track";
+    var plane = document.createElement("div"); plane.className = "fb-plane";
+    var surface = document.createElement("div"); surface.className = "fb-plane-surface";
+    surface.setAttribute("aria-hidden", "true");
+    var mask = document.createElement("div"); mask.className = "fb-content-mask";
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
-    clip.appendChild(sheet); expand.appendChild(clip);
-    sheet.addEventListener("scroll", function(){ if (Math.abs(sheet.scrollTop - _sheetExpectedScroll) > 1) { _sheetVirtualScroll = sheet.scrollTop; _sheetExpectedScroll = sheet.scrollTop; } }, { passive: true }); // v414 面板內捲動只更新虛擬捲動量，不改收起量
-    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand; _fb._clip = clip; _fb._sheet = sheet;
+    var probe = document.createElement("div"); probe.className = "fb-probe";
+    probe.setAttribute("aria-hidden", "true");
+    mask.appendChild(sheet); plane.appendChild(surface); plane.appendChild(mask);
+    track.appendChild(plane); track.appendChild(probe);
+    document.body.appendChild(track);
+    _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand;
+    _fb._track = track; _fb._plane = plane; _fb._mask = mask; _fb._sheet = sheet; _fb._probe = probe;
+    fpSheetUsable(false);
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
         state.advOpen = false; updateFilterBar();
@@ -5356,11 +5564,11 @@
   function captureFilterScroll(){
     if (!_fb || !_fb._sheet || !state.advOpen) return null;
     var chan = _fb._sheet.querySelector(".fb-chips-channel");
-    return { sheet: _fb._sheet.scrollTop, chan: chan ? chan.scrollLeft : 0 };
+    return { sheet: _fb._mask.scrollTop, chan: chan ? chan.scrollLeft : 0 };
   }
   function restoreFilterScroll(keep){
     if (!keep || !_fb || !_fb._sheet) return;
-    _fb._sheet.scrollTop = keep.sheet;
+    _fb._mask.scrollTop = keep.sheet;
     var chan = _fb._sheet.querySelector(".fb-chips-channel");
     if (chan) chan.scrollLeft = keep.chan;
   }
@@ -5376,76 +5584,15 @@
       var firstToggle = _fb._wasOpen === undefined;
       _fb._wasOpen = !!state.advOpen;
       if (!firstToggle) {
-        stopFadeFinish();
-        _sheetInternal = false;
         if (state.advOpen) {
           state.sourceView = state.filters.channel ? "channel" : "platform";
-          if (_tagSlot && !_tagSlot.classList.contains("squeezed")) _tagFullH = _tagSlot.offsetHeight;
-          var wasClosing = _panelClosing;
-          _panelClosing = false;
-          var curOpen = cancelPanelAnim();
-          if (!wasClosing) { _sheetVirtualScroll = 0; _fb._sheet.scrollTop = 0; _sheetExpectedScroll = 0; } else { _sheetVirtualScroll = _fb._sheet.scrollTop; _sheetExpectedScroll = _fb._sheet.scrollTop; } _prevCollapseAmt = 0; // v416 重開重置虛擬捲動殘留，免捲列表時內容跳動
-          _collapseAmt = 0;
-          _collapseAnchorY = window.scrollY || 0;
-          _fb._expand.classList.add("open");
-          _fb._clip.style.display = "";
-          if (!wasClosing) { _fb._sheet.scrollTop = 0; _sheetExpectedScroll = 0; } // clip 顯示後再歸零，隱藏時設定可能被 iOS 忽略（v416）
-          _fb._sheet.style.opacity = "";
-          if (_toolsInner) _toolsInner.classList.add("panel-open");
-          if (!wasClosing) { curOpen.spacerH = 0; curOpen.ty = -9999; }
-          _panelOpening = true; // 直到下一幀 animatePanel 才放行，期間 sync/apply 不得把間隔與面板設回全高
-          _fb._expand.style.height = curOpen.spacerH + "px";
-          _fb._sheet.style.transform = "translate3d(0," + curOpen.ty + "px,0)"; // 內容建好後下一幀滑入＋推擠，避免先閃全高
-          requestAnimationFrame(function(){
-            if (!state.advOpen) return;
-            syncPanelGeometry();
-            var fromTy = wasClosing ? Math.max(-_collapseFull, curOpen.ty) : -_collapseFull;
-            animatePanel(true, curOpen.spacerH, fromTy);
-          });
-        } else if (_scrollClosing) {
-          // 捲動收滿正式關閉：間隔一次收回，並把 scrollY 同量補回，
-          // 列表可見位置與標籤列位置都不跳；只此一次，不逐幀補償。
-          _panelClosing = false;
-          stopPanelAnim();
-          _fb._clip.style.display = "none";
-          _fb._sheet.style.opacity = "";
-          if (_tagSlot) _tagSlot.classList.remove("squeezed");
-          var comp = _fb._expand.offsetHeight;
-          _fb._expand.style.height = "0px";
-          _collapseAmt = 0;
-          applyCollapseVisual();
-          if (comp) window.scrollBy(0, -comp);
-          syncToolsBg();
-          _collapseAnchorY = window.scrollY || 0;
+          if (_tagSlot && _fp.phase === "closed") _tagFullH = _tagSlot.offsetHeight;
+          _fp.pendingOpen = true; // 內容建好後才量測開啟（見下方）
         } else {
-          // v412 點篩選 icon／Esc 關閉改確定性完全關閉：v411 內容消失
-          // 但面板背景與間隔還在（WAAPI 落點不可靠）。直接卸下 clip、
-          // 間隔歸零、標籤列恢復、背景回工具列全高，不依賴動畫完成。
-          _panelClosing = false;
-          _panelOpening = false;
-          stopPanelAnim();
-          _sheetVirtualScroll = 0; _fb._sheet.scrollTop = 0; _sheetExpectedScroll = 0; _prevCollapseAmt = 0; // v416 關閉即清虛擬捲動殘留
-          _collapseAmt = 0;
-          _fb._clip.style.display = "none";
-          _fb._expand.style.height = "0px";
-          _fb._sheet.style.transform = _collapseFull ? "translate3d(0," + (-_collapseFull) + "px,0)" : "";
-          _fb._sheet.style.opacity = "";
-          if (_tagSlot) {
-            _tagSlot.classList.remove("squeezed");
-            var tg = _tagSlot.firstElementChild;
-            if (tg) { tg.style.transition = ""; tg.style.opacity = ""; }
-          }
-          syncToolsBg();
-          _collapseAnchorY = window.scrollY || 0;
+          fpSetTarget(0);
+          return;
         }
       }
-    }
-    _fb._expand.classList.toggle("open", !!state.advOpen || _panelClosing);
-    if (_toolsInner) _toolsInner.classList.toggle("panel-open", !!state.advOpen || _panelClosing);
-    if (typeof _tagSlot !== "undefined" && _tagSlot) {
-      _tagSlot.classList.toggle("squeezed", !!state.advOpen);
-      if (state.advOpen) _tagSlot.setAttribute("aria-hidden", "true"); else _tagSlot.removeAttribute("aria-hidden");
-      if ("inert" in _tagSlot) _tagSlot.inert = !!state.advOpen;
     }
     if (!state.advOpen) return;
     // 局部更新：結構簽名只看選項集合（不含選取狀態）。選項沒變時只切換
@@ -5456,9 +5603,14 @@
     var sig = menus.map(function(m){ return m.key + ":" + m.options.map(function(o){ return o.value + "=" + o.label + (o.avatar ? "@" + o.avatar : ""); }).join("|"); }).join(";")
       + "#src=" + src.platforms.join("|") + "/" + src.channels.map(function(c){ return c.key + "=" + c.label; }).join("|")
       + "#tags=" + allTags().join("|");
-    if (_fb._sheetSig === sig) { syncFilterChips(); syncPanelGeometry(); applyCollapseVisual(); return; }
+    if (_fb._sheetSig === sig) {
+      syncFilterChips();
+      if (_fp.pendingOpen) { _fp.pendingOpen = false; fpStartOpen(); }
+      else fpAfterContentSync();
+      return;
+    }
     _fb._sheetSig = sig;
-    var sheet = _fb._sheet, keepScroll = sheet.scrollTop;
+    var sheet = _fb._sheet, keepScroll = _fb._mask.scrollTop;
     var oldChan = sheet.querySelector(".fb-chips-channel");
     var keepChanScroll = oldChan ? oldChan.scrollLeft : 0;
     var ae = document.activeElement;
@@ -5537,9 +5689,8 @@
       sec.appendChild(flow); sheet.appendChild(sec);
     }
     syncSource();
-    syncPanelGeometry();
-    applyCollapseVisual();
-    sheet.scrollTop = keepScroll;
+    if (_fp.pendingOpen) { _fp.pendingOpen = false; fpStartOpen(); }
+    else { fpAfterContentSync(); _fb._mask.scrollTop = keepScroll; }
     var newChan = sheet.querySelector(".fb-chips-channel");
     if (newChan) newChan.scrollLeft = keepChanScroll;
     if (keepFocusKey) {
@@ -5962,6 +6113,7 @@
     if (state.view !== "list" && !(state.view === "detail" && state.detailFrom === "list") && !(state.view === "comments" && state.commentFrom === "list")) clearArchiveUndo();
     if (state.view !== "archived" && !(state.view === "detail" && state.detailFrom === "archived") && !(state.view === "comments" && state.commentFrom === "archived")) clearUnarchiveUndo();
     syncHeaderHeight();
+    if (state.view !== "list" && typeof _fp !== "undefined" && _fp.phase !== "closed") fpFormalClose(false);
     var loggedIn = !!token();
     updateStatusPill();
     var cartN = loadMenu().length;
@@ -6364,7 +6516,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v416</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v417</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7019,9 +7171,10 @@
     // 尚未授權且無快取：同步失敗當下跳設定頁以「還差一步」區塊引導；若使用者自行回列表，底下列表照常呈現、導覽不卡。
     // 權限被收回但有快取：列表照常離線使用，常駐列改「Sheet 已無法存取［選擇 Sheet］」，不跳錯誤通知、不疊引導卡。
     var tools = toolsEl();
-    if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; }
-    else { tools.style.marginTop = ""; _toolsInner.style.paddingTop = ""; }
+    if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; if (_sentinel) _sentinel.style.marginTop = "0"; }
+    else { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = ""; if (_sentinel) _sentinel.style.marginTop = "-14px"; }
     _tagSlot.innerHTML = "";
+    if (_sentinel) app.appendChild(_sentinel);
     app.appendChild(tools);
     updateFilterBar();
     var tags = allTags();
@@ -7077,7 +7230,7 @@
       });
       _tagSlot.appendChild(tagBar);
       _tagFullH = tagBar.offsetHeight;
-      applyCollapseVisual(); // render 重建標籤列後還原捲動收起進度的淡入值
+      fpAfterContentSync(); // render 重建標籤列後還原淡出值
       _tagSlot.style.setProperty("--tag-h", _tagFullH + "px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", _tagFullH + "px");
     } else { _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); }
 
