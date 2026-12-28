@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E3b-1 settle</title>
+<title>篩選面板 fixture E3b-1′ settle 方向</title>
 <style>
   :root{
     --bg:#f7f2e9; --card:#fffdf8; --ink:#2e2a24; --muted:#7a7264;
@@ -126,8 +126,8 @@
 </head>
 <body>
 <header>
-  <h1>篩選面板 fixture E3b-1 settle</h1>
-  <p>E3b-1（預設，E3a″ 之上）：淡出段（面板淡出／標籤淡入）停捲自動跑完。手指按住不跑，放手且捲動停止（scrollend 首選、無 scrollend 時停捲 fallback）後朝原捲動方向完成：下捲停在淡出中途會跑完關閉，上捲停在淡出中途會跑回全展開（一次重錨、之後反向立即展開）。settle 中再碰觸／捲動會中斷並保留當下淡出進度，不跳回。請試：慢捲到面板半透明、標籤半出現時按住不放（應停住不跑），放手（應自動跑完）；再試上捲方向停在淡出中途放手（應跑回面板全顯）；settle 跑動中立刻再滑（應從當下進度接續不跳）。尚未做：內捲交接（E3b-2）、blur（E4）。trace 預設關。</p>
+  <h1>篩選面板 fixture E3b-1′ settle 方向</h1>
+  <p>E3b-1′（預設，E3b-1 之上）：修 settle 錯向。方向意圖與跟手位移分開：反向累積滿 6px 才翻意圖，放手當下 latch（鎖定）方向，之後慣性尾端約 1px 微回移不翻向；scrollend 與 idle fallback 共用單一 trySettle 入口、只啟動一次。淡出段停捲自動跑完，手指按住不跑，放手且捲動停止後朝 latch 方向完成：下捲停在淡出中途會跑完關閉，上捲停在淡出中途會跑回全展開（一次重錨、之後反向立即展開）。settle 中再碰觸／捲動會中斷並保留當下淡出進度，不跳回。請試：慢捲到面板半透明、標籤半出現時按住不放（應停住不跑），放手（應自動跑完）；再試上捲方向停在淡出中途放手（應跑回面板全顯）；settle 跑動中立刻再滑（應從當下進度接續不跳）。尚未做：內捲交接（E3b-2）、blur（E4）。trace 預設關。</p>
 </header>
 <div class="controls">
   <button id="btn-long" aria-pressed="true">長列表</button>
@@ -145,7 +145,7 @@
   <button id="btn-exp-e1g" aria-pressed="false">E1g 原生 clamp</button>
   <button id="btn-exp-e2a" aria-pressed="false">E2a″ 最小 renderer</button>
   <button id="btn-exp-e2b" aria-pressed="false">E2b 純色 surface</button>
-  <button id="btn-exp-e3a" aria-pressed="true">E3b-1 settle</button>
+  <button id="btn-exp-e3a" aria-pressed="true">E3b-1′ settle 方向</button>
   <button id="btn-trace" aria-pressed="false">trace 關</button>
   <button id="btn-overscroll" aria-pressed="false">停用回彈對照關</button>
   <button id="btn-exp-full" aria-pressed="false">完整（參考）</button>
@@ -286,7 +286,20 @@ function isE3(){ return expMode === "E3a"; }
 var fadeLocked = false, lockedPendingRecycle = false, recycleTimer = 0, fadeSda = false;
 var pendingReserveR = 0, pendingPrevY = 0, pendingGen = 0, recycleCount = 0, recycleReason = "", recycleClampY = 0; /* E3a″ 待回收實際 reserve 與回收診斷 */
 var planeSaturated = false, minEff = 0;
-var fadeF = null, fadeAnchorY = 0, fadeAnchorF = 0, lastFadeDir = 1, settleTimer = 0, settleRaf = 0, settleGen = 0; /* E3b-1 settle：淡出進度獨立保存 */ /* E3a′ 全展開飽和：只記最低 eff，不寫 DOM */
+var fadeF = null, fadeAnchorY = 0, fadeAnchorF = 0, settleTimer = 0, settleRaf = 0, settleGen = 0; /* E3b-1 settle：淡出進度獨立保存 */
+/* E3b-1′ settle 意圖：與跟手 dy 分開。反向累積 >=6px 才翻意圖，
+   放手 latch 後慣性微回移不翻；trySettle 單一入口只啟動一次。 */
+var settleIntentDir = 1, settleIntentAccum = 0, settleLatchedDir = 0, settleActive = false;
+function updateSettleIntent(dy){
+  if (!dy || settleLatchedDir) return settleIntentDir; /* latch 後不翻 */
+  var dir = dy > 0 ? 1 : -1;
+  if (dir === settleIntentDir){ settleIntentAccum = 0; return settleIntentDir; }
+  settleIntentAccum += Math.abs(dy);
+  if (settleIntentAccum >= 6){ settleIntentDir = dir; settleIntentAccum = 0; }
+  return settleIntentDir;
+}
+function latchSettleIntent(){ if (!settleLatchedDir) settleLatchedDir = settleIntentDir; return settleLatchedDir; }
+function resetSettleIntent(dir){ settleIntentDir = dir || settleLatchedDir || settleIntentDir; settleIntentAccum = 0; settleLatchedDir = 0; } /* E3a′ 全展開飽和：只記最低 eff，不寫 DOM */
 var planeF = 0, planeCapOn = false, scrollHBefore = 0, scrollHAfter = 0, planeDriver = "none"; /* none|anim|native */
 var sdaA = 0, sdaY0 = 0, lastEdgeTransform = "";
 var traceRing = [], lastTraceAt = 0, reanchorCount = 0, traceOn = false, mRef = 0, setupSerial = 0;
@@ -462,12 +475,13 @@ function writeFade(f){
   tagRow.style.opacity = String(Math.max(0, (f - 0.5) / 0.5));
 }
 function cancelSettle(keepProgress){
-  settleGen++; cancelAnimationFrame(settleRaf); settleRaf = 0; clearTimeout(settleTimer);
+  settleGen++; cancelAnimationFrame(settleRaf); settleRaf = 0; settleActive = false; clearTimeout(settleTimer);
   if (keepProgress && fadeF !== null){ fadeAnchorY = clampedY(); fadeAnchorF = fadeF; }
 }
 function finishSettleReverse(){
   /* 反向完成：一次重錨 A=y-D，c=D，下一個反向捲動立即展開 */
   var y = clampedY();
+  settleActive = false; resetSettleIntent(-1);
   fadeF = null;
   sdaA = Math.max(stickyStart, y - Dsnap); reanchorCount++;
   plane.style.marginTop = (sdaA + Bc + Dsnap - planeF) + "px";
@@ -477,18 +491,20 @@ function finishSettleReverse(){
   writeFade(0); planeContent.style.opacity = "1"; tagRow.style.opacity = "0";
   trace("settle-reverse-done", "A=" + Math.round(sdaA) + " c=" + Math.round(c));
 }
-function startSettle(reason){
-  if (!isE3() || planeDriver !== "native" || fadeLocked || planeSaturated || fingerDown) return;
+function trySettle(reason){
+  if (settleActive || settleRaf) return false; /* 單一入口：scrollend 與 idle fallback 只啟動一次 */
+  if (!isE3() || planeDriver !== "native" || fadeLocked || planeSaturated || fingerDown) return false;
   var y = clampedY();
   var f = fadeF !== null ? fadeF : (c - Dsnap) / TAG_H;
-  if (!(f > 0.001 && f < 0.999)) return; /* 只在淡出中途 settle */
-  var to = lastFadeDir < 0 ? 0 : 1;
+  if (!(f > 0.001 && f < 0.999)) return false; /* 只在淡出中途 settle */
+  clearTimeout(settleTimer); settleActive = true;
+  var to = latchSettleIntent() < 0 ? 0 : 1;
   var gen = ++settleGen;
   var from = f, start = performance.now();
   var dur = Math.max(90, 260 * Math.abs(to - from));
   fadeF = from; fadeAnchorY = y; fadeAnchorF = from;
-  trace("settle-start", "reason=" + reason + " from=" + from.toFixed(3) + " to=" + to);
-  if (reducedMotion()){ fadeF = to; writeFade(to); if (to === 1) lockFadeClosed(); else finishSettleReverse(); return; }
+  trace("settle-start", "reason=" + reason + " from=" + from.toFixed(3) + " to=" + to + " intent=" + settleIntentDir + " latched=" + settleLatchedDir + " accum=" + settleIntentAccum.toFixed(2));
+  if (reducedMotion()){ fadeF = to; writeFade(to); if (to === 1) lockFadeClosed(); else finishSettleReverse(); return true; }
   var step = function(now){
     if (gen !== settleGen) return;
     var p = Math.min(1, (now - start) / dur);
@@ -496,24 +512,25 @@ function startSettle(reason){
     fadeF = from + (to - from) * e;
     writeFade(fadeF); /* 只寫兩個內容 opacity，底邊／背景不動 */
     if (p < 1){ settleRaf = requestAnimationFrame(step); return; }
-    settleRaf = 0;
+    settleRaf = 0; settleActive = false;
     if (to === 1) lockFadeClosed(); else finishSettleReverse();
   };
   settleRaf = requestAnimationFrame(step);
+  return true;
 }
 function scheduleSettle(reason){
   clearTimeout(settleTimer);
   settleTimer = setTimeout(function(){
     if (fingerDown){ return; } /* 按住不跑 */
     if (performance.now() - lastScrollAt < 180){ scheduleSettle(reason); return; } /* 慣性未停 */
-    startSettle(reason);
+    trySettle(reason);
   }, 200);
 }
 function lockFadeClosed(){
   /* E3a″：視覺關閉與幾何待回收分離。lock 當幀交還單一 surface 背景至 Bc、
      隱藏 plane／綠線，標籤狀態與真正 closed 一致；reserve 保留待安全回收。
      phase=lockedClosed（不是普通 closed），measure／切模式不得當可重排狀態。 */
-  cancelSettle(false); fadeF = null; fadeLocked = true; lockedPendingRecycle = true; target = 0; phase = "lockedClosed"; q = 0; c = Dsnap + TAG_H;
+  cancelSettle(false); resetSettleIntent(1); fadeF = null; fadeLocked = true; lockedPendingRecycle = true; target = 0; phase = "lockedClosed"; q = 0; c = Dsnap + TAG_H;
   pendingReserveR = reserve.offsetHeight; pendingPrevY = clampedY(); pendingGen++;
   btn.setAttribute("aria-expanded", "false");
   clearFade();
@@ -703,7 +720,7 @@ function calibrationText(){
     " planeBottom-card=" + n(cardRect ? planeRect.bottom - cardRect.top : null) +
     " F=" + n(planeF) + " capOn=" + planeCapOn + " planeDriver=" + planeDriver +
     " planeTransform=" + (plane.style.transform || "none") + " contentOpacity=" + (planeContent.style.opacity || "1") +
-    " surfaceBottom=" + n(surface.getBoundingClientRect().bottom) + " tagBottom=" + n(tagRow.getBoundingClientRect().bottom) + " reserveH=" + n(reserve.offsetHeight) + " pendingR=" + n(pendingReserveR) + " pendingPrevY=" + n(pendingPrevY) + " recycleCount=" + recycleCount + " recycleReason=" + (recycleReason || "-") + " recycleClampY=" + n(recycleClampY) + " ownsBg=" + document.body.classList.contains("plane-owns-bg") + " saturated=" + planeSaturated + " minEff=" + n(minEff) + " lockedPending=" + lockedPendingRecycle + " fadeF=" + (fadeF===null?"-":fadeF.toFixed(3)) + " lastFadeDir=" + lastFadeDir + " settleRaf=" + !!settleRaf + " lastScrollAgo=" + n(performance.now()-lastScrollAt) + " planeMarginTop=" + plane.style.marginTop + " planeTopStyle=" + plane.style.top + " planeBottomStyle=" + plane.style.bottom + " shellBottom=" + n(shellRect.bottom) + " rootClientH=" + n(se.clientHeight) + " vvOffsetTop=" + n(window.visualViewport ? window.visualViewport.offsetTop : null) + " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (planeContent.style.animationRange || "c-driven") + " contentOpacity2=" + (planeContent.style.opacity || "1") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
+    " surfaceBottom=" + n(surface.getBoundingClientRect().bottom) + " tagBottom=" + n(tagRow.getBoundingClientRect().bottom) + " reserveH=" + n(reserve.offsetHeight) + " pendingR=" + n(pendingReserveR) + " pendingPrevY=" + n(pendingPrevY) + " recycleCount=" + recycleCount + " recycleReason=" + (recycleReason || "-") + " recycleClampY=" + n(recycleClampY) + " ownsBg=" + document.body.classList.contains("plane-owns-bg") + " saturated=" + planeSaturated + " minEff=" + n(minEff) + " lockedPending=" + lockedPendingRecycle + " fadeF=" + (fadeF===null?"-":fadeF.toFixed(3)) + " settleIntent=" + settleIntentDir + " intentAccum=" + settleIntentAccum.toFixed(2) + " latched=" + settleLatchedDir + " settleActive=" + settleActive + " settleRaf=" + !!settleRaf + " lastScrollAgo=" + n(performance.now()-lastScrollAt) + " planeMarginTop=" + plane.style.marginTop + " planeTopStyle=" + plane.style.top + " planeBottomStyle=" + plane.style.bottom + " shellBottom=" + n(shellRect.bottom) + " rootClientH=" + n(se.clientHeight) + " vvOffsetTop=" + n(window.visualViewport ? window.visualViewport.offsetTop : null) + " c=" + n(c) + " fadeLocked=" + fadeLocked + " fadeSda=" + fadeSda + " fadeRange=" + (planeContent.style.animationRange || "c-driven") + " contentOpacity2=" + (planeContent.style.opacity || "1") + " tagOpacity=" + (tagRow.style.opacity || "anim") + " scrollHDelta=" + n(scrollHAfter - scrollHBefore) + " expectedBottom=" + n(expectedBottom) +
     " range=" + (cs.animationRangeStart || "?") + "→" + (cs.animationRangeEnd || "?") +
     " timeline=" + (cs.animationTimeline || "?") +
     " timing=" + (cs.animationTimingFunction || "?") +
@@ -851,7 +868,7 @@ window.addEventListener("scroll", function(e){
         }
         if (!planeSaturated){
           if (settleRaf){ cancelSettle(true); trace("settle-interrupted-scroll", "f=" + (fadeF===null?"-":fadeF.toFixed(3))); }
-          if (Math.abs(dy) > 0.5) lastFadeDir = dy > 0 ? 1 : -1;
+          updateSettleIntent(dy); /* 意圖門檻 6px，1px 微回移不翻向；跟手 f 仍逐 px 接續 */
           if (fadeF !== null){
             /* settle 中斷後進度獨立：f 隨捲動位移接續，不跳回 c 推算值 */
             var fNow = fadeAnchorF + (yE3 - fadeAnchorY) / TAG_H;
@@ -927,18 +944,18 @@ document.addEventListener("scrollend", function(e){
   updateMaxScroll(); /* scrollend 量一次 M；幾何變動不當反向手勢、不重錨 */
   if (fingerDown) return;
   if (lockedPendingRecycle){ recyclePending("scrollend"); return; }
-  if (isE3() && c > Dsnap && c < Dsnap + TAG_H){ startSettle("scrollend"); return; }
+  if (isE3() && c > Dsnap && c < Dsnap + TAG_H){ trySettle("scrollend"); return; }
   if ((phase === "open" || phase === "scrolling") && c <= Dsnap) enterNative();
 }, { passive: true });
 document.addEventListener("pointerdown", function(){
-  fingerDown = true; clearTimeout(idleTimer); clearTimeout(settleTimer);
+  fingerDown = true; clearTimeout(idleTimer); clearTimeout(settleTimer); resetSettleIntent(); /* 新手勢解 latch，意圖以目前方向為起點、反向滿 6px 才翻 */
   if (settleRaf){ cancelSettle(true); trace("settle-interrupted-touch", "f=" + (fadeF===null?"-":fadeF.toFixed(3))); }
   if (lockedPendingRecycle && clampedY() <= stickyStart + pendingReserveR + 48) recyclePending("touch-boundary"); /* 新手勢跨界前先回收 */
 }, { passive: true });
 ["pointerup","touchend","touchcancel"].forEach(function(type){
   document.addEventListener(type, function(){
     fingerDown = false; /* pointercancel 不判定放手（手勢被瀏覽器接手時會誤清） */
-    if (type !== "pointercancel" && isE3() && c > Dsnap && c < Dsnap + TAG_H) scheduleSettle("release");
+    if (type !== "pointercancel" && isE3() && c > Dsnap && c < Dsnap + TAG_H){ latchSettleIntent(); scheduleSettle("release"); } /* 放手 latch，慣性尾端微回移不翻 */
     if (isExp()) return; /* 實驗組交接停用，不排 idle timer */
     if ((phase === "open" || phase === "scrolling") && c <= Dsnap) scheduleIdleEnter();
   }, { passive: true });
