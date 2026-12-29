@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5f⁗′ 重錨歷史與 inner 閘門</title>
+<title>篩選面板 fixture E5g 單一幾何 owner B A/B</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -52,6 +52,18 @@
   @keyframes e5c-bg{from{height:321px}to{height:108px}}
   body.bg-blur .shared-bg{background:color-mix(in srgb,var(--bg) 68%,transparent);
     backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15)}
+  /* E5g B 單一幾何 owner：motion-frame height SDA 唯一決定底邊。
+     A 模式 frame display:contents，維持 e335a6d 雙 SDA 原樣對照。 */
+  .motion-frame{display:contents}
+  body.geom-b .motion-frame{display:block;position:absolute;left:0;right:0;top:0;height:108px;z-index:1;pointer-events:none}
+  body.geom-b.e5b-open .motion-frame{height:321px;animation:e5c-bg linear both;
+    animation-timeline:scroll(root block);animation-range:var(--a,0px) var(--a-end,213px)}
+  body.geom-b .shared-bg{height:100%;animation:none}
+  body.geom-b.e5b-open .shared-bg{height:100%;animation:none}
+  body.geom-b .clip-window{top:var(--search-h);bottom:0;height:auto}
+  body.geom-b .plane{top:auto;bottom:0;animation:none}
+  body.geom-b.e5b-open .plane{animation:none}
+  body.q-phase .motion-frame{animation:none}
   .cline{position:absolute;left:0;right:0;top:var(--search-h);height:2px;background:#dc2626;z-index:4;pointer-events:none}
   body.no-ref .cline,body.no-ref .vline{display:none}
   /* E5b：固定 clip-window 是 shell 的絕對定位後代，top 恆為搜尋列底邊 C=56，
@@ -111,14 +123,15 @@
     border-color:var(--line);font-weight:500}
 </style>
 </head>
-<body>
+<body class="geom-b">
 <header>
-  <h1>E5f⁗′ 重錨歷史與 inner 閘門</h1>
-  <p>本版修阿點桌面退化：工具列 clamp 只同步目前座標、不改寫合法手勢歷史 minEff（751 不被暫時 maxY=700 改掉，恢復後反向仍重錨 A=751、c=5）；inner mode 中 c 因幾何變動時 mask 上下邊界重新對齊可視區、不留空白；scroll 取樣不再每筆讀 scrollHeight（快取文件高、innerHeight 仍即時，resize／reserve 變動才重讀，首筆 scroll 不被吞）。不換單一 transform、不改雙底邊路徑，頁尾少掉行程不補回。桌面閘門通過後再真機頁尾往返。正式版 v423 不動，整合暫緩。</p>
+  <h1>E5g 單一幾何 owner B A/B</h1>
+  <p>A＝e335a6d 雙 SDA（plane transform＋背景 height）凍結對照；B＝單一幾何 owner：motion-frame 高度 SDA 是唯一底邊，背景罩滿 frame、clip-window 貼 frame 底、plane 固定高由底邊錨定，移除 plane transform SDA。不改 shell 高度、reserve、搜尋／標籤層與列表原生捲動，不逐幀 JS 補償；保留 signed-k、inner、B opacity、f=1 即關閉與 maxY 修正。預設 B。桌面閘門後真機：Safari 大網址列捲最底開篩選、捲到底收合網址列停住看橘／灰底線與卡片，A/B 同行程。正式版 v423 不動。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
   <button id="btn-selftest">跑閘門自測</button>
+  <button id="btn-geom" aria-pressed="true">幾何：B 單一 owner</button>
   <button id="btn-bg" aria-pressed="false">背景：純色</button>
   <button id="btn-ref" aria-pressed="true">參考線開</button>
   <button id="btn-diag" aria-pressed="false">tail trace 關</button>
@@ -133,13 +146,13 @@
 </div>
 <div class="sentinel" id="sentinel" aria-hidden="true"></div>
 <div class="shell" id="shell">
-  <div class="shared-bg" id="shared-bg" aria-hidden="true"></div>
+  <div class="motion-frame" id="motion-frame"><div class="shared-bg" id="shared-bg" aria-hidden="true"></div>
   <div class="search-row">
     <div class="search-box">搜尋食譜</div>
     <button class="filter-btn" id="filter-btn" aria-expanded="false">篩選</button>
   </div>
   <div class="tag-row" id="tag-row"></div>
-  <div class="clip-window" id="clip-window"><div class="plane" id="plane"><div class="inner-mask" id="inner-mask"><div class="inner-sheet" id="plane-content"></div></div><div class="vline"></div></div></div>
+  <div class="clip-window" id="clip-window"><div class="plane" id="plane"><div class="inner-mask" id="inner-mask"><div class="inner-sheet" id="plane-content"></div></div><div class="vline"></div></div></div></div>
   <div class="cline" aria-hidden="true"></div>
 </div>
 <div class="reserve" id="reserve"></div>
@@ -160,7 +173,7 @@
    effY clamp 到 [0,maxY]，橡皮筋 overscroll 不污染 minEff／anchor。 */
 var SEARCH_H=56,TAG_H=52,Bc=SEARCH_H+TAG_H,F=265,D=F-TAG_H,Bo=Bc+D,T=TAG_H;
 var shell=document.getElementById("shell"),sentinel=document.getElementById("sentinel"),
-    win=document.getElementById("clip-window"),plane=document.getElementById("plane"),sharedBg=document.getElementById("shared-bg"),
+    win=document.getElementById("clip-window"),plane=document.getElementById("plane"),sharedBg=document.getElementById("shared-bg"),motionFrame=document.getElementById("motion-frame"),
     mask=document.getElementById("inner-mask"),sheet=document.getElementById("plane-content"),
     reserveEl=document.getElementById("reserve"),tagRowEl=document.getElementById("tag-row"),
     log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,prevRaw=null,maxY=0,stickyS=0,reanchorCount=0,cachedScrollH=null,maxYReadCount=0;
@@ -710,10 +723,11 @@ function syncUsable(){
 }
 function tagOpOf(u){return Math.max(0,Math.min(1,1-2*u));}
 function panelOpOf(u){return Math.max(0,Math.min(1,2*u-1));}
+function geomB(){return document.body.classList.contains("geom-b");}
 function renderQState(){
-  plane.style.transform="translateY("+(qState.bRel-Bo)+"px)";
+  if(geomB()){motionFrame.style.height=qState.bRel+"px";plane.style.transform="";sharedBg.style.height="";}
+  else{plane.style.transform="translateY("+(qState.bRel-Bo)+"px)";sharedBg.style.height=qState.bRel+"px";motionFrame.style.height="";}
   plane.style.pointerEvents="none";
-  sharedBg.style.height=qState.bRel+"px";
   reserveEl.style.height=qState.R+"px";
   tagRowEl.style.opacity=String(tagOpOf(qState.u));
   tagRowEl.style.pointerEvents=qState.u>0?"none":"";
@@ -725,7 +739,7 @@ function renderQState(){
 }
 function clearQInline(){
   plane.style.transform="";plane.style.pointerEvents="";
-  sharedBg.style.height="";reserveEl.style.height="";
+  sharedBg.style.height="";motionFrame.style.height="";reserveEl.style.height="";
   tagRowEl.style.opacity="";tagRowEl.style.pointerEvents="";
   sheet.style.opacity="";fadeJsF=null;usableKey="";
 }
@@ -837,6 +851,16 @@ function setBgBlur(on){
 document.getElementById("btn-bg").addEventListener("click",function(){
   setBgBlur(!document.body.classList.contains("bg-blur"));
 });
+function setGeomB(on){
+  document.body.classList.toggle("geom-b",on);
+  var b=document.getElementById("btn-geom");
+  b.setAttribute("aria-pressed",String(on));
+  b.textContent=on?"幾何：B 單一 owner":"幾何：A 雙 SDA";
+  diagRec(on?"geom-b":"geom-a");
+}
+document.getElementById("btn-geom").addEventListener("click",function(){
+  setGeomB(!document.body.classList.contains("geom-b"));
+});
 function syncDiagUi(){
   var b=document.getElementById("btn-diag");
   b.setAttribute("aria-pressed",String(diagOn));
@@ -855,7 +879,7 @@ function freezeDiag(){
   return diagRing.slice();
 }
 function diagText(rows){
-  var head={fixture:"E5fppppp-reanchor-history-inner-gate",ua:navigator.userAgent,diagOn:diagOn,
+  var head={fixture:"E5g-single-geometry-owner-ab",geom:geomB()?"B":"A",ua:navigator.userAgent,diagOn:diagOn,
     frozen:diagFrozen,count:rows.length,SEARCH_H:SEARCH_H,TAG_H:TAG_H,D:D,T:T,
     note:"pre* = handler 執行前；其餘 = 執行後。dev=bgBottom-planeBottom：dev≠0 是 DOM 幾何分離，dev≈0 但畫面分離是呈現層。比 planeAnims/bgAnims prog 是否同步、maxY 與 maxYCalc／effY 是否一致、inner/k 是否在 resize 被交出、reserve 與 tailRemain、visibleCard 位移。"};
   return JSON.stringify(head)+"\n"+rows.map(function(r){return JSON.stringify(r);}).join("\n")+"\n";
@@ -910,6 +934,7 @@ function fmt(r){return "y="+Math.round(r.y)+" A="+Math.round(r.A)+" minEff="+Mat
 function frame(){return new Promise(function(res){
   requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(res,50);});});});}
 async function selfTest(){
+  setGeomB(false); /* 原 133 項在 A 雙 SDA 跑回歸，尾段另驗 B */
   diagPaused=true;prearmEnabled=false;clearTimeout(prearmTimer);
   var lines=[],S=sentinel.offsetTop;
   var sda=!!(window.CSS&&CSS.supports&&CSS.supports("animation-timeline: scroll()"));
@@ -1778,6 +1803,27 @@ async function selfTest(){
   diagRing=diagSaved.ring;diagSeq=diagSaved.seq;syncDiagUi();
   if(diagOn&&!diagFrozen&&!diagFrameId)diagFrameId=requestAnimationFrame(diagFrameLoop);
   checks.push(["tail trace 原地停止按鈕 fixed 顯示、freeze 停 sampler 且 ring 不再追加",stopVisible&&freezeOk]);
+  /* E5g B 單一幾何 owner：frame height SDA 唯一底邊，plane 無 transform SDA，
+     半收／收滿／blur 下 plane=bg=frame 底；模擬工具列 maxY 縮 40 不分離。 */
+  setGeomB(true);window.scrollTo(0,S+600);await frame();setOpen(true);await frame();
+  var bOpen=rects(),bFrameB=motionFrame.getBoundingClientRect().bottom,
+      bPlaneAnims=plane.getAnimations().length,bBgAnims=sharedBg.getAnimations().length,
+      bFrameAnims=motionFrame.getAnimations().length;
+  window.scrollTo(0,anchorA+100);await frame();var bMid=rects();
+  var cardGapB=document.querySelector(".card").getBoundingClientRect().top-bMid.planeBottom;
+  setBgBlur(true);await frame();var bBlur=rects();setBgBlur(false);
+  window.scrollTo(0,anchorA+D);await frame();var bFull=rects();
+  /* 工具列模擬：maxY 暫縮 40 的 clamp 取樣不改底邊一致性 */
+  var savedMaxY=maxY;maxY=Math.max(0,maxY-40);
+  sampleY(window.scrollY,"resize");await frame();var bClamp=rects();maxY=savedMaxY;
+  lines.push("E5g B open="+JSON.stringify(bOpen)+" midB="+bMid.planeBottom+" fullB="+bFull.planeBottom);
+  checks.push(
+    ["E5g B plane/bg 無 SDA、frame 單一 SDA",bPlaneAnims===0&&bBgAnims===0&&bFrameAnims>=1],
+    ["E5g B 全開 plane=bg=frame 底=321",near(bOpen.planeBottom,Bo)&&near(bOpen.bgBottom,Bo)&&near(bFrameB,Bo)],
+    ["E5g B 半收 c=100 plane=bg 底=221、blur 同位",near(bMid.planeBottom,Bo-100)&&near(bMid.bgBottom,bMid.planeBottom)&&near(bBlur.planeBottom,bMid.planeBottom)&&near(bBlur.bgBottom,bMid.bgBottom)],
+    ["E5g B 收滿 plane=bg 底=Bc",near(bFull.planeBottom,Bc)&&near(bFull.bgBottom,Bc)],
+    ["E5g B maxY 縮40 clamp 後底邊不分離",near(bClamp.planeBottom,bClamp.bgBottom)]
+  );
   setOpen(false);window.scrollTo(0,0);await frame();
   prearmEnabled=true;
   checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
