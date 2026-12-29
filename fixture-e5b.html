@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5b″ 事件診斷</title>
+<title>篩選面板 fixture E5b‴ 統一取樣</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -68,8 +68,8 @@
 </head>
 <body>
 <header>
-  <h1>E5b″ 純色固定窗＋SDA＋反向重錨＋事件診斷</h1>
-  <p>E5b 真機平順但反向有長死區（中段開啟→往上超過開啟點→再往下，底邊停住很久才收）。E5b′ 只加飽和反向重錨：全開段只記有效最低點 minEff（不寫 DOM），反向往下且 minEff&lt;A 時一次重錨 A=max(S,minEff)、range 只在交接寫一次；JS 只追蹤數字，不逐幀讀 rect／寫 transform／clip。固定 clip-window＋單一 CSS SDA、純色、固定 reserve，不接 blur／淡出／內捲。真機只測：中段開啟→往上超過開啟點→再往下，應立即 1:1 收起、無死區、手感不退化。正式版 v423 不動。E5b″ 只加可開關事件診斷 ring（scroll／resize／visualViewport／scrollend／range write 數字紀錄＋一鍵複製），不改重錨行為、不逐幀量 rect、不寫 clip/transform。真機重現死區或停捲下跳後，按「複製事件診斷」貼回；診斷可關閉對照手感。</p>
+  <h1>E5b‴ 純色固定窗＋SDA＋統一取樣重錨</h1>
+  <p>E5b″ 真機 log 證實：工具列變化時 resize 先覆蓋 prevY，隨後同位置 scroll 的 dy=0，最低點 751 被吞、只記到 756，反向已走 39px 才重錨、c 瞬間跳到 34。E5b‴ 只修狀態取樣、不改幾何：scroll 與能觀察到真實 y 變化的 resize／visualViewport resize／scrollend 全走同一 sampleY 有效座標更新；全開飽和區更新 minEff 不再依賴 dy&lt;0；反向越過候選錨點才寫一次 range；純高度變動（raw y 未變）與相同 y 重複取樣不重錨、不污染 minEff。保留 clamp、S 前自然流、8px 裁切、固定 clip-window＋單一 CSS SDA、純色固定 reserve，不加時間門檻或逐幀補償，不接 blur／淡出／內捲。真機只測：工具列展開／收合時中段開啟→往上超過開啟點→再往下，應立即 1:1 收起無死區。事件診斷 ring 保留可關閉對照。正式版 v423 不動，E5c 背景暫緩。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -98,14 +98,17 @@
 "use strict";
 /* 幾何：SEARCH_H=56（40+8+8）、TAG_H=52、Bc=108、F=265、D=213、Bo=321、C=56。
    setup 寫一次：A=max(sticky 門檻 S, 開啟當下 scrollY)，--a=A、--a-end=A+D。
-   E5b′ 重錨：scroll handler 只追蹤數字（有界 effY、minEff、prevY），
-   全開飽和段（effY<=A）只更新 minEff、不寫 DOM；反向往下且 minEff<A 時
-   一次重錨 A=max(S,minEff) 並寫 --a/--a-end。未飽和反轉由 SDA 自然處理。
+   E5b‴ 統一取樣：scroll／resize／vv-resize／scrollend 全走 sampleY(rawY)，
+   只追蹤數字（有界 effY、minEff、prevY、prevRaw）。
+   全開飽和段 y<minEff 即更新 minEff（不依賴 dy<0、不寫 DOM）；
+   真實反向（y>prevY）且 minEff<A 時一次重錨 A=max(S,minEff) 寫 --a/--a-end。
+   raw y 未變的純高度 resize 只同步 prevY，不更新 minEff、不重錨（maxY 夾制不算手勢）；
+   相同 y 重複取樣 dy=0 不重錨。未飽和反轉由 SDA 自然處理。
    effY clamp 到 [0,maxY]，橡皮筋 overscroll 不污染 minEff／anchor。 */
 var SEARCH_H=56,TAG_H=52,Bc=SEARCH_H+TAG_H,F=265,D=F-TAG_H,Bo=Bc+D;
 var shell=document.getElementById("shell"),sentinel=document.getElementById("sentinel"),
     win=document.getElementById("clip-window"),plane=document.getElementById("plane"),
-    log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,maxY=0,stickyS=0,reanchorCount=0;
+    log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,prevRaw=null,maxY=0,stickyS=0,reanchorCount=0;
 var diagOn=true,diagRing=[],DIAG_MAX=600,diagSeq=0,diagPaused=false;
 function diagRec(type,extra){
   if(!diagOn||diagPaused)return;
@@ -148,28 +151,38 @@ function setupPlane(){
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
   var y=effY(window.scrollY);
   anchorA=Math.max(stickyS,y);
-  minEff=Math.min(y,anchorA);prevY=y;reanchorCount=0;
+  minEff=Math.min(y,anchorA);prevY=y;prevRaw=window.scrollY;reanchorCount=0;
   writeRange("setup");
 }
-function trackScroll(rawY){
+function sampleY(rawY){
   if(!open)return;
-  var y=effY(rawY),dy=y-prevY;
-  if(dy<0&&y<=anchorA&&y<minEff)minEff=y;
+  var y=effY(rawY);
+  if(rawY===prevRaw){prevY=y;return;} /* 純高度變動／同 raw 重複取樣：不算手勢 */
+  var dy=y-prevY;
+  if(y<minEff)minEff=y; /* 飽和最低點不依賴 dy<0，resize 先到的樣本也記 */
   else if(dy>0&&minEff<anchorA){
     var cand=Math.max(stickyS,minEff);
     if(cand<anchorA){anchorA=cand;reanchorCount++;writeRange("reanchor");}
     minEff=anchorA;
   }
-  prevY=y;
+  prevY=y;prevRaw=rawY;
 }
 window.addEventListener("scroll",function(){
   var pre={prePrevY:prevY,preMinEff:minEff,preA:anchorA};
-  trackScroll(window.scrollY);
+  sampleY(window.scrollY);
   diagRec("scroll",pre);
 },{passive:true});
-window.addEventListener("scrollend",function(){diagRec("scrollend");},{passive:true});
+window.addEventListener("scrollend",function(){
+  var pre={prePrevY:prevY,preMinEff:minEff,preA:anchorA};
+  sampleY(window.scrollY);
+  diagRec("scrollend",pre);
+},{passive:true});
 if(window.visualViewport){
-  window.visualViewport.addEventListener("resize",function(){diagRec("vv-resize");});
+  window.visualViewport.addEventListener("resize",function(){
+    var pre={prePrevY:prevY,preMinEff:minEff,preA:anchorA};
+    sampleY(window.scrollY);
+    diagRec("vv-resize",pre);
+  });
   window.visualViewport.addEventListener("scroll",function(){diagRec("vv-scroll");});
 }
 window.addEventListener("resize",function(){
@@ -177,8 +190,8 @@ window.addEventListener("resize",function(){
   if(open){
     stickyS=sentinel.offsetTop;
     maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
-    prevY=effY(window.scrollY);
     if(anchorA<stickyS){anchorA=stickyS;minEff=Math.min(minEff,anchorA);writeRange("resize-clamp");}
+    sampleY(window.scrollY); /* 不再覆蓋 prevY 吞樣本；raw 未變時 sampleY 自行略過 */
   }
   diagRec("resize",pre);
 });
@@ -207,7 +220,7 @@ document.getElementById("btn-clear-diag").addEventListener("click",function(){
   diagRing=[];diagSeq=0;log.textContent="事件診斷已清除（"+(diagOn?"開":"關")+"）。重現後按「複製事件診斷」。";
 });
 document.getElementById("btn-copy-diag").addEventListener("click",async function(){
-  var head={fixture:"E5b-diag",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
+  var head={fixture:"E5b-triple-prime-diag",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
     SEARCH_H:SEARCH_H,TAG_H:TAG_H,D:D,note:"pre* = handler 執行前；其餘欄位 = 執行後。y/A/range 不變但底線跳=SDA/viewport 呈現；A 停捲後才變=重錨順序。"};
   var text=JSON.stringify(head)+"\n"+diagRing.map(function(r){return JSON.stringify(r);}).join("\n");
   try{await navigator.clipboard.writeText(text);log.textContent="已複製事件診斷 "+diagRing.length+" 筆。貼回對話即可。";}
@@ -282,16 +295,39 @@ async function selfTest(){
   window.scrollTo(0,S+50);await frame();
   var sAfter=rects();lines.push("S前後下捲 S+50  "+fmt(sAfter));
   /* overscroll：捲到文件底再回 A+50，anchor 不被污染、bottom=271；
-     另以 raw 值直接餵 trackScroll 驗 clamp（橡皮筋超出範圍不重錨） */
+     另以 raw 值直接餵 sampleY 驗 clamp（橡皮筋超出範圍不重錨） */
   var aBefore=anchorA,rBefore=reanchorCount;
   window.scrollTo(0,document.documentElement.scrollHeight);await frame();
-  trackScroll(maxY+500);trackScroll(-500);
+  sampleY(maxY+500);sampleY(-500);
   var aAfterOver=anchorA,rAfterOver=reanchorCount;
   window.scrollTo(0,aBefore+50);await frame();
   var backAfterOver=rects();lines.push("overscroll 回來 "+fmt(backAfterOver));
   var searchBottom=document.querySelector(".search-box").getBoundingClientRect().bottom;
   var gap=dn1.winTop-searchBottom;
   lines.push("gap（裁切上緣−搜尋控制底邊）="+gap.toFixed(1)+" 目標 8");
+  /* E5b‴ 真機序列重播（純狀態，呼叫實際 sampleY；diag 已暫停）：
+     resize 先到最低點 751、反向 resize 先到 756，應第一筆反向即 A=751、c=5、只重錨一次 */
+  var saved={open:open,A:anchorA,min:minEff,prev:prevY,raw:prevRaw,S:stickyS,max:maxY,r:reanchorCount};
+  function replay(seq,init){
+    open=true;stickyS=init.S;maxY=init.max;anchorA=init.A;minEff=init.A;prevY=init.A;prevRaw=init.A;reanchorCount=0;
+    var marks=[];
+    seq.forEach(function(raw){sampleY(raw);marks.push({raw:raw,A:anchorA,min:minEff,r:reanchorCount,c:effY(raw)-anchorA});});
+    return marks;
+  }
+  var real=replay([900,800,756,751,751,756,756,765,765,790,790,795],{S:300,A:1000,max:5000});
+  var realRev=replay([900,800,756,751,756,790,795],{S:300,A:1000,max:5000});
+  var sPre=replay([400,250,260,350,340,360],{S:300,A:500,max:5000});
+  var over=replay([-500,0,50,5000,5500,5000,4950],{S:300,A:1000,max:5000});
+  /* maxY 變動無真實捲動：raw 不變的 resize 取樣不污染 min、不重錨 */
+  open=true;stickyS=300;maxY=5000;anchorA=1000;minEff=1000;prevY=1000;prevRaw=1000;reanchorCount=0;
+  sampleY(751);var minBeforeResize=minEff;
+  maxY=700;sampleY(751);var afterShrink={min:minEff,A:anchorA,r:reanchorCount};
+  maxY=5000;sampleY(751);sampleY(756);
+  var afterRestore={min:minEff,A:anchorA,r:reanchorCount};
+  open=saved.open;anchorA=saved.A;minEff=saved.min;prevY=saved.prev;prevRaw=saved.raw;
+  stickyS=saved.S;maxY=saved.max;reanchorCount=saved.r;
+  if(anchorA!=null)writeRange("selftest-restore");
+  lines.push("重播真機序列 A="+real[5].A+" c="+real[5].c+" reanchors="+real[real.length-1].r);
   var near=function(v,t){return Math.abs(v-t)<=1;};
   var checks=[
     ["SDA 支援",sda],
@@ -315,7 +351,15 @@ async function selfTest(){
     ["二次飽和反向 bottom=271 且再重錨 1 次",near(dn3.planeBottom,Bo-50)&&near(dn3.A,y0-350)&&rAfterSecond-rAfterFirst===1],
     ["S 前後：A 夾到 S、下捲 S+50 bottom=271",near(sAfter.A,S)&&near(sAfter.planeBottom,Bo-50)],
     ["overscroll 不污染 anchor／不重錨",aAfterOver===aBefore&&rAfterOver===rBefore],
-    ["overscroll 回 A+50 bottom=271",near(backAfterOver.planeBottom,Bo-50)]
+    ["overscroll 回 A+50 bottom=271",near(backAfterOver.planeBottom,Bo-50)],
+    ["重播：resize 先到最低點 751 被記下",real[3].min===751],
+    ["重播：第一筆反向 756 即 A=751、c=5",real[5].A===751&&real[5].c===5&&real[5].r===1],
+    ["重播：同 y 重複與後續反向只重錨一次",real[real.length-1].r===1&&real[real.length-1].A===751],
+    ["重播：scroll 先到順序結果相同",realRev[4].A===751&&realRev[4].c===5&&realRev[realRev.length-1].r===1],
+    ["重播：S 前反向 A 夾到 S、不重複重錨",sPre[2].A===300&&sPre[sPre.length-1].r===1],
+    ["重播：頂底 overscroll clamp、A 夾到 S 只重錨一次",over[2].A===300&&over[over.length-1].A===300&&over[over.length-1].r===1],
+    ["重播：maxY 縮小 raw 未變不污染 min／不重錨",minBeforeResize===751&&afterShrink.min===751&&afterShrink.A===1000&&afterShrink.r===0],
+    ["重播：maxY 恢復後反向仍 A=751 只重錨一次",afterRestore.A===751&&afterRestore.r===1]
   ];
   checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
   lines.push(checks.every(function(k){return k[1];})?"閘門：通過":"閘門：不通過（見 FAIL 項）");
