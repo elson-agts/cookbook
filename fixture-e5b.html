@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>篩選面板 fixture E5b 固定窗＋SDA</title>
+<style>
+  :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
+    --search-h:56px;--tag-h:52px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{overflow-anchor:none}
+  body{margin:0;position:relative;background:var(--bg);color:var(--ink);
+    font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;overflow-anchor:none}
+  header{padding:14px 16px 8px}
+  header h1{font-size:19px;margin:0 0 4px}
+  header p{margin:0;color:var(--muted);font-size:13px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px 14px}
+  .controls button,.controls a{border:1px solid var(--line);background:var(--card);color:var(--ink);
+    border-radius:999px;padding:7px 13px;font-size:14px;text-decoration:none}
+  .controls button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .sentinel{height:0}
+  .shell{position:sticky;top:0;z-index:10;height:calc(var(--search-h) + var(--tag-h))}
+  .search-row{position:relative;z-index:3;height:var(--search-h);background:var(--bg);
+    display:flex;align-items:center;gap:10px;padding:8px 16px}
+  .search-box{flex:1;height:40px;border-radius:12px;background:var(--card);
+    border:1px solid var(--line);display:flex;align-items:center;padding:0 14px;color:var(--muted)}
+  .filter-btn{flex:none;width:44px;height:40px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card);font-size:15px;color:var(--ink)}
+  .filter-btn[aria-expanded="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .tag-row{position:absolute;z-index:2;left:0;right:0;top:var(--search-h);height:var(--tag-h);
+    display:flex;align-items:center;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+  .tag-row::-webkit-scrollbar{display:none}
+  body.e5b-open .tag-row{opacity:0;pointer-events:none}
+  .cline{position:absolute;left:0;right:0;top:var(--search-h);height:2px;background:#dc2626;z-index:4;pointer-events:none}
+  body.no-ref .cline,body.no-ref .vline{display:none}
+  /* E5b：固定 clip-window 是 shell 的絕對定位後代，top 恆為搜尋列底邊 C=56，
+     與搜尋列同座標系；overflow:clip 做 CSS 自然裁切，不用 JS 更新 clip。
+     窗本身 pointer-events:none，只有 plane 內容可點，不攔列表點擊。 */
+  .clip-window{position:absolute;left:0;right:0;top:var(--search-h);
+    height:calc(100dvh - var(--search-h));overflow:clip;display:none;
+    pointer-events:none;z-index:1}
+  body.e5b-open .clip-window{display:flow-root}
+  /* plane 移除雙 inset sticky，改單一 CSS scroll-driven animation：
+     range A→A+D（開啟時 setup 寫一次 --a/--a-end，之後不逐幀改 range），
+     transform 0→-D，fill both 使 range 外停在端點。
+     無 scroll handler、無 JS fallback；不支援 SDA 就如實 FAIL。 */
+  .plane{position:absolute;left:0;right:0;top:0;height:265px;background:var(--card);
+    pointer-events:auto;border-bottom:3px solid #ea580c;padding:14px 16px 18px;overflow:hidden}
+  body.e5b-open .plane{animation:e5b-move linear both;
+    animation-timeline:scroll(root block);
+    animation-range:var(--a,0px) var(--a-end,213px)}
+  @keyframes e5b-move{from{transform:translateY(0)}to{transform:translateY(-213px)}}
+  .plane h2{font-size:13px;color:var(--muted);margin:12px 0 8px;font-weight:600}
+  .plane h2:first-child{margin-top:0}
+  .chip{display:inline-block;border:1px solid var(--line);background:var(--chip);color:var(--ink);
+    border-radius:999px;padding:6px 13px;font-size:14px;white-space:nowrap;margin:0 8px 8px 0}
+  .vline{position:absolute;left:6px;top:0;bottom:0;width:2px;background:#0891b2;pointer-events:none}
+  .reserve{height:0;overflow-anchor:none}
+  body.e5b-open .reserve{height:213px}
+  main{padding:6px 16px 40px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+  .card h3{margin:0 0 4px;font-size:17px}
+  .card p{margin:0;color:var(--muted);font-size:14px}
+  .log{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));
+    z-index:20;background:rgba(46,42,36,.94);color:#f3ead9;border-radius:12px;
+    padding:9px 13px;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;max-height:52vh;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>E5b 最小純色固定窗＋SDA 實驗</h1>
+  <p>只驗可行性閘門：固定 clip-window（shell 絕對定位後代、top=C=56、overflow:clip 自然裁切）＋plane 單一 CSS scroll-driven animation（range A→A+D、transform 0→−D），純色、固定 reserve，不接 blur／淡出／內捲，無 scroll handler、無逐幀 JS、無 JS fallback。開啟後捲動：plane 底邊應 321→108 與列表 1:1、裁切上緣不動。E5a／舊 E3/E4 對照見連結，正式版 v423 不動。</p>
+</header>
+<div class="controls">
+  <button id="btn-open" aria-pressed="false">開啟面板</button>
+  <button id="btn-selftest">跑閘門自測</button>
+  <button id="btn-ref" aria-pressed="true">參考線開</button>
+  <a href="fixture-e5a.html">E5a fixture</a>
+  <a href="fixture-filter.html">舊 E3/E4 fixture</a>
+</div>
+<div class="sentinel" id="sentinel" aria-hidden="true"></div>
+<div class="shell" id="shell">
+  <div class="search-row">
+    <div class="search-box">搜尋食譜</div>
+    <button class="filter-btn" id="filter-btn" aria-expanded="false">篩選</button>
+  </div>
+  <div class="tag-row" id="tag-row"></div>
+  <div class="clip-window" id="clip-window"><div class="plane" id="plane"><div class="vline"></div><div id="plane-content"></div></div></div>
+  <div class="cline" aria-hidden="true"></div>
+</div>
+<div class="reserve" id="reserve"></div>
+<main id="list"></main>
+<div class="log" id="log">未開啟。按「跑閘門自測」自動量 rect，或手動開啟後捲動觀察橘底邊。</div>
+<script>
+"use strict";
+/* 幾何：SEARCH_H=56（40+8+8）、TAG_H=52、Bc=108、F=265、D=213、Bo=321、C=56。
+   setup 只寫一次：A=max(sticky 門檻 S, 開啟當下 scrollY)，--a=A、--a-end=A+D。
+   之後完全沒有 scroll 監聽；移動只能靠 CSS SDA。 */
+var SEARCH_H=56,TAG_H=52,Bc=SEARCH_H+TAG_H,F=265,D=F-TAG_H,Bo=Bc+D;
+var shell=document.getElementById("shell"),sentinel=document.getElementById("sentinel"),
+    win=document.getElementById("clip-window"),plane=document.getElementById("plane"),
+    log=document.getElementById("log"),open=false,anchorA=null;
+var groups=[["來源",["Facebook","YouTube","Threads","Instagram"]],
+  ["收錄時間",["今天","本週","本月","今年","更早"]],
+  ["反應",["喜歡","成功","再挑戰","太難了","下次煮"]],
+  ["標籤",["雞肉","豬肉","湯品","快炒","電鍋","家常","下飯","便當"]]];
+var pc=document.getElementById("plane-content");
+groups.forEach(function(g){
+  var h=document.createElement("h2");h.textContent=g[0];pc.appendChild(h);
+  g[1].forEach(function(t){var c=document.createElement("span");c.className="chip";c.textContent=t;pc.appendChild(c);});
+});
+["全部","雞肉","湯品","快炒","家常"].forEach(function(t){
+  var c=document.createElement("span");c.className="chip";c.textContent=t;
+  document.getElementById("tag-row").appendChild(c);
+});
+var list=document.getElementById("list");
+for(var i=1;i<=40;i++){
+  var d=document.createElement("div");d.className="card";
+  d.innerHTML="<h3>合成食譜 "+i+"</h3><p>列表卡片，量交界同速用。</p>";list.appendChild(d);
+}
+function setupPlane(){
+  var S=sentinel.offsetTop;
+  anchorA=Math.max(S,window.scrollY);
+  plane.style.setProperty("--a",anchorA+"px");
+  plane.style.setProperty("--a-end",(anchorA+D)+"px");
+}
+function setOpen(next){
+  open=next;
+  if(open)setupPlane();
+  document.body.classList.toggle("e5b-open",open);
+  document.getElementById("btn-open").setAttribute("aria-pressed",String(open));
+  document.getElementById("btn-open").textContent=open?"關閉面板":"開啟面板";
+  document.getElementById("filter-btn").setAttribute("aria-expanded",String(open));
+}
+document.getElementById("btn-open").addEventListener("click",function(){setOpen(!open);});
+document.getElementById("filter-btn").addEventListener("click",function(){setOpen(!open);});
+document.getElementById("btn-ref").addEventListener("click",function(){
+  var off=document.body.classList.toggle("no-ref");
+  this.setAttribute("aria-pressed",String(!off));
+  this.textContent=off?"參考線關":"參考線開";
+});
+function rects(){
+  var w=win.getBoundingClientRect(),p=plane.getBoundingClientRect(),s=shell.getBoundingClientRect();
+  return{y:window.scrollY,shellTop:s.top,winTop:w.top,planeTop:p.top,planeBottom:p.bottom,
+    scrollH:document.documentElement.scrollHeight};
+}
+function fmt(r){return "y="+Math.round(r.y)+" shellTop="+r.shellTop.toFixed(1)+
+  " win.top="+r.winTop.toFixed(1)+" plane.top="+r.planeTop.toFixed(1)+
+  " plane.bottom="+r.planeBottom.toFixed(1)+" scrollH="+r.scrollH;}
+function frame(){return new Promise(function(res){
+  requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(res,50);});});});}
+async function selfTest(){
+  var lines=[],S=sentinel.offsetTop;
+  var sda=!!(window.CSS&&CSS.supports&&CSS.supports("animation-timeline: scroll()"));
+  lines.push("SDA 支援 animation-timeline:scroll() = "+sda+"（不支援即如實 FAIL，無 JS fallback）");
+  setOpen(false);window.scrollTo(0,0);await frame();
+  var closedH=document.documentElement.scrollHeight;
+  /* S 前邊界：頁頂開啟（A=S），捲到 S 之前 shell 未 sticky，
+     窗與 plane 跟 shell 同座標，transform 應停在 0（fill backwards） */
+  setOpen(true);await frame();
+  var yPre=Math.max(0,S-50);
+  window.scrollTo(0,yPre);await frame();
+  var pre=rects();lines.push("S前 y="+yPre+" "+fmt(pre));
+  setOpen(false);window.scrollTo(0,S);await frame();
+  setOpen(true);await frame();
+  var a=rects();lines.push("A 中段開啟 "+fmt(a));
+  /* 點擊命中：chip 中心應命中 chip/plane；plane 底邊下方列表不被窗攔 */
+  var chip=pc.querySelector(".chip"),cr=chip.getBoundingClientRect();
+  var hitChip=document.elementFromPoint(cr.left+cr.width/2,cr.top+cr.height/2);
+  var hitList=document.elementFromPoint(window.innerWidth/2,Math.min(a.planeBottom+60,window.innerHeight-80));
+  lines.push("hit chip="+(hitChip?(hitChip.className||hitChip.tagName):"null")+
+    " hit list="+(hitList?(hitList.className||hitList.tagName):"null"));
+  window.scrollTo(0,S+50);await frame();
+  var b=rects();lines.push("A+50    "+fmt(b));
+  window.scrollTo(0,S+100);await frame();
+  var b2=rects();lines.push("A+100   "+fmt(b2));
+  window.scrollTo(0,S);await frame();
+  var c=rects();lines.push("反向回 A "+fmt(c));
+  window.scrollTo(0,S+D);await frame();
+  var d=rects();lines.push("A+D      "+fmt(d));
+  window.scrollTo(0,S+D+30);await frame();
+  var e=rects();lines.push("A+D+30   "+fmt(e));
+  var near=function(v,t){return Math.abs(v-t)<=1;};
+  var checks=[
+    ["SDA 支援",sda],
+    ["S 前 transform 停 0（bottom=Bo+S-y）",near(pre.planeBottom,Bo+(S-yPre))&&near(pre.winTop,SEARCH_H+(S-yPre))],
+    ["裁切窗上緣恆 C=56",near(a.winTop,SEARCH_H)&&near(b.winTop,SEARCH_H)&&near(d.winTop,SEARCH_H)&&near(e.winTop,SEARCH_H)],
+    ["A bottom=321",near(a.planeBottom,Bo)],
+    ["A+50 bottom=271",near(b.planeBottom,Bo-50)],
+    ["A+100 bottom=221",near(b2.planeBottom,Bo-100)],
+    ["反向回 A bottom=321",near(c.planeBottom,Bo)],
+    ["A+D bottom=Bc=108",near(d.planeBottom,Bc)],
+    ["A+D+30 bottom 停 108",near(e.planeBottom,Bc)],
+    ["開啟 scrollH 只加 reserve D",near(a.scrollH-closedH,D)],
+    ["chip 點擊命中",!!hitChip&&(hitChip===chip||plane.contains(hitChip))],
+    ["列表點擊不被窗攔",!!hitList&&hitList!==win&&!plane.contains(hitList)]
+  ];
+  checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
+  lines.push(checks.every(function(k){return k[1];})?"閘門：通過":"閘門：不通過（見 FAIL 項）");
+  log.textContent=lines.join("\n");
+}
+document.getElementById("btn-selftest").addEventListener("click",selfTest);
+</script>
+</body>
+</html>

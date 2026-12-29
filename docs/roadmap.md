@@ -7,6 +7,8 @@
 
 E5a 原生裁切閘門（2026-12-29，獨立 `fixture-e5a.html`，正式版 v423 不動）：固定裁切窗（sticky top=C=56、overflow:clip＋flow-root）包原生 sticky plane、純色、固定 reserve、無 scroll handler／逐幀 clip，內建 rect 自測與 C／內容直線參考線，舊 E3/E4 fixture 可對照。桌面 sticky 幾何模型驗閘門不通過：裁切窗上緣恆 C 時 containing block 視口固定，plane 自然位置恆定，捲 +50 底邊 Δ0（需 -50）、c=D 底邊停 Bo=321（需 Bc=108）；窗改放 shell 後則全展開裁掉面板上 52px、c=52 後同樣停滯。依阿點計畫判 E5a 失敗、不疊 workaround、不請 Yeh 真機測，待裁決是否進 E5b（固定視窗＋CSS SDA）或保留現行 E3/E4 移除診斷。桌面無可用 Chromium（WebGL policy），真實 rect 自測留 fixture 按鈕供阿點桌面複核。
 
+E5b 固定窗＋SDA（2026-12-29，獨立 `fixture-e5b.html`，正式版 v423 不動）：阿點桌面複核確認 E5a 失敗，Yeh 裁決只進一次 E5b 最小實驗。固定 clip-window 為 shell 絕對定位後代（top=C=56、overflow:clip 自然裁切、pointer-events:none），plane 移除雙 inset sticky 改單一 CSS SDA（range A→A+D、transform 0→−D、fill both，開啟 setup 寫一次 --a/--a-end、不逐幀改 range、無 JS fallback），純色固定 reserve，不接 blur／淡出／內捲。內建 rect 自測擴充 A／A+50／A+100／反向／A+D／A+D+30（bottom 預期 321/271/221/271/108/108）＋S 前邊界＋scrollH＋chip/列表點擊命中＋SDA 支援如實 FAIL。桌面無可用瀏覽器，幾何模型與斷言通過（無 scroll handler／clip-path／backdrop），真實 rect 自測待阿點桌面複核；桌面通過才請 Yeh 一次 iOS 純色 A/B，不順或需 workaround 就停止 E5、保留現行 E3/E4 移除診斷。
+
 這頁是「還有什麼沒做」的唯一索引。記錄方式（2026-12-25 定案）：
 
 - **issues 管要做的事**：可重現的 bug、已決定要做的功能，寫清現況、驗收條件、不做什麼。
