@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5e 按鈕 q 推擠</title>
+<title>篩選面板 fixture E5e′ 修交接穿透</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -36,7 +36,10 @@
      純色與 68%+blur 只換 paint，同一 DOM／幾何；不用 scaleY、不攔點擊。 */
   .shared-bg{position:absolute;left:0;right:0;top:0;height:108px;z-index:0;
     background:var(--bg);border-bottom:1px solid var(--line);pointer-events:none}
-  body.e5b-open .shared-bg{animation:e5c-bg linear both;
+  /* E5e′：open 非動畫 fallback 高度=全開 Bo=321。q 交回 SDA 的窗隙若 animation
+     尚未提交，背景停全開遮蔽、不掉回 closed 的 108 露出卡片；SDA fill both
+     正常時恆覆寫此值（半收合／收滿照 range），closed 無 e5b-open 維持 108。 */
+  body.e5b-open .shared-bg{height:321px;animation:e5c-bg linear both;
     animation-timeline:scroll(root block);
     animation-range:var(--a,0px) var(--a-end,213px)}
   @keyframes e5c-bg{from{height:321px}to{height:108px}}
@@ -97,8 +100,8 @@
 </head>
 <body>
 <header>
-  <h1>E5e 按鈕 q 開／關推擠</h1>
-  <p>基準是已通過的 E5d（<a href="fixture-e5d.html">fixture-e5d.html</a>，commit cc75173）：固定 clip-window、8px 裁切、單一共用背景、sampleY 重錨、半收合內外捲交接。E5e 只新增一個變因——按鈕約 340ms q 推擠：單一 q 段同時驅動 reserve、plane 底邊、共用背景與標籤／面板兩段淡入淡出（標籤完整尺寸先退場、面板後顯示，不重疊）；button phase 交出 SDA 所有權，完成按當前合法 y 交回同一 A、D/c、k。半收合點關閉從當下可見高度起跑，reserve 與列表位移同源、不做 scrollBy 補償。快速反轉、Esc、動畫中捲動中斷都有確定終點。尚未接 c=D 後淡出 settle（E5f）；正式版 v423 不動。真機只短測：按鈕開關、半收合按關、第一幀手感。</p>
+  <h1>E5e′ 修開啟交接一幀穿透</h1>
+  <p>基準是已通過的 E5d（<a href="fixture-e5d.html">fixture-e5d.html</a>，commit cc75173）：固定 clip-window、8px 裁切、單一共用背景、sampleY 重錨、半收合內外捲交接。E5e 只新增一個變因——按鈕約 340ms q 推擠：單一 q 段同時驅動 reserve、plane 底邊、共用背景與標籤／面板兩段淡入淡出（標籤完整尺寸先退場、面板後顯示，不重疊）；button phase 交出 SDA 所有權，完成按當前合法 y 交回同一 A、D/c、k。半收合點關閉從當下可見高度起跑，reserve 與列表位移同源、不做 scrollBy 補償。快速反轉、Esc、動畫中捲動中斷都有確定終點。E5e 桌面 75/75 但真機開啟完成交接有一幀背景穿透（frame38 chip 後露出卡片）；E5e′ 只修 handoff：q 終點 inline 仍有效時先量 S/maxY/y/N、算 A 並完整寫 range，open 非動畫 fallback 背景高設全開 321px（closed 維持 108px），再同一任務解除 q-phase、清 inline 交回 SDA。不加延遲／逐幀補償／第二背景。尚未接 c=D 後淡出 settle（E5f）；正式版 v423 不動。真機只短測：同一位置開啟一兩次無一幀穿透。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -385,21 +388,28 @@ function syncOpenButtons(target){
   document.getElementById("filter-btn").setAttribute("aria-expanded",String(!!target));
 }
 function finishQOpen(){
+  /* E5e′ handoff 順序：q 終點 inline（bg 高=Bo、plane transform、reserve=D）
+     仍有效時，先量 S/maxY/y/N、算 A 並完整寫 range＋sheet 位移；
+     最後才在同一任務解除 q-phase、清 inline 交回 SDA。
+     舊順序先清 inline 才讀 layout 寫 range，窗隙背景掉回 closed fallback
+     108px 一幀穿透（真機 frame38）。不加延遲／逐幀補償。 */
   qAnim=null;phase="open";open=true;
-  document.body.classList.remove("q-phase");
-  clearQInline();
+  qState={bRel:Bo,R:D,u:1};
   stickyS=sentinel.offsetTop;
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
   var y=effY(window.scrollY);
   anchorA=Math.max(stickyS,y);minEff=Math.min(y,anchorA);prevY=y;prevRaw=window.scrollY;
   innerN=sheet.offsetHeight;
-  writeRange("q-open-handoff");applyOuterSheet();syncUsable();
+  writeRange("q-open-handoff");applyOuterSheet();
+  document.body.classList.remove("q-phase");
+  clearQInline();syncUsable();
   diagRec("q-open-done");schedulePrearm();
 }
 function finishQClose(){
   qAnim=null;phase="closed";open=false;
+  resetInner(); /* inline bg=Bc 仍有效時先備好，再同一任務釋放 */
   document.body.classList.remove("q-phase","e5b-open");
-  clearQInline();resetInner();
+  clearQInline();
   qState={bRel:Bc,R:0,u:0};syncUsable();
   diagRec("q-close-done");
 }
@@ -484,7 +494,7 @@ document.getElementById("btn-clear-diag").addEventListener("click",function(){
   diagRing=[];diagSeq=0;log.textContent="事件診斷已清除（"+(diagOn?"開":"關")+"）。重現後按「複製事件診斷」。";
 });
 document.getElementById("btn-copy-diag").addEventListener("click",async function(){
-  var head={fixture:"E5e-button-q-diag",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
+  var head={fixture:"E5e-prime-handoff-diag",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
     SEARCH_H:SEARCH_H,TAG_H:TAG_H,D:D,note:"pre* = handler 執行前；其餘欄位 = 執行後。y/A/range 不變但底線跳=SDA/viewport 呈現；A 停捲後才變=重錨順序。"};
   var text=JSON.stringify(head)+"\n"+diagRing.map(function(r){return JSON.stringify(r);}).join("\n");
   try{await navigator.clipboard.writeText(text);log.textContent="已複製事件診斷 "+diagRing.length+" 筆。貼回對話即可。";}
@@ -841,6 +851,45 @@ async function selfTest(){
     ["E5e 手勢中斷關閉終點確定關閉",intCloseDone&&intClosePhase==="closed"&&near(intCloseEnd.bgBottom,Bc)&&near(intCloseReserve,0)],
     ["E5e 內捲到底關閉重開 k=0、內容頂貼 56",innerCloseDone&&innerReopenDone&&near(kReopen,0)&&near(sheetTopReopen,SEARCH_H)],
     ["E5e 重開再進內捲 s=0",near(sReopen,0)]
+  );
+  /* E5e′ 交接穿透：多個中段位置開啟，量 q 尾端與 handoff 後最初兩幀
+     bg.bottom−plane.bottom（穿透=bg 掉回 108、差約 -213）與舊 range 更新 */
+  var handoffRuns=[];
+  var handoffYs=[Math.max(0,S-20),S+20,S+200,S+800];
+  for(var hi=0;hi<handoffYs.length;hi++){
+    var hy=handoffYs[hi];
+    setOpen(false);window.scrollTo(0,hy);await frame();
+    var oldRangeA=shell.style.getPropertyValue("--a");
+    document.getElementById("filter-btn").click();
+    var maxDev=0,minBgH=1e9,framesAfter=0,guard=0;
+    while(guard++<240){
+      await new Promise(function(res){requestAnimationFrame(res);});
+      var dev=sharedBg.getBoundingClientRect().bottom-plane.getBoundingClientRect().bottom;
+      if(qState.u>0.9||phase==="open"){maxDev=Math.max(maxDev,Math.abs(dev));minBgH=Math.min(minBgH,sharedBg.getBoundingClientRect().height);}
+      if(phase==="open"&&++framesAfter>=2)break;
+    }
+    await frame();
+    handoffRuns.push({y:hy,A:anchorA,oldRangeA:oldRangeA,
+      rangeA:shell.style.getPropertyValue("--a"),
+      maxDev:maxDev,minBgH:minBgH,endB:plane.getBoundingClientRect().bottom,
+      endBgB:sharedBg.getBoundingClientRect().bottom,phase:phase});
+  }
+  lines.push("E5e′ handoff "+handoffRuns.map(function(r){
+    return "y="+r.y+" A="+r.A+" range "+r.oldRangeA+"->"+r.rangeA+
+      " maxDev="+r.maxDev.toFixed(2)+" minBgH="+Math.round(r.minBgH);}).join(" | "));
+  /* open fallback 高度：樣式表 body.e5b-open .shared-bg 非動畫 height=321 */
+  var fallbackH=null;
+  for(var si=0;si<document.styleSheets.length&&fallbackH===null;si++){
+    try{var rules=document.styleSheets[si].cssRules;
+      for(var ri=0;ri<rules.length;ri++)
+        if(rules[ri].selectorText==="body.e5b-open .shared-bg")fallbackH=rules[ri].style.height;
+    }catch(e){}
+  }
+  checks.push(
+    ["E5e′ open fallback 背景高=321（closed 維持 108）",fallbackH==="321px"&&near(closedBg.bgHeight,Bc)],
+    ["E5e′ 門檻前後開啟 A=max(S,y) 且 range 更新非舊值",handoffRuns.every(function(r){return near(r.A,Math.max(S,r.y))&&r.rangeA===(Math.max(S,r.y)+"px");})],
+    ["E5e′ 多位置 q 尾端＋handoff 後兩幀 bg 底=plane 底（無穿透）",handoffRuns.every(function(r){return r.phase==="open"&&r.maxDev<=2&&r.minBgH>300;})],
+    ["E5e′ handoff 終點 B=bg 底=321",handoffRuns.every(function(r){return near(r.endB,Bo)&&near(r.endBgB,Bo);})]
   );
   setOpen(false);window.scrollTo(0,0);await frame();
   prearmEnabled=true;
