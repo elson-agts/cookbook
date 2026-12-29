@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5f″ B 單一路徑整體驗收</title>
+<title>篩選面板 fixture E5f‴ f=1 即正式關閉</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -104,8 +104,8 @@
 </head>
 <body>
 <header>
-  <h1>E5f″ B 單一路徑整體驗收</h1>
-  <p>E5f′ B（JS f 寫兩個 opacity）真機消除淡入閃爍、桌面 A/B 新增 8 項全過，凍結 fa2a275 為回退點。E5f″ 收斂為 B 單一路徑：移除 A 兩條 opacity SDA、切換按鈕與 settle-phase，幾何不變（固定 8px 裁切、共用背景、signed-k、q 交接、SDA 幾何）。整體驗收：半淡按住 500ms 不補完、放手完成、補完途中反向、reserve 只回收一次、純色與 68% blur、前門檻、近頁尾、快速開關、內外捲交接。正式版 v423 不動，整合另行確認。</p>
+  <h1>E5f‴ f=1 即正式關閉</h1>
+  <p>E5f″ 桌面 104/104，真機新增驗收點：標籤完全淡回（f=1）即應正式關閉，不等放手／停捲。E5f‴ 只修終點：真實 scroll 跨 y≥A+D+T 當下 commit closed（按住、慣性中皆然），f&lt;1 仍可反向，f=1 後上捲不復活、需點按鈕重開；settle 到 f=1 共用同一關閉函式，reserve 只回收一次。resize 不作結束訊號。先驗一次性回收是否截斷慣性，若截斷再分離邏輯關閉與 reserve 安全回收。正式版 v423 不動，整合另行確認。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -288,8 +288,9 @@ function cancelSettle(reanchor){
   if(phase==="open")syncFadeUsable();
 }
 function finishFadeClose(reason){
-  if(phase!=="open")return false;
+  if(phase!=="open")return false; /* 終點／settle 共用；重複 cancel／scrollend 不重複回收 */
   clearTimeout(settleTimer);settleTimer=0;settleGen++;settleAnim=null;settleY=null;
+  if(fadeRaf){cancelAnimationFrame(fadeRaf);fadeRaf=0;} /* 終點後不再寫 opacity */
   var y=effY(window.scrollY);
   phase="closed";open=false;settleArmed=false;fadeIntent=null;fadeIntentAcc=0;
   resetInner();clearFadeInline();
@@ -428,11 +429,21 @@ function setupPlane(){
   settleArmed=false;fadeIntent=null;fadeIntentAcc=0;
   writeRange("setup");
 }
-function sampleY(rawY){
+function maybeCommitFadeClose(source,y){
+  /* E5f‴：只有真實捲動位置（scroll／scrollend 備援）跨終點才即時正式關閉，
+     不依 fingerDown／settleArmed／延時；resize／vv 與純狀態重播不作結束訊號。
+     一次性回收 reserve＋同幀 scroll 補償先在 fixture 驗是否截斷慣性。 */
+  if(phase!=="open"||anchorA==null)return false;
+  if(source!=="scroll"&&source!=="scrollend")return false;
+  if(y<anchorA+D+T)return false;
+  return finishFadeClose(source+"-f1");
+}
+function sampleY(rawY,source){
   if(phase!=="open")return;
   var y=effY(rawY);
   if(innerMode&&prevY!=null&&y!==prevY)
     exitInner(Math.max(0,Math.min(D,prevY-anchorA)),"outer-scroll");
+  if(maybeCommitFadeClose(source,y))return; /* 已在終點外：同 raw 的 scrollend 也不等 settle */
   if(rawY===prevRaw){prevY=y;return;} /* 純高度變動／同 raw 重複取樣：不算手勢 */
   var dy=y-prevY;
   /* E5f′ fadeIntent 統一取樣：scroll／scrollend／resize／vv 進 sampleY 都計，
@@ -455,6 +466,7 @@ function sampleY(rawY){
     minEff=anchorA;
   }
   prevY=y;prevRaw=rawY;
+  if(maybeCommitFadeClose(source,y))return; /* 重錨降低 A 後跨終點同樣即時關閉 */
   queueFadeRender(fNow());
 }
 window.addEventListener("scroll",function(){
@@ -464,7 +476,7 @@ window.addEventListener("scroll",function(){
     cancelSettle(true); /* settle 中 root 又動：從當下 f 接手，不硬跑完 */
   var pre={prePrevY:prevY,preMinEff:minEff,preA:anchorA};
   var dy=prevY==null?0:effY(window.scrollY)-prevY;
-  sampleY(window.scrollY);
+  sampleY(window.scrollY,"scroll");
   if(phase==="open"&&anchorA!=null){
     syncFadeUsable();
     if(settleArmed&&!fingerDown)scheduleSettleCheck();
@@ -475,7 +487,7 @@ window.addEventListener("scroll",function(){
 window.addEventListener("scrollend",function(){
   if(qAnim){diagRec("scrollend-q");return;}
   var pre={prePrevY:prevY,preMinEff:minEff,preA:anchorA};
-  sampleY(window.scrollY);
+  sampleY(window.scrollY,"scrollend");
   diagRec("scrollend",pre);
   if(phase==="open")syncFadeUsable();
   if(settleArmed&&!fingerDown&&startSettle())return;
@@ -531,7 +543,7 @@ document.addEventListener("keydown",function(e){
 if(window.visualViewport){
   window.visualViewport.addEventListener("resize",function(){
     var pre={prePrevY:prevY,preMinEff:minEff,preA:anchorA};
-    sampleY(window.scrollY);
+    sampleY(window.scrollY,"resize");
     diagRec("vv-resize",pre);
   });
   window.visualViewport.addEventListener("scroll",function(){diagRec("vv-scroll");});
@@ -546,7 +558,7 @@ window.addEventListener("resize",function(){
     stickyS=sentinel.offsetTop;
     maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
     if(anchorA<stickyS){anchorA=stickyS;minEff=Math.min(minEff,anchorA);writeRange("resize-clamp");}
-    sampleY(window.scrollY); /* 不再覆蓋 prevY 吞樣本；raw 未變時 sampleY 自行略過 */
+    sampleY(window.scrollY,"resize"); /* 不再覆蓋 prevY 吞樣本；resize 不作 f=1 結束訊號 */
     syncFadeUsable(); /* resize 不武裝、不取消、不作反向／結束訊號 */
   }
   diagRec("resize",pre);
@@ -698,7 +710,7 @@ document.getElementById("btn-clear-diag").addEventListener("click",function(){
   diagRing=[];diagSeq=0;log.textContent="事件診斷已清除（"+(diagOn?"開":"關")+"）。重現後按「複製事件診斷」。";
 });
 document.getElementById("btn-copy-diag").addEventListener("click",async function(){
-  var head={fixture:"E5fpp-b-single-diag",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
+  var head={fixture:"E5fppp-f1-close-diag",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
     SEARCH_H:SEARCH_H,TAG_H:TAG_H,D:D,note:"pre* = handler 執行前；其餘欄位 = 執行後。y/A/range 不變但底線跳=SDA/viewport 呈現；A 停捲後才變=重錨順序。"};
   var text=JSON.stringify(head)+"\n"+diagRing.map(function(r){return JSON.stringify(r);}).join("\n");
   try{await navigator.clipboard.writeText(text);log.textContent="已複製事件診斷 "+diagRing.length+" 筆。貼回對話即可。";}
@@ -784,8 +796,11 @@ async function selfTest(){
      另以 raw 值直接餵 sampleY 驗 clamp（橡皮筋超出範圍不重錨） */
   var aBefore=anchorA,rBefore=reanchorCount;
   window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  var overClosedPhase=phase; /* E5f‴：捲到底跨 f=1 當下正式關閉 */
   sampleY(maxY+500);sampleY(-500);
   var aAfterOver=anchorA,rAfterOver=reanchorCount;
+  setOpen(false);window.scrollTo(0,aBefore);await frame();
+  setOpen(true);await frame();
   window.scrollTo(0,aBefore+50);await frame();
   var backAfterOver=rects();lines.push("overscroll 回來 "+fmt(backAfterOver));
   var searchBottom=document.querySelector(".search-box").getBoundingClientRect().bottom;
@@ -837,7 +852,7 @@ async function selfTest(){
     ["一次飽和反向只重錨 1 次",rAfterFirst-r0===1],
     ["二次飽和反向 bottom=271 且再重錨 1 次",near(dn3.planeBottom,Bo-50)&&near(dn3.A,y0-350)&&rAfterSecond-rAfterFirst===1],
     ["S 前後：A 夾到 S、下捲 S+50 bottom=271",near(sAfter.A,S)&&near(sAfter.planeBottom,Bo-50)],
-    ["overscroll 不污染 anchor／不重錨",aAfterOver===aBefore&&rAfterOver===rBefore],
+    ["overscroll 跨 f=1 即關閉且不污染 anchor／不重錨",overClosedPhase==="closed"&&aAfterOver===aBefore&&rAfterOver===rBefore],
     ["overscroll 回 A+50 bottom=271",near(backAfterOver.planeBottom,Bo-50)],
     ["重播：resize 先到最低點 751 被記下",real[3].min===751],
     ["重播：第一筆反向 756 即 A=751、c=5",real[5].A===751&&real[5].c===5&&real[5].r===1],
@@ -1225,11 +1240,22 @@ async function selfTest(){
   }
   var abB=await fadePoints();
   lines.push("E5f″ B "+abB.pts.map(function(r){return r.f.toFixed(1)+":"+r.panel.toFixed(2)+"/"+r.tag.toFixed(2);}).join(" "));
-  window.scrollTo(0,abB.base+D+T+10);await frame();
+  var termRecycleBefore=reserveRecycleCount,termTargetY=abB.base+D+T+10;
+  window.scrollTo(0,termTargetY);await frame();
+  var termClosed={phase:phase,reserve:reserveEl.offsetHeight,tag:tagOpacity(),y:window.scrollY,
+    recycles:reserveRecycleCount-termRecycleBefore,
+    aria:document.getElementById("filter-btn").getAttribute("aria-expanded"),
+    pressed:document.getElementById("btn-open").getAttribute("aria-pressed")};
   var writesAtF1=fadeWriteCount;
-  sampleY(window.scrollY);window.scrollTo(0,abB.base+D+T+30);await frame();
-  var writesAfterSameF=fadeWriteCount;
+  sampleY(window.scrollY);window.scrollTo(0,window.scrollY+30);await frame();
+  window.dispatchEvent(new Event("scrollend"));await frame();
+  var writesAfterSameF=fadeWriteCount,termRecyclesAfterRepeat=reserveRecycleCount-termRecycleBefore;
   window.scrollTo(0,abB.base+D+13);await frame();
+  var termReverse={phase:phase,tag:tagOpacity()};
+  /* 終點後需點按鈕重開，才回到 f=.25 量 usable 快取 */
+  document.getElementById("filter-btn").click();
+  await waitPhase("open");
+  window.scrollTo(0,anchorA+D+13);await frame();
   var usableAt25=usableWriteCount;
   syncFadeUsable();syncFadeUsable();
   var usableSameSide=usableWriteCount;
@@ -1278,7 +1304,9 @@ async function selfTest(){
     ["E5f″ B 反向跨 .5 opacity 連續回升/回落",
       nearOp(abB.revDown.panel,0.4)&&nearOp(abB.revDown.tag,0)&&
       nearOp(abB.revUp.panel,0)&&nearOp(abB.revUp.tag,0.4)],
-    ["E5f″ B f 不變不寫 DOM（同 raw＋f=1 區間）",writesAfterSameF===writesAtF1],
+    ["E5f‴ 跨 f=1 即正式關閉（reserve0、aria 同步、回收一次、y 補償 -D）",termClosed.phase==="closed"&&near(termClosed.reserve,0)&&nearOp(termClosed.tag,1)&&termClosed.recycles===1&&near(termClosed.y,termTargetY-D)&&termClosed.aria==="false"&&termClosed.pressed==="false"],
+    ["E5f‴ 終點後不寫 opacity、scrollend 重複不重複回收",writesAfterSameF===writesAtF1&&termRecyclesAfterRepeat===1],
+    ["E5f‴ 終點後立即反向不復活",termReverse.phase==="closed"&&nearOp(termReverse.tag,1)],
     ["E5f″ 互動屬性同側不重寫、跨 .5 才寫",usableSameSide===usableAt25&&usableCrossed>usableSameSide],
     ["E5f″ fadeIntent 統一取樣（跨入1/反向0/同raw不變/再下1/退回清除）",
       intentIn===1&&intentRev===0&&intentSameRaw===0&&intentFwd===1&&intentOut===null],
@@ -1313,6 +1341,58 @@ async function selfTest(){
       near(blurGeo.bgBottom,solidGeo.bgBottom)&&blurH===solidH],
     ["E5f″ 快速開關反轉終點全開再確定關閉",rapidOk&&near(rapidEnd.planeBottom,Bo)&&rapidClosed&&phase==="closed"],
     ["E5f″ A 路徑已移除（無切換鈕/fade-js/settle-phase）",aPathGone]
+  );
+  /* E5f‴ 終點閘門：按住跨1、高速跨終點＋慣性續捲、快速重開、cancel/scrollend 重複、近尾 resize */
+  setOpen(false);window.scrollTo(0,S+500);await frame();
+  setOpen(true);await frame();
+  var holdBase=anchorA,holdRecycleBefore=reserveRecycleCount;
+  document.querySelector(".card").dispatchEvent(new (window.PointerEvent||window.MouseEvent)("pointerdown",{bubbles:true,pointerType:"touch"}));
+  window.scrollTo(0,holdBase+D+T+5);await frame();
+  var holdCross={phase:phase,finger:fingerDown,recycles:reserveRecycleCount-holdRecycleBefore,
+    aria:document.getElementById("filter-btn").getAttribute("aria-expanded"),y:window.scrollY};
+  var holdWrites=fadeWriteCount;
+  document.dispatchEvent(new (window.PointerEvent||window.MouseEvent)("pointercancel",{bubbles:true,pointerType:"touch"}));
+  window.dispatchEvent(new Event("scrollend"));await frame();
+  dispatchTouch("touchend");window.dispatchEvent(new Event("scrollend"));await frame();
+  var holdRepeat={phase:phase,recycles:reserveRecycleCount-holdRecycleBefore,writes:fadeWriteCount-holdWrites};
+  window.scrollTo(0,window.scrollY-100);await frame();
+  var holdReverse={phase:phase,tag:tagOpacity()};
+  document.getElementById("filter-btn").click();
+  var holdReopen=await waitPhase("open");
+  var holdRecyclesAfterReopen=reserveRecycleCount-holdRecycleBefore;
+  /* 高速一跳跨終點，之後續捲模擬慣性：列表照常移動、不復活、不重複回收 */
+  var fastBase=anchorA,fastRecycleBefore=reserveRecycleCount;
+  window.scrollTo(0,fastBase+D+T+200);await frame();
+  var fastClosed={phase:phase,y:window.scrollY,recycles:reserveRecycleCount-fastRecycleBefore};
+  var fastWrites=fadeWriteCount;
+  window.scrollTo(0,window.scrollY+100);await frame();
+  window.scrollTo(0,window.scrollY+100);await frame();
+  var fastInertia={phase:phase,y:window.scrollY,recycles:reserveRecycleCount-fastRecycleBefore,
+    writes:fadeWriteCount-fastWrites,tag:tagOpacity()};
+  /* 近尾 resize：f=.75 時 resize 不關；即使錨點變動使位置在終點外，resize 本身不作結束訊號，
+     下一筆真實 scroll 才關 */
+  setOpen(false);window.scrollTo(0,S+500);await frame();
+  setOpen(true);await frame();
+  window.scrollTo(0,anchorA+D+39);await frame();
+  window.dispatchEvent(new Event("resize"));await sleep(200);
+  var tailResize1={phase:phase,f:fNow()};
+  anchorA-=20; /* 模擬 resize 後幾何使現位置已在終點外 */
+  window.dispatchEvent(new Event("resize"));await sleep(200);
+  var tailResize2={phase:phase};
+  window.scrollTo(0,window.scrollY+1);await frame();
+  var tailResizeScroll={phase:phase};
+  lines.push("E5f‴ holdCross="+JSON.stringify(holdCross)+" repeat="+JSON.stringify(holdRepeat)+
+    " fast="+JSON.stringify(fastClosed)+" inertia="+JSON.stringify(fastInertia)+
+    " tailResize="+JSON.stringify(tailResize1)+"/"+tailResize2.phase+"->"+tailResizeScroll.phase);
+  checks.push(
+    ["E5f‴ 按住跨 f=1 不等放手即正式關閉",holdCross.phase==="closed"&&holdCross.finger&&holdCross.recycles===1&&holdCross.aria==="false"&&near(holdCross.y,holdBase+D+T+5-D)],
+    ["E5f‴ cancel／touchend／scrollend 重複不重複回收、不寫 opacity",holdRepeat.phase==="closed"&&holdRepeat.recycles===1&&holdRepeat.writes===0],
+    ["E5f‴ 按住跨終點後反向不復活",holdReverse.phase==="closed"&&nearOp(holdReverse.tag,1)],
+    ["E5f‴ 終點關閉後快速重開不重複回收",holdReopen&&holdRecyclesAfterReopen===1],
+    ["E5f‴ 高速跨終點即關閉、回收一次",fastClosed.phase==="closed"&&fastClosed.recycles===1&&near(fastClosed.y,fastBase+D+T+200-D)],
+    ["E5f‴ 慣性續捲列表照常移動、不復活不重複回收",fastInertia.phase==="closed"&&near(fastInertia.y,fastClosed.y+200)&&fastInertia.recycles===1&&fastInertia.writes===0&&nearOp(fastInertia.tag,1)],
+    ["E5f‴ 近尾 resize 不作結束訊號",tailResize1.phase==="open"&&near(tailResize1.f,0.75)&&tailResize2.phase==="open"],
+    ["E5f‴ resize 後下一真實 scroll 跨終點即關閉",tailResizeScroll.phase==="closed"]
   );
   setOpen(false);window.scrollTo(0,0);await frame();
   prearmEnabled=true;
