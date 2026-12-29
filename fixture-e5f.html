@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5f‴ 頁尾排查（tail trace）</title>
+<title>篩選面板 fixture E5f‴ 頁尾排查（tail trace 原地複製）</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -100,12 +100,21 @@
   .log{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));
     z-index:20;background:rgba(46,42,36,.94);color:#f3ead9;border-radius:12px;
     padding:9px 13px;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;max-height:52vh;overflow:auto}
+  /* tail trace 原地停止：只在 trace 開啟／已凍結時出現，固定在視口右下，
+     頁尾重現後不必捲回頁首（捲動會改 anchor／phase／inner 並覆蓋證據）。 */
+  .diag-fixed{position:fixed;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));
+    z-index:30;border:1px solid var(--accent);background:var(--accent);color:#fff;
+    border-radius:999px;padding:11px 16px;font-size:15px;font-weight:600;
+    box-shadow:0 4px 18px rgba(46,42,36,.28)}
+  .diag-fixed[hidden]{display:none}
+  #btn-download-diag{right:auto;left:12px;background:var(--card);color:var(--ink);
+    border-color:var(--line);font-weight:500}
 </style>
 </head>
 <body>
 <header>
-  <h1>E5f‴ 頁尾排查（tail trace）</h1>
-  <p>E5f‴ 一般終點關閉真機通過；頁尾開啟最多收至 c=D、f=0 是 reserve 只增加 D 行程的現行設計，不強制關閉、不加 spacer。待排查的是面板底緣以下空白與亂跳（橘線與共用背景底線疑似分離）。本版不改幾何，只加真正的頁尾自測序列與診斷模式限定的 tail trace。真機步驟：先按「tail trace 開」，捲到最底按「篩選」開啟，捲至新底、反向、再按按鈕關閉；重現後不要先關面板，按「複製 tail trace」貼回。trace 開啟時逐幀量 rect，只在排查時開。正式版 v423 不動，整合暫緩。</p>
+  <h1>E5f‴ 頁尾排查（tail trace 原地複製）</h1>
+  <p>E5f‴ 一般終點關閉真機通過；頁尾開啟最多收至 c=D、f=0 是 reserve 只增加 D 行程的現行設計，不強制關閉、不加 spacer。待排查的是面板底緣以下空白與亂跳（橘線與共用背景底線疑似分離）。本版不改幾何，只修 trace 原地停止複製與兩個自測寫法。真機步驟：先按「tail trace 開」（右下會出現固定按鈕），捲到最底按「篩選」開啟，捲至新底、反向、再按按鈕關閉；重現後不要捲回頁首、不要先關面板，直接按右下「停止並複製 trace」貼回（先凍結 ring、停 sampler 再複製；也可按左下「下載 JSONL」）。trace 開啟時逐幀量 rect，只在排查時開。正式版 v423 不動，整合暫緩。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -135,6 +144,8 @@
 </div>
 <div class="reserve" id="reserve"></div>
 <main id="list"></main>
+<button type="button" class="diag-fixed" id="btn-download-diag" hidden>下載 JSONL</button>
+<button type="button" class="diag-fixed" id="btn-stop-copy-diag" hidden>停止並複製 trace</button>
 <div class="log" id="log">未開啟。按「開啟面板」看 q 推擠，或「跑閘門自測」自動量 rect。</div>
 <script>
 "use strict";
@@ -159,7 +170,7 @@ var shell=document.getElementById("shell"),sentinel=document.getElementById("sen
    半收合關閉 bRel 由 Bo-c 起跑、R 由 D 起跑、u 由 1 起跑，同段同源到 Bc/0/0，
    不做 scrollBy 補償；快速反轉由當前 qState 接續新段。 */
 var phase="closed",qState={bRel:Bc,R:0,u:0},qAnim=null,qGen=0,qFrames=[];
-var diagOn=false,diagRing=[],DIAG_MAX=1200,diagSeq=0,diagPaused=false,diagFrameId=0,lastTailSig="",lastTailAt=0;
+var diagOn=false,diagRing=[],DIAG_MAX=1200,diagSeq=0,diagPaused=false,diagFrozen=false,diagFrameId=0,lastTailSig="",lastTailAt=0;
 var innerMode=false,innerK=0,innerN=0,prearmTimer=0,prearmEnabled=true,fingerDown=false,lastScrollAt=0,enterCount=0,exitCount=0;
 /* E5f fade/settle 狀態：fDisplay 非 null 表示 settle 動畫接管 opacity；
    settleArmed 只由真放手／wheel／鍵盤捲動武裝，程式 scrollTo 與 resize 不武裝，
@@ -186,12 +197,24 @@ function diagSnapshot(){
   var pr=plane.getBoundingClientRect(),bg=sharedBg.getBoundingClientRect(),
       sr=shell.getBoundingClientRect(),wr=win.getBoundingClientRect(),
       card=document.querySelector(".card"),cr=card?card.getBoundingClientRect():null,
+      se=document.scrollingElement||document.documentElement,
       scrollH=document.documentElement.scrollHeight,
-      maxYCalc=Math.max(0,scrollH-window.innerHeight),y=window.scrollY;
+      maxYCalc=Math.max(0,scrollH-window.innerHeight),y=window.scrollY,
+      visCard=null,visRect=null,cards=document.querySelectorAll(".card");
+  for(var ci=0;ci<cards.length;ci++){
+    var vr=cards[ci].getBoundingClientRect();
+    if(vr.bottom>0&&vr.top<window.innerHeight){visCard=cards[ci];visRect=vr;break;}
+  }
   return{rangeA:shell.style.getPropertyValue("--a"),rangeAEnd:shell.style.getPropertyValue("--a-end"),
     rangeSa:shell.style.getPropertyValue("--sa"),rangeSaEnd:shell.style.getPropertyValue("--sa-end"),
     scrollH:scrollH,maxYCalc:maxYCalc,tailRemain:r1(maxYCalc-y),
     clientH:document.documentElement.clientHeight,
+    seClientH:se.clientHeight,seScrollH:se.scrollHeight,seScrollTop:r1(se.scrollTop),
+    effY:r1(effY(y)),effYCalc:r1(Math.max(0,Math.min(maxYCalc,y))),
+    visibleCardId:visCard?(visCard.dataset.cardId||visCard.id||null):null,
+    visibleCardTop:visRect?r1(visRect.top):null,
+    visibleCardBottom:visRect?r1(visRect.bottom):null,
+    visibleCardH:visRect?r1(visRect.height):null,
     vvScale:window.visualViewport?window.visualViewport.scale:null,
     shellTop:r1(sr.top),winTop:r1(wr.top),
     planeTop:r1(pr.top),planeBottom:r1(pr.bottom),planeH:r1(pr.height),
@@ -269,7 +292,7 @@ groups.forEach(function(g){
 });
 var list=document.getElementById("list");
 for(var i=1;i<=40;i++){
-  var d=document.createElement("div");d.className="card";
+  var d=document.createElement("div");d.className="card";d.id="card-"+i;d.dataset.cardId=String(i);
   d.innerHTML="<h3>合成食譜 "+i+"</h3><p>列表卡片，量交界同速用。</p>";list.appendChild(d);
 }
 function writeRange(why){
@@ -761,23 +784,67 @@ function setBgBlur(on){
 document.getElementById("btn-bg").addEventListener("click",function(){
   setBgBlur(!document.body.classList.contains("bg-blur"));
 });
+function syncDiagUi(){
+  var b=document.getElementById("btn-diag");
+  b.setAttribute("aria-pressed",String(diagOn));
+  b.textContent=!diagOn?"tail trace 關":(diagFrozen?"tail trace 已停止（按此繼續）":"tail trace 開");
+  var stop=document.getElementById("btn-stop-copy-diag");
+  stop.hidden=!diagOn;
+  stop.textContent=diagFrozen?"已停止，重新複製 trace":"停止並複製 trace";
+  document.getElementById("btn-download-diag").hidden=!diagOn;
+}
+function freezeDiag(){
+  /* 原地停止：同步凍結 ring 並取消 sampler，之後才複製／下載，
+     await clipboard 期間不再有新筆覆蓋或混入。 */
+  diagFrozen=true;diagPaused=true;
+  if(diagFrameId){cancelAnimationFrame(diagFrameId);diagFrameId=0;}
+  syncDiagUi();
+  return diagRing.slice();
+}
+function diagText(rows){
+  var head={fixture:"E5fppp-tail-trace-inplace-copy",ua:navigator.userAgent,diagOn:diagOn,
+    frozen:diagFrozen,count:rows.length,SEARCH_H:SEARCH_H,TAG_H:TAG_H,D:D,T:T,
+    note:"pre* = handler 執行前；其餘 = 執行後。dev=bgBottom-planeBottom：dev≠0 是 DOM 幾何分離，dev≈0 但畫面分離是呈現層。比 planeAnims/bgAnims prog 是否同步、maxY 與 maxYCalc／effY 是否一致、inner/k 是否在 resize 被交出、reserve 與 tailRemain、visibleCard 位移。"};
+  return JSON.stringify(head)+"\n"+rows.map(function(r){return JSON.stringify(r);}).join("\n")+"\n";
+}
+async function copyDiagInPlace(){
+  var rows=freezeDiag(),text=diagText(rows);
+  try{await navigator.clipboard.writeText(text);
+    log.textContent="已停止並複製 tail trace "+rows.length+" 筆（ring 已凍結）。貼回對話即可；不必捲回頁首。";}
+  catch(e){
+    log.textContent="已停止 tail trace "+rows.length+" 筆（ring 已凍結），但複製失敗。請按左下「下載 JSONL」保存後貼回。";
+  }
+}
+function downloadDiagJsonl(){
+  var rows=freezeDiag(),text=diagText(rows);
+  var blob=new Blob([text],{type:"application/x-ndjson"});
+  var url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="cookbook-e5f-tail-trace.jsonl";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  log.textContent="已停止 tail trace "+rows.length+" 筆並下載 JSONL（ring 已凍結）。";
+}
 document.getElementById("btn-diag").addEventListener("click",function(){
-  diagOn=!diagOn;this.setAttribute("aria-pressed",String(diagOn));
-  this.textContent=diagOn?"tail trace 開":"tail trace 關";
+  if(diagOn&&diagFrozen){
+    /* 已凍結證據後明確按此才繼續記錄；不自動恢復。 */
+    diagFrozen=false;diagPaused=false;lastTailSig="";syncDiagUi();diagRec("diag-resume");
+    if(!diagFrameId)diagFrameId=requestAnimationFrame(diagFrameLoop);
+    return;
+  }
+  diagOn=!diagOn;diagFrozen=false;diagPaused=false;syncDiagUi();
   if(diagOn){lastTailSig="";diagRec("diag-on");
     if(!diagFrameId)diagFrameId=requestAnimationFrame(diagFrameLoop);}
   else if(diagFrameId){cancelAnimationFrame(diagFrameId);diagFrameId=0;}
 });
 document.getElementById("btn-clear-diag").addEventListener("click",function(){
-  diagRing=[];diagSeq=0;log.textContent="tail trace 已清除（"+(diagOn?"開":"關")+"）。重現後按「複製 tail trace」。";
+  diagRing=[];diagSeq=0;diagFrozen=false;diagPaused=false;lastTailSig="";syncDiagUi();
+  if(diagOn&&!diagFrameId)diagFrameId=requestAnimationFrame(diagFrameLoop);
+  log.textContent="tail trace 已清除（"+(diagOn?"開":"關")+"）。重現後按右下「停止並複製 trace」。";
 });
-document.getElementById("btn-copy-diag").addEventListener("click",async function(){
-  var head={fixture:"E5fppp-tail-trace",ua:navigator.userAgent,diagOn:diagOn,count:diagRing.length,
-    SEARCH_H:SEARCH_H,TAG_H:TAG_H,D:D,T:T,note:"pre* = handler 執行前；其餘 = 執行後。dev=bgBottom-planeBottom：dev≠0 是 DOM 幾何分離，dev≈0 但畫面分離是呈現層。比 planeAnims/bgAnims prog 是否同步、maxY 與 maxYCalc 是否一致、inner/k 是否在 resize 被交出、reserve 與 tailRemain。"};
-  var text=JSON.stringify(head)+"\n"+diagRing.map(function(r){return JSON.stringify(r);}).join("\n");
-  try{await navigator.clipboard.writeText(text);log.textContent="已複製 tail trace "+diagRing.length+" 筆。貼回對話即可。";}
-  catch(e){log.textContent=text;}
-});
+document.getElementById("btn-copy-diag").addEventListener("click",copyDiagInPlace);
+document.getElementById("btn-stop-copy-diag").addEventListener("click",copyDiagInPlace);
+document.getElementById("btn-download-diag").addEventListener("click",downloadDiagJsonl);
+syncDiagUi();
 function rects(){
   var w=win.getBoundingClientRect(),p=plane.getBoundingClientRect(),s=shell.getBoundingClientRect();
   var bg=sharedBg.getBoundingClientRect();
@@ -1317,12 +1384,15 @@ async function selfTest(){
   /* 終點後需點按鈕重開，才回到 f=.25 量 usable 快取 */
   document.getElementById("filter-btn").click();
   await waitPhase("open");
-  window.scrollTo(0,anchorA+D+13);await frame();
-  var usableAt25=usableWriteCount;
+  /* 重開後 anchor 已換：f=.25／.75 必須用同一個新 anchor 量，
+     不可混用重開前 abB.base，否則第二點根本沒跨 .5。 */
+  var usableBase=anchorA;
+  window.scrollTo(0,usableBase+D+13);await frame();
+  var usableF25=fNow(),usableAt25=usableWriteCount;
   syncFadeUsable();syncFadeUsable();
   var usableSameSide=usableWriteCount;
-  window.scrollTo(0,abB.base+D+39);await frame();
-  var usableCrossed=usableWriteCount;
+  window.scrollTo(0,usableBase+D+39);await frame();
+  var usableF75=fNow(),usableCrossed=usableWriteCount;
   var intentSaved={A:anchorA,min:minEff,prev:prevY,raw:prevRaw,S:stickyS,max:maxY,
     intent:fadeIntent,acc:fadeIntentAcc,phase:phase};
   anchorA=1000;minEff=1000;prevY=1000;prevRaw=1000;stickyS=300;maxY=5000;
@@ -1350,7 +1420,8 @@ async function selfTest(){
   window.scrollTo(0,anchorA+D+26);await frame();
   var qFadeAgain={f:fNow(),panel:panelOpacity(),tag:tagOpacity(),bottom:plane.getBoundingClientRect().bottom};
   lines.push("E5f″ writes f=1區間 "+writesAtF1+"->"+writesAfterSameF+
-    " usable "+usableAt25+"/"+usableSameSide+"/"+usableCrossed+
+    " usable f="+usableF25.toFixed(2)+"->"+usableF75.toFixed(2)+" writes "+
+    usableAt25+"/"+usableSameSide+"/"+usableCrossed+
     " intent in/rev/same/fwd/out="+[intentIn,intentRev,intentSameRaw,intentFwd,intentOut].join("/")+
     " kNeg="+Math.round(kNegFade)+" qFade panel/tag="+qFadeAgain.panel.toFixed(2)+"/"+qFadeAgain.tag.toFixed(2));
   function mono(pts){
@@ -1369,7 +1440,7 @@ async function selfTest(){
     ["E5f‴ 跨 f=1 即正式關閉（reserve0、aria 同步、回收一次、y 補償 -D）",termClosed.phase==="closed"&&near(termClosed.reserve,0)&&nearOp(termClosed.tag,1)&&termClosed.recycles===1&&near(termClosed.y,termTargetY-D)&&termClosed.aria==="false"&&termClosed.pressed==="false"],
     ["E5f‴ 終點後不寫 opacity、scrollend 重複不重複回收",writesAfterSameF===writesAtF1&&termRecyclesAfterRepeat===1],
     ["E5f‴ 終點後立即反向不復活",termReverse.phase==="closed"&&nearOp(termReverse.tag,1)],
-    ["E5f″ 互動屬性同側不重寫、跨 .5 才寫",usableSameSide===usableAt25&&usableCrossed>usableSameSide],
+    ["E5f″ 互動屬性同 anchor 同側不重寫、跨 .5 才寫",nearOp(usableF25,0.25)&&nearOp(usableF75,0.75)&&usableSameSide===usableAt25&&usableCrossed>usableSameSide],
     ["E5f″ fadeIntent 統一取樣（跨入1/反向0/同raw不變/再下1/退回清除）",
       intentIn===1&&intentRev===0&&intentSameRaw===0&&intentFwd===1&&intentOut===null],
     ["E5f″ k<0 進淡出 f=.5 兩者0、底邊 Bc",near(kNegFade,-100)&&nearOp(kNegPt.f,0.5)&&
@@ -1491,18 +1562,27 @@ async function selfTest(){
     bg:sharedBg.getBoundingClientRect().bottom};
   tailScrollDev=Math.max(tailScrollDev,Math.abs(tailReverse.bg-tailReverse.B));
   window.scrollTo(0,document.documentElement.scrollHeight);await frame();
-  var tailCloseDev=0,tailCloseGapDev=0;
+  var tailCloseDev=0,tailCloseGapDev=0,tailCloseSamples=0;
   document.getElementById("filter-btn").click();
   tailGuard=0;
   while(tailGuard++<240){
     await new Promise(function(res){requestAnimationFrame(res);});
+    /* 只量 q-closing 過渡幀；phase=closed 後 plane 已隱藏（rect 歸零），
+       再拿 plane.bottom 算 dev 會得到假的 108px 分離。 */
+    if(phase==="closed")break;
+    tailCloseSamples++;
     tailCloseDev=Math.max(tailCloseDev,Math.abs(sharedBg.getBoundingClientRect().bottom-plane.getBoundingClientRect().bottom));
     tailCloseGapDev=Math.max(tailCloseGapDev,Math.abs((cardTop()-plane.getBoundingClientRect().bottom)-tailGap0));
-    if(phase==="closed")break;
   }
   await frame();
+  var tailPlaneRect=plane.getBoundingClientRect(),
+      tailMaxYCalc=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
   var tailClosed={phase:phase,reserve:reserveEl.offsetHeight,y:window.scrollY,
     bg:sharedBg.getBoundingClientRect().bottom,tag:tagOpacity(),
+    planeVisible:getComputedStyle(win).display!=="none"&&tailPlaneRect.height>0,
+    cardGap:cardTop()-sharedBg.getBoundingClientRect().bottom,
+    maxYCalc:tailMaxYCalc,
+    yClampDev:window.scrollY-Math.max(0,Math.min(tailMaxYCalc,window.scrollY)),
     scrollH:document.documentElement.scrollHeight,
     aria:document.getElementById("filter-btn").getAttribute("aria-expanded"),
     pressed:document.getElementById("btn-open").getAttribute("aria-pressed")};
@@ -1517,13 +1597,31 @@ async function selfTest(){
     ["tail 捲至新底 c=D、f=0、phase open、B=bg=108（不強制關閉）",tailBottom.phase==="open"&&near(tailBottom.c,D)&&near(tailBottom.f,0)&&near(tailBottom.B,Bc)&&near(tailBottom.bg,Bc)&&Math.abs(tailBottom.remain)<=2],
     ["tail 下捲過程 B/bg 不分離、卡 gap 不跳",tailScrollDev<=2&&tailScrollGapDev<=2],
     ["tail 反向 100 B=bg=208、c=D-100",tailReverse.phase==="open"&&near(tailReverse.B,Bc+100)&&near(tailReverse.bg,Bc+100)&&near(tailReverse.c,D-100)],
-    ["tail 按鈕關閉過渡 B/bg 不分離、卡 gap 不跳",tailCloseDev<=2&&tailCloseGapDev<=2],
-    ["tail 按鈕關閉確定回收 reserve=0、aria 同步、標籤恢復、scrollH 復原",tailClosed.phase==="closed"&&near(tailClosed.reserve,0)&&tailClosed.aria==="false"&&tailClosed.pressed==="false"&&nearOp(tailClosed.tag,1)&&near(tailClosed.scrollH,tailClosedH)],
-    ["tail trace snapshot 欄位齊全（range/maxY/viewport/底邊/anim/inner/k/reserve）",
+    ["tail 按鈕關閉過渡（closed 前）B/bg 不分離、卡 gap 不跳",tailCloseSamples>0&&tailCloseDev<=2&&tailCloseGapDev<=2],
+    ["tail 按鈕關閉確定回收 reserve=0、bg=108、plane 不可見、卡 gap 不跳、y 合法 clamp、aria 同步、標籤恢復、scrollH 復原",tailClosed.phase==="closed"&&near(tailClosed.reserve,0)&&near(tailClosed.bg,Bc)&&!tailClosed.planeVisible&&Math.abs(tailClosed.cardGap-tailGap0)<=2&&Math.abs(tailClosed.yClampDev)<=2&&tailClosed.aria==="false"&&tailClosed.pressed==="false"&&nearOp(tailClosed.tag,1)&&near(tailClosed.scrollH,tailClosedH)],
+    ["tail trace snapshot 欄位齊全（range/maxY/effY/viewport/scrollingElement/可見卡/底邊/anim/inner/k/reserve）",
       !!tailSnap.rangeA&&tailSnap.maxYCalc>0&&tailSnap.clientH>0&&
+      tailSnap.seClientH>0&&tailSnap.seScrollH>0&&tailSnap.effY!=null&&tailSnap.effYCalc!=null&&
+      tailSnap.visibleCardId!=null&&tailSnap.visibleCardTop!=null&&tailSnap.visibleCardBottom!=null&&
       Math.abs(tailSnap.dev)<=2&&Array.isArray(tailSnap.planeAnims)&&Array.isArray(tailSnap.bgAnims)&&
       tailSnap.reserve===D&&tailSnap.tailRemain!=null]
   );
+  /* 原地停止閘門：fixed 按鈕只在 trace 開時出現；freeze 後 sampler 停、
+     ring 不再被 diagRec 追加（保存／還原使用者既有 trace，不污染）。 */
+  var diagSaved={on:diagOn,frozen:diagFrozen,paused:diagPaused,ring:diagRing,seq:diagSeq};
+  diagOn=true;diagFrozen=false;diagPaused=false;diagRing=[{n:1,type:"selftest-sentinel"}];diagSeq=1;
+  syncDiagUi();
+  var stopBtn=document.getElementById("btn-stop-copy-diag"),
+      dlBtn=document.getElementById("btn-download-diag"),
+      stopVisible=!stopBtn.hidden&&getComputedStyle(stopBtn).position==="fixed"&&!dlBtn.hidden;
+  var frozenRows=freezeDiag(),frozenLen=diagRing.length;
+  diagRec("selftest-after-freeze");
+  var freezeOk=diagFrozen&&diagPaused&&diagFrameId===0&&frozenRows.length===1&&
+    diagRing.length===frozenLen&&stopBtn.textContent.indexOf("已停止")===0;
+  diagOn=diagSaved.on;diagFrozen=diagSaved.frozen;diagPaused=diagSaved.paused;
+  diagRing=diagSaved.ring;diagSeq=diagSaved.seq;syncDiagUi();
+  if(diagOn&&!diagFrozen&&!diagFrameId)diagFrameId=requestAnimationFrame(diagFrameLoop);
+  checks.push(["tail trace 原地停止按鈕 fixed 顯示、freeze 停 sampler 且 ring 不再追加",stopVisible&&freezeOk]);
   setOpen(false);window.scrollTo(0,0);await frame();
   prearmEnabled=true;
   checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
