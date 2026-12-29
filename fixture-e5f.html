@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5g 單一幾何 owner B A/B</title>
+<title>篩選面板 fixture E5g′ 單一幾何 owner B 命中修正</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -125,7 +125,7 @@
 </head>
 <body class="geom-b">
 <header>
-  <h1>E5g 單一幾何 owner B A/B</h1>
+  <h1>E5g′ 單一幾何 owner B 命中修正</h1>
   <p>A＝e335a6d 雙 SDA（plane transform＋背景 height）凍結對照；B＝單一幾何 owner：motion-frame 高度 SDA 是唯一底邊，背景罩滿 frame、clip-window 貼 frame 底、plane 固定高由底邊錨定，移除 plane transform SDA。不改 shell 高度、reserve、搜尋／標籤層與列表原生捲動，不逐幀 JS 補償；保留 signed-k、inner、B opacity、f=1 即關閉與 maxY 修正。預設 B。桌面閘門後真機：Safari 大網址列捲最底開篩選、捲到底收合網址列停住看橘／灰底線與卡片，A/B 同行程。正式版 v423 不動。</p>
 </header>
 <div class="controls">
@@ -146,13 +146,16 @@
 </div>
 <div class="sentinel" id="sentinel" aria-hidden="true"></div>
 <div class="shell" id="shell">
+  <!-- E5g′：搜尋／標籤是 motion-frame 的固定 sibling，不包進 pointer-events:none 的 frame，
+       避免 B closed 時篩選按鈕繼承 none 點不開（桌面 138/138 漏掉使用者入口）。
+       frame 只承載 shared-bg＋clip-window/plane 單一幾何；search z3、tag z2 在 frame z1 之上。 -->
   <div class="motion-frame" id="motion-frame"><div class="shared-bg" id="shared-bg" aria-hidden="true"></div>
+  <div class="clip-window" id="clip-window"><div class="plane" id="plane"><div class="inner-mask" id="inner-mask"><div class="inner-sheet" id="plane-content"></div></div><div class="vline"></div></div></div></div>
   <div class="search-row">
     <div class="search-box">搜尋食譜</div>
     <button class="filter-btn" id="filter-btn" aria-expanded="false">篩選</button>
   </div>
   <div class="tag-row" id="tag-row"></div>
-  <div class="clip-window" id="clip-window"><div class="plane" id="plane"><div class="inner-mask" id="inner-mask"><div class="inner-sheet" id="plane-content"></div></div><div class="vline"></div></div></div></div>
   <div class="cline" aria-hidden="true"></div>
 </div>
 <div class="reserve" id="reserve"></div>
@@ -1805,7 +1808,74 @@ async function selfTest(){
   checks.push(["tail trace 原地停止按鈕 fixed 顯示、freeze 停 sampler 且 ring 不再追加",stopVisible&&freezeOk]);
   /* E5g B 單一幾何 owner：frame height SDA 唯一底邊，plane 無 transform SDA，
      半收／收滿／blur 下 plane=bg=frame 底；模擬工具列 maxY 縮 40 不分離。 */
-  setGeomB(true);window.scrollTo(0,S+600);await frame();setOpen(true);await frame();
+  /* E5g′ 真實命中閘門：elementFromPoint 取中心命中元素再 click 命中元素本身，
+     不用 setOpen/dispatchEvent 冒充使用者入口。B closed 中段／頁尾篩選鈕、
+     搜尋框、標籤 chip、列表空白區；open chip 命中；半收合按鈕關閉。 */
+  function hitCenter(el){var r=el.getBoundingClientRect();
+    return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);}
+  function hitName(el){return el?(el.id||el.className||el.tagName):"null";}
+  setGeomB(true);setOpen(false);window.scrollTo(0,S+600);await frame();
+  var fbEl=document.getElementById("filter-btn"),sbEl=document.querySelector(".search-box"),
+      tagChipEl=tagRowEl.querySelector(".chip");
+  var hitFbMid=hitCenter(fbEl),hitSbMid=hitCenter(sbEl),hitTagMid=hitCenter(tagChipEl);
+  var listPtY=Math.min(window.innerHeight-60,Bc+120);
+  var hitListMid=document.elementFromPoint(window.innerWidth/2,listPtY);
+  hitFbMid.click();var bHitOpenMid=await waitPhase("open");
+  var planeChipEl=pc.querySelector(".chip"),hitChipB=hitCenter(planeChipEl);
+  var chipWasOn=planeChipEl.classList.contains("on");
+  if(hitChipB)hitChipB.click();
+  var chipToggled=planeChipEl.classList.contains("on")!==chipWasOn;
+  if(hitChipB)hitChipB.click(); /* 還原 */
+  window.scrollTo(0,anchorA+100);await frame(); /* 半收合 */
+  var hitFbHalf=hitCenter(fbEl);hitFbHalf.click();
+  var bHitCloseHalf=await waitPhase("closed");
+  /* B 頁尾真實序列：最底命中篩選鈕開啟→新底→反向→命中按鈕關閉 */
+  window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  var bTailY=window.scrollY,hitFbTail=hitCenter(fbEl);
+  hitFbTail.click();var bTailOpened=await waitPhase("open");await frame();
+  var bTailOpen={A:anchorA,B:plane.getBoundingClientRect().bottom,bg:sharedBg.getBoundingClientRect().bottom,
+    frame:motionFrame.getBoundingClientRect().bottom,reserve:reserveEl.offsetHeight};
+  window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  var bTailBottom={c:cGeomNow(),f:fNow(),phase:phase,B:plane.getBoundingClientRect().bottom,
+    bg:sharedBg.getBoundingClientRect().bottom,frame:motionFrame.getBoundingClientRect().bottom};
+  window.scrollTo(0,window.scrollY-100);await frame();
+  var bTailRev={c:cGeomNow(),B:plane.getBoundingClientRect().bottom,bg:sharedBg.getBoundingClientRect().bottom};
+  window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  hitCenter(fbEl).click();var bTailClosed=await waitPhase("closed");await frame();
+  var bTailClose={reserve:reserveEl.offsetHeight,bg:sharedBg.getBoundingClientRect().bottom,
+    aria:fbEl.getAttribute("aria-expanded")};
+  /* B inner＋f=1：中段命中開啟，半收 enterInner 量 mask 底，退出後捲跨終點即關 */
+  window.scrollTo(0,S+600);await frame();hitCenter(fbEl).click();
+  var bQOpen=await waitPhase("open");
+  window.scrollTo(0,anchorA+100);await frame();enterInner("selftest-b");await frame();
+  var bInner={mode:innerMode,maskBottom:mask.getBoundingClientRect().bottom,
+    planeBottom:plane.getBoundingClientRect().bottom};
+  if(innerMode)exitInner(null,"selftest-b");
+  var bRecycleBefore=reserveRecycleCount;
+  window.scrollTo(0,anchorA+D+T+5);await frame();
+  var bFadeClose={phase:phase,recycles:reserveRecycleCount-bRecycleBefore,tag:tagOpacity()};
+  lines.push("E5g′ hit fbMid="+hitName(hitFbMid)+" sb="+hitName(hitSbMid)+" tag="+hitName(hitTagMid)+
+    " list="+hitName(hitListMid)+" chip="+hitName(hitChipB)+" fbTail="+hitName(hitFbTail)+
+    " bTailOpen="+JSON.stringify(bTailOpen)+" bTailBottom="+JSON.stringify(bTailBottom)+
+    " bInner="+JSON.stringify(bInner)+" bFadeClose="+JSON.stringify(bFadeClose)+
+    " viewport+40 未測（桌面不能真改 viewport，不以數字注入冒充）");
+  checks.push(
+    ["E5g′ B closed 中段篩選鈕中心命中 filter-btn 且點擊開啟",hitFbMid===fbEl&&bHitOpenMid],
+    ["E5g′ B 搜尋框／標籤 chip 中心命中自身",hitSbMid===sbEl&&hitTagMid===tagChipEl],
+    ["E5g′ B 列表空白區不被 frame/窗攔截",!!hitListMid&&hitListMid!==shell&&hitListMid!==motionFrame&&hitListMid!==win&&hitListMid!==sharedBg],
+    ["E5g′ B open chip 中心命中並切換",hitChipB===planeChipEl&&chipToggled],
+    ["E5g′ B 半收合篩選鈕命中並確定關閉",hitFbHalf===fbEl&&bHitCloseHalf],
+    ["E5g′ B 頁尾篩選鈕命中開啟 A=舊底、plane=bg=frame=321、reserve=D",
+      hitFbTail===fbEl&&bTailOpened&&near(bTailOpen.A,bTailY)&&near(bTailOpen.B,Bo)&&near(bTailOpen.bg,Bo)&&near(bTailOpen.frame,Bo)&&near(bTailOpen.reserve,D)],
+    ["E5g′ B 頁尾新底 c=D f=0 不強制關閉、底邊一致；反向 c=D-100 底=208",
+      bTailBottom.phase==="open"&&near(bTailBottom.c,D)&&near(bTailBottom.f,0)&&near(bTailBottom.B,Bc)&&near(bTailBottom.bg,Bc)&&near(bTailBottom.frame,Bc)&&near(bTailRev.c,D-100)&&near(bTailRev.B,Bc+100)&&near(bTailRev.bg,Bc+100)],
+    ["E5g′ B 頁尾按鈕關閉 reserve=0、bg=108、aria 同步",
+      bTailClosed&&near(bTailClose.reserve,0)&&near(bTailClose.bg,Bc)&&bTailClose.aria==="false"],
+    ["E5g′ B q 命中開啟、inner mask 底=plane 底",bQOpen&&bInner.mode&&near(bInner.maskBottom,bInner.planeBottom)],
+    ["E5g′ B f=1 即正式關閉、reserve 只回收一次、標籤恢復",
+      bFadeClose.phase==="closed"&&bFadeClose.recycles===1&&nearOp(bFadeClose.tag,1)]
+  );
+  window.scrollTo(0,S+600);await frame();setOpen(true);await frame();
   var bOpen=rects(),bFrameB=motionFrame.getBoundingClientRect().bottom,
       bPlaneAnims=plane.getAnimations().length,bBgAnims=sharedBg.getAnimations().length,
       bFrameAnims=motionFrame.getAnimations().length;
