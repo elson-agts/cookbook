@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5g‴ 逐幀量測＋A 對照</title>
+<title>篩選面板 fixture E5g⁗ 診斷量測修正</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -127,8 +127,8 @@
 </head>
 <body class="geom-b">
 <header>
-  <h1>E5g‴ 逐幀量測＋A 對照</h1>
-  <p>A＝e335a6d 雙 SDA（plane transform＋背景 height）凍結對照；B＝單一幾何 owner：motion-frame 高度 SDA 是唯一底邊，背景罩滿 frame、clip-window 貼 frame 底、plane 固定高由底邊錨定，移除 plane transform SDA。不改 shell 高度、reserve、搜尋／標籤層與列表原生捲動，不逐幀 JS 補償；保留 signed-k、inner、B opacity、f=1 即關閉與 maxY 修正。預設 B。桌面閘門後真機：Safari 大網址列捲最底開篩選、捲到底收合網址列停住看橘／灰底線與卡片，A/B 同行程。正式版 v423 不動。E5g‴ 不改幾何：逐幀量測補時間戳、q、固定卡 gap 與 handoff，快速反轉步距以幀間隔正規化（掉幀的正當位移與真跳躍分開判讀，不放寬固定閾值）；半收合頁尾關閉同行程跑 A/B 對照，判定卡片相對背景漂移是原有問題還是 B 回歸。外捲同步仍待判讀後再議，真機先不測。</p>
+  <h1>E5g⁗ 診斷量測修正</h1>
+  <p>A＝e335a6d 雙 SDA（plane transform＋背景 height）凍結對照；B＝單一幾何 owner：motion-frame 高度 SDA 是唯一底邊，背景罩滿 frame、clip-window 貼 frame 底、plane 固定高由底邊錨定，移除 plane transform SDA。不改 shell 高度、reserve、搜尋／標籤層與列表原生捲動，不逐幀 JS 補償；保留 signed-k、inner、B opacity、f=1 即關閉與 maxY 修正。預設 B。桌面閘門後真機：Safari 大網址列捲最底開篩選、捲到底收合網址列停住看橘／灰底線與卡片，A/B 同行程。正式版 v423 不動。E5g⁗ 只修診斷量測、不改幾何：每列同一取樣時刻並另記 rAF 時鐘，底邊以可見共用背景為準（隱藏 plane 不計跳躍），記錄 q generation／from／to／dur 與固定可見卡，跨 generation 首幀與 handoff 兩幀納入連續性斷言，完整 rows 與失敗列保留。半收 q-close gap 漂移為 A/B 共同缺陷另列待修；B 外捲同步未復驗，真機先不測、正式版 v423 不動。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -187,7 +187,7 @@ var shell=document.getElementById("shell"),sentinel=document.getElementById("sen
    標籤 opacity=clamp(1-2u)、面板 opacity=clamp(2u-1)，兩段不重疊。
    半收合關閉 bRel 由 Bo-c 起跑、R 由 D 起跑、u 由 1 起跑，同段同源到 Bc/0/0，
    不做 scrollBy 補償；快速反轉由當前 qState 接續新段。 */
-var phase="closed",qState={bRel:Bc,R:0,u:0},qAnim=null,qGen=0,qFrames=[];
+var phase="closed",qState={bRel:Bc,R:0,u:0},qAnim=null,qGen=0,qFrames=[],qMeta=null; /* qMeta 只供診斷量測，不參與幾何 */
 var diagOn=false,diagRing=[],DIAG_MAX=1200,diagSeq=0,diagPaused=false,diagFrozen=false,diagFrameId=0,lastTailSig="",lastTailAt=0;
 var innerMode=false,innerK=0,innerN=0,prearmTimer=0,prearmEnabled=true,fingerDown=false,lastScrollAt=0,enterCount=0,exitCount=0;
 /* E5f fade/settle 狀態：fDisplay 非 null 表示 settle 動畫接管 opacity；
@@ -803,6 +803,9 @@ function startQ(target){
   var dist=Math.max(Math.abs(to.bRel-from.bRel),Math.abs(to.R-from.R),D*Math.abs(to.u-from.u));
   var dur=Math.max(90,Math.min(340,340*dist/D));
   var gen=++qGen,start=null;
+  qMeta={gen:gen,target:target,dur:Math.round(dur*10)/10,
+    from:{bRel:Math.round(from.bRel*10)/10,R:Math.round(from.R*10)/10,u:Math.round(from.u*1000)/1000},
+    to:{bRel:to.bRel,R:to.R,u:to.u}};
   qFrames=[];
   renderQState();
   diagRec(target===1?"q-open-start":"q-close-start",{fromB:from.bRel,fromR:from.R,fromU:from.u,dur:Math.round(dur)});
@@ -1896,20 +1899,52 @@ async function selfTest(){
     ["E5g B 收滿 plane=bg 底=Bc",near(bFull.planeBottom,Bc)&&near(bFull.bgBottom,Bc)],
     ["E5g B maxY 縮40 clamp 後底邊不分離",near(bClamp.planeBottom,bClamp.bgBottom)]
   );
-  /* E5g‴ 逐幀量測＋A 對照：不改幾何。qRow 帶 rAF 時間戳、qState、
-     固定卡 gap（卡 top−bg 底）與 phase；sampleQ 含 q 全程＋交接後兩幀
-     handoff。步距以 dt 正規化：q cubic-out 最大速度約 3*213/340≈1.88px/ms，
-     閘門 2.3px/ms+3——正常 16.7ms 幀上限約 41px（比舊固定 60 更嚴），
-     只有掉幀（dt 變大）才按比例放行，分辨正當位移與真跳躍。 */
-  function qRow(t,cardEl,kind){var r=rects();var ct=cardEl?cardEl.getBoundingClientRect().top:cardTop();
-    return {t:Math.round(t*10)/10,kind:kind||"q",phase:phase,
+  /* E5g⁗ 診斷量測修正：不改幾何。阿點桌面兩輪 150/155，五個 FAIL
+     主要是量測誤判——start 用 performance.now()、後續用 rAF timestamp
+     混用取樣時刻；快速反轉 start 在點擊前記錄 closed 隱藏 plane 的
+     rect=0，下一筆可見 108 被誤判跳躍。本版：每列在同一 qRow 取
+     performance.now() 為 t、另保留 rAF timestamp 為 rafT（動畫時鐘）；
+     步距底邊一律用可見 sharedBg.bottom（B frame 底同位另記），plane
+     只在可見時比較、隱藏 rect 不計；每列記 qGen 與 qMeta 的
+     from/to/dur（prev/next qb、R、u）及固定可見卡 ID，跨 generation
+     首幀直接驗位置連續；dt<=0 不靜默跳過（monoT=false、速度判 FAIL），
+     不放寬容差；handoff 兩幀納入底邊/gap 連續斷言；完整 rows 與
+     failRows 保留輸出，不只 summary。步距 dt 正規化速度閘門維持
+     2.3px/ms（q cubic-out 上限約 1.88，正常幀比舊固定 60 更嚴）。
+     半收 q-close gap 漂移為 A/B 共同缺陷（bRel 與 reserve 行程差 c），
+     另列待修，本版不加 scrollBy/spacer、不改外捲/opacity/inner/maxY。 */
+  function pickVisibleCard(){
+    var bgB=sharedBg.getBoundingClientRect().bottom,best=null,bestTop=Infinity;
+    document.querySelectorAll(".card").forEach(function(c){
+      var top=c.getBoundingClientRect().top;
+      if(top>=bgB-1&&top<window.innerHeight&&top<bestTop){best=c;bestTop=top;}
+    });
+    if(!best)document.querySelectorAll(".card").forEach(function(c){
+      var top=c.getBoundingClientRect().top;
+      if(top>=bgB-1&&top<bestTop){best=c;bestTop=top;}
+    });
+    return best||document.querySelector(".card");
+  }
+  function cardIdOf(c){return c?(c.id||(c.querySelector("h3")||{}).textContent||"card"):null;}
+  function qRow(rafT,cardEl,kind){
+    var t=performance.now(); /* 每列同一取樣時刻；rafT 只是動畫時鐘 */
+    var r=rects(),ct=cardEl.getBoundingClientRect().top;
+    var planeVis=win.getBoundingClientRect().height>0&&
+      getComputedStyle(win).display!=="none";
+    return {t:Math.round(t*100)/100,rafT:rafT==null?null:Math.round(rafT*100)/100,
+    kind:kind||"q",phase:phase,gen:qMeta?qMeta.gen:qGen,
+    qFrom:qMeta?qMeta.from:null,qTo:qMeta?qMeta.to:null,qDur:qMeta?qMeta.dur:null,
     qb:Math.round(qState.bRel*10)/10,qR:Math.round(qState.R*10)/10,qu:Math.round(qState.u*1000)/1000,
-    bottom:r.planeBottom,bg:r.bgBottom,frame:motionFrame.getBoundingClientRect().bottom,shellTop:r.shellTop,
+    bottom:Math.round(r.bgBottom*10)/10,bg:Math.round(r.bgBottom*10)/10,
+    plane:planeVis?Math.round(r.planeBottom*10)/10:null,planeVis:planeVis,
+    frame:Math.round(motionFrame.getBoundingClientRect().bottom*10)/10,shellTop:r.shellTop,
     inlineH:parseFloat(motionFrame.style.height),anim:getComputedStyle(motionFrame).animationName,
-    card:ct,gap:Math.round((ct-r.bgBottom)*10)/10,y:Math.round(window.scrollY*10)/10,
+    cardId:cardIdOf(cardEl),card:Math.round(ct*10)/10,
+    gap:Math.round((ct-r.bgBottom)*10)/10,y:Math.round(window.scrollY*10)/10,
     reserve:reserveEl.offsetHeight};}
   async function sampleQ(cardEl){
-    var rows=[qRow(performance.now(),cardEl,"start")];
+    cardEl=cardEl||pickVisibleCard(); /* 開關前固定可見且貼底邊的卡 */
+    var rows=[qRow(null,cardEl,"start")];
     while(phase.indexOf("q-")===0){
       var t=await new Promise(function(res){requestAnimationFrame(res);});
       if(phase.indexOf("q-")===0)rows.push(qRow(t,cardEl,"q"));
@@ -1921,24 +1956,51 @@ async function selfTest(){
     return rows;
   }
   function qAnalyze(rows){
-    var q=rows.filter(function(r){return r.kind==="q"||r.kind==="start";});
-    var a={n:rows.length,qn:q.length,handoff:rows.filter(function(r){return r.kind==="handoff";}).length,
-      maxStep:0,dtAtMaxStep:0,maxVel:0,maxCardVel:0,maxDt:0,monoT:true,
-      gap0:q.length?q[0].gap:null,maxGapDev:0,finalGapDev:0,gapDevs:[]};
-    for(var i=0;i<q.length;i++){
-      var dev=Math.round((q[i].gap-a.gap0)*10)/10;a.gapDevs.push(dev);
+    var a={n:rows.length,qn:rows.filter(function(r){return r.kind==="q";}).length,
+      handoff:rows.filter(function(r){return r.kind==="handoff";}).length,
+      maxStep:0,dtAtMaxStep:0,maxVel:0,maxCardVel:0,maxDt:0,monoT:true,badDt:0,
+      genChanges:0,maxGenStep:0,maxGenVel:0,handoffMaxStep:0,handoffMaxVel:0,
+      gap0:rows.length?rows[0].gap:null,maxGapDev:0,finalGapDev:0,gapDevs:[],
+      cardIds:[],failRows:[]};
+    rows.forEach(function(r){if(a.cardIds.indexOf(r.cardId)<0)a.cardIds.push(r.cardId);});
+    for(var i=0;i<rows.length;i++){
+      var dev=Math.round((rows[i].gap-a.gap0)*10)/10;a.gapDevs.push(dev);
       a.maxGapDev=Math.max(a.maxGapDev,Math.abs(dev));a.finalGapDev=dev;
+      if(rows[i].planeVis&&Math.abs(rows[i].plane-rows[i].bottom)>1.5)
+        a.failRows.push({i:i,why:"plane-bg",row:rows[i]});
       if(i>0){
-        var dt=q[i].t-q[i-1].t;if(dt<0)a.monoT=false;
-        a.maxDt=Math.max(a.maxDt,dt);
-        var step=Math.abs(q[i].bottom-q[i-1].bottom);
-        if(step>a.maxStep){a.maxStep=step;a.dtAtMaxStep=Math.round(dt*10)/10;}
-        if(dt>0){a.maxVel=Math.max(a.maxVel,step/dt);
-          a.maxCardVel=Math.max(a.maxCardVel,Math.abs(q[i].card-q[i-1].card)/dt);}
+        var dt=Math.round((rows[i].t-rows[i-1].t)*100)/100;
+        var step=Math.abs(rows[i].bottom-rows[i-1].bottom);
+        var cardStep=Math.abs(rows[i].card-rows[i-1].card);
+        if(step>a.maxStep){a.maxStep=step;a.dtAtMaxStep=dt;}
+        if(dt<=0){ /* 不靜默跳過：時間不前進即量測/跳躍異常 */
+          a.monoT=false;a.badDt++;
+          if(step>0.5||cardStep>0.5){a.maxVel=999;a.maxCardVel=999;}
+          a.failRows.push({i:i,why:"dt<=0",dt:dt,step:Math.round(step*10)/10,row:rows[i]});
+        }else{
+          a.maxDt=Math.max(a.maxDt,dt);
+          a.maxVel=Math.max(a.maxVel,step/dt);
+          a.maxCardVel=Math.max(a.maxCardVel,cardStep/dt);
+          if(step/dt>2.3||cardStep/dt>2.3)
+            a.failRows.push({i:i,why:"vel",dt:dt,step:Math.round(step*10)/10,row:rows[i]});
+        }
+        if(rows[i].gen!==rows[i-1].gen){ /* 跨 generation 首幀連續性 */
+          a.genChanges++;a.maxGenStep=Math.max(a.maxGenStep,step);
+          if(dt>0)a.maxGenVel=Math.max(a.maxGenVel,step/dt);
+          else if(step>0.5)a.maxGenVel=999;
+        }
+        if(rows[i].kind==="handoff"){ /* handoff 納入連續斷言 */
+          a.handoffMaxStep=Math.max(a.handoffMaxStep,step);
+          if(dt>0)a.handoffMaxVel=Math.max(a.handoffMaxVel,step/dt);
+          else if(step>0.5)a.handoffMaxVel=999;
+        }
       }
     }
     a.maxStep=Math.round(a.maxStep*10)/10;a.maxVel=Math.round(a.maxVel*100)/100;
     a.maxCardVel=Math.round(a.maxCardVel*100)/100;a.maxDt=Math.round(a.maxDt*10)/10;
+    a.maxGenStep=Math.round(a.maxGenStep*10)/10;a.maxGenVel=Math.round(a.maxGenVel*100)/100;
+    a.handoffMaxStep=Math.round(a.handoffMaxStep*10)/10;
+    a.handoffMaxVel=Math.round(a.handoffMaxVel*100)/100;
     a.maxGapDev=Math.round(a.maxGapDev*10)/10;
     return a;
   }
@@ -1948,7 +2010,8 @@ async function selfTest(){
     var mono=true,mid=0,a=qAnalyze(rows);
     for(var i=0;i<q.length;i++){
       var r=q[i];
-      if(Math.abs(r.frame-r.bottom)>1.5||Math.abs(r.bg-r.bottom)>1.5)return false;
+      if(Math.abs(r.frame-r.bottom)>1.5)return false;
+      if(r.planeVis&&Math.abs(r.plane-r.bottom)>1.5)return false;
       if(r.anim!=="none"||Math.abs(r.inlineH-(r.frame-r.shellTop))>1.5)return false;
       if(r.bottom>Bc+5&&r.bottom<Bo-5)mid++;
       if(i>0){
@@ -1956,8 +2019,89 @@ async function selfTest(){
         if(dir<0&&r.bottom>q[i-1].bottom+2)mono=false;
       }
     }
-    return mono&&mid>=4&&a.monoT&&a.maxVel<=2.3&&a.maxCardVel<=2.3;
+    return mono&&mid>=4&&a.monoT&&a.badDt===0&&a.maxVel<=2.3&&a.maxCardVel<=2.3&&
+      a.handoff===2&&a.handoffMaxVel<=2.3&&a.cardIds.length===1;
   }
+  setGeomB(true);setOpen(false);window.scrollTo(0,S+600);await frame();
+  var fbEl=document.getElementById("filter-btn"),sbEl=document.querySelector(".search-box"),
+      tagChipEl=tagRowEl.querySelector(".chip");
+  var hitFbMid=hitCenter(fbEl),hitSbMid=hitCenter(sbEl),hitTagMid=hitCenter(tagChipEl);
+  var listPtY=Math.min(window.innerHeight-60,Bc+120);
+  var hitListMid=document.elementFromPoint(window.innerWidth/2,listPtY);
+  hitFbMid.click();var bHitOpenMid=await waitPhase("open");
+  var planeChipEl=pc.querySelector(".chip"),hitChipB=hitCenter(planeChipEl);
+  var chipWasOn=planeChipEl.classList.contains("on");
+  if(hitChipB)hitChipB.click();
+  var chipToggled=planeChipEl.classList.contains("on")!==chipWasOn;
+  if(hitChipB)hitChipB.click(); /* 還原 */
+  window.scrollTo(0,anchorA+100);await frame(); /* 半收合 */
+  var hitFbHalf=hitCenter(fbEl);hitFbHalf.click();
+  var bHitCloseHalf=await waitPhase("closed");
+  /* B 頁尾真實序列：最底命中篩選鈕開啟→新底→反向→命中按鈕關閉 */
+  window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  var bTailY=window.scrollY,hitFbTail=hitCenter(fbEl);
+  hitFbTail.click();var bTailOpened=await waitPhase("open");await frame();
+  var bTailOpen={A:anchorA,B:plane.getBoundingClientRect().bottom,bg:sharedBg.getBoundingClientRect().bottom,
+    frame:motionFrame.getBoundingClientRect().bottom,reserve:reserveEl.offsetHeight};
+  window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  var bTailBottom={c:cGeomNow(),f:fNow(),phase:phase,B:plane.getBoundingClientRect().bottom,
+    bg:sharedBg.getBoundingClientRect().bottom,frame:motionFrame.getBoundingClientRect().bottom};
+  window.scrollTo(0,window.scrollY-100);await frame();
+  var bTailRev={c:cGeomNow(),B:plane.getBoundingClientRect().bottom,bg:sharedBg.getBoundingClientRect().bottom};
+  window.scrollTo(0,document.documentElement.scrollHeight);await frame();
+  hitCenter(fbEl).click();var bTailClosed=await waitPhase("closed");await frame();
+  var bTailClose={reserve:reserveEl.offsetHeight,bg:sharedBg.getBoundingClientRect().bottom,
+    aria:fbEl.getAttribute("aria-expanded")};
+  /* B inner＋f=1：中段命中開啟，半收 enterInner 量 mask 底，退出後捲跨終點即關 */
+  window.scrollTo(0,S+600);await frame();hitCenter(fbEl).click();
+  var bQOpen=await waitPhase("open");
+  window.scrollTo(0,anchorA+100);await frame();enterInner("selftest-b");await frame();
+  var bInner={mode:innerMode,maskBottom:mask.getBoundingClientRect().bottom,
+    planeBottom:plane.getBoundingClientRect().bottom};
+  if(innerMode)exitInner(null,"selftest-b");
+  var bRecycleBefore=reserveRecycleCount;
+  window.scrollTo(0,anchorA+D+T+5);await frame();
+  var bFadeClose={phase:phase,recycles:reserveRecycleCount-bRecycleBefore,tag:tagOpacity()};
+  lines.push("E5g′ hit fbMid="+hitName(hitFbMid)+" sb="+hitName(hitSbMid)+" tag="+hitName(hitTagMid)+
+    " list="+hitName(hitListMid)+" chip="+hitName(hitChipB)+" fbTail="+hitName(hitFbTail)+
+    " bTailOpen="+JSON.stringify(bTailOpen)+" bTailBottom="+JSON.stringify(bTailBottom)+
+    " bInner="+JSON.stringify(bInner)+" bFadeClose="+JSON.stringify(bFadeClose)+
+    " viewport+40 未測（桌面不能真改 viewport，不以數字注入冒充）");
+  checks.push(
+    ["E5g′ B closed 中段篩選鈕中心命中 filter-btn 且點擊開啟",hitFbMid===fbEl&&bHitOpenMid],
+    ["E5g′ B 搜尋框／標籤 chip 中心命中自身",hitSbMid===sbEl&&hitTagMid===tagChipEl],
+    ["E5g′ B 列表空白區不被 frame/窗攔截",!!hitListMid&&hitListMid!==shell&&hitListMid!==motionFrame&&hitListMid!==win&&hitListMid!==sharedBg],
+    ["E5g′ B open chip 中心命中並切換",hitChipB===planeChipEl&&chipToggled],
+    ["E5g′ B 半收合篩選鈕命中並確定關閉",hitFbHalf===fbEl&&bHitCloseHalf],
+    ["E5g′ B 頁尾篩選鈕命中開啟 A=舊底、plane=bg=frame=321、reserve=D",
+      hitFbTail===fbEl&&bTailOpened&&near(bTailOpen.A,bTailY)&&near(bTailOpen.B,Bo)&&near(bTailOpen.bg,Bo)&&near(bTailOpen.frame,Bo)&&near(bTailOpen.reserve,D)],
+    ["E5g′ B 頁尾新底 c=D f=0 不強制關閉、底邊一致；反向 c=D-100 底=208",
+      bTailBottom.phase==="open"&&near(bTailBottom.c,D)&&near(bTailBottom.f,0)&&near(bTailBottom.B,Bc)&&near(bTailBottom.bg,Bc)&&near(bTailBottom.frame,Bc)&&near(bTailRev.c,D-100)&&near(bTailRev.B,Bc+100)&&near(bTailRev.bg,Bc+100)],
+    ["E5g′ B 頁尾按鈕關閉 reserve=0、bg=108、aria 同步",
+      bTailClosed&&near(bTailClose.reserve,0)&&near(bTailClose.bg,Bc)&&bTailClose.aria==="false"],
+    ["E5g′ B q 命中開啟、inner mask 底=plane 底",bQOpen&&bInner.mode&&near(bInner.maskBottom,bInner.planeBottom)],
+    ["E5g′ B f=1 即正式關閉、reserve 只回收一次、標籤恢復",
+      bFadeClose.phase==="closed"&&bFadeClose.recycles===1&&nearOp(bFadeClose.tag,1)]
+  );
+  window.scrollTo(0,S+600);await frame();setOpen(true);await frame();
+  var bOpen=rects(),bFrameB=motionFrame.getBoundingClientRect().bottom,
+      bPlaneAnims=plane.getAnimations().length,bBgAnims=sharedBg.getAnimations().length,
+      bFrameAnims=motionFrame.getAnimations().length;
+  window.scrollTo(0,anchorA+100);await frame();var bMid=rects();
+  var cardGapB=document.querySelector(".card").getBoundingClientRect().top-bMid.planeBottom;
+  setBgBlur(true);await frame();var bBlur=rects();setBgBlur(false);
+  window.scrollTo(0,anchorA+D);await frame();var bFull=rects();
+  /* 工具列模擬：maxY 暫縮 40 的 clamp 取樣不改底邊一致性 */
+  var savedMaxY=maxY;maxY=Math.max(0,maxY-40);
+  sampleY(window.scrollY,"resize");await frame();var bClamp=rects();maxY=savedMaxY;
+  lines.push("E5g B open="+JSON.stringify(bOpen)+" midB="+bMid.planeBottom+" fullB="+bFull.planeBottom);
+  checks.push(
+    ["E5g B plane/bg 無 SDA、frame 單一 SDA",bPlaneAnims===0&&bBgAnims===0&&bFrameAnims>=1],
+    ["E5g B 全開 plane=bg=frame 底=321",near(bOpen.planeBottom,Bo)&&near(bOpen.bgBottom,Bo)&&near(bFrameB,Bo)],
+    ["E5g B 半收 c=100 plane=bg 底=221、blur 同位",near(bMid.planeBottom,Bo-100)&&near(bMid.bgBottom,bMid.planeBottom)&&near(bBlur.planeBottom,bMid.planeBottom)&&near(bBlur.bgBottom,bMid.bgBottom)],
+    ["E5g B 收滿 plane=bg 底=Bc",near(bFull.planeBottom,Bc)&&near(bFull.bgBottom,Bc)],
+    ["E5g B maxY 縮40 clamp 後底邊不分離",near(bClamp.planeBottom,bClamp.bgBottom)]
+  );
   setGeomB(true);setOpen(false);window.scrollTo(0,S+600);await frame();
   fbEl.click();var qOpenRows=await sampleQ();var qOpenDoneB=await waitPhase("open");
   fbEl.click();var qCloseRows=await sampleQ();var qCloseDoneB=await waitPhase("closed");
@@ -1967,12 +2111,13 @@ async function selfTest(){
   /* 快速反轉：開→約100ms關→約80ms再開，同一取樣迴圈跨三次 phase，
      每列帶時間戳，步距與 dt 一起判讀。 */
   window.scrollTo(0,S+600);await frame();
-  var qRevRows=[qRow(performance.now(),null,"start")],qT0=performance.now(),qClicked2=false,qClicked3=false;
+  var qRevCard=pickVisibleCard(),qT0=performance.now(),qClicked2=false,qClicked3=false;
   fbEl.click();
+  var qRevRows=[qRow(null,qRevCard,"start")];
   while(true){
     var qT=await new Promise(function(res){requestAnimationFrame(res);});
     var qEl=performance.now()-qT0;
-    if(phase.indexOf("q-")===0)qRevRows.push(qRow(qT,null,"q"));
+    if(phase.indexOf("q-")===0)qRevRows.push(qRow(qT,qRevCard,"q"));
     if(!qClicked2&&qEl>100){fbEl.click();qClicked2=true;}
     else if(!qClicked3&&qEl>180){fbEl.click();qClicked3=true;}
     if(qClicked3&&phase==="open")break;
@@ -1980,31 +2125,51 @@ async function selfTest(){
   }
   for(var rh=0;rh<2;rh++){
     var rth=await new Promise(function(res){requestAnimationFrame(res);});
-    qRevRows.push(qRow(rth,null,"handoff"));
+    qRevRows.push(qRow(rth,qRevCard,"handoff"));
   }
   var qRevDoneB=await waitPhase("open");
   var qRevA=qAnalyze(qRevRows);
   var qRevMid=qRevRows.filter(function(r){return r.kind==="q"&&r.bottom>Bc+5&&r.bottom<Bo-5;}).length;
   var qRevAlign=qRevRows.filter(function(r){return r.kind==="q";}).every(function(r){
-    return Math.abs(r.frame-r.bottom)<=1.5&&Math.abs(r.bg-r.bottom)<=1.5&&
+    return Math.abs(r.frame-r.bottom)<=1.5&&(!r.planeVis||Math.abs(r.plane-r.bottom)<=1.5)&&
     r.anim==="none"&&Math.abs(r.inlineH-(r.frame-r.shellTop))<=1.5;});
-  lines.push("E5g‴ q open="+JSON.stringify(qAnalyze(qOpenRows))+
+  lines.push("E5g⁗ q open="+JSON.stringify(qAnalyze(qOpenRows))+
     " close="+JSON.stringify(qAnalyze(qCloseRows))+
     " half="+JSON.stringify(qAnalyze(qHalfRows))+
     " rev="+JSON.stringify(qRevA));
+  lines.push("E5g⁗ q rows open="+JSON.stringify(qOpenRows));
+  lines.push("E5g⁗ q rows close="+JSON.stringify(qCloseRows));
+  lines.push("E5g⁗ q rows half="+JSON.stringify(qHalfRows));
+  lines.push("E5g⁗ q rows rev="+JSON.stringify(qRevRows));
   checks.push(
     ["E5g″ B q 開啟逐幀 frame=plane=bg、animation none、inline 高=底邊、速度合 q 上限",
       qOpenDoneB&&qGate(qOpenRows,1)],
     ["E5g″ B q 全關逐幀同上且單調收合",qCloseDoneB&&qGate(qCloseRows,-1)],
     ["E5g″ B q 半收合關閉逐幀同上且單調收合",qHalfDoneB&&qGate(qHalfRows,-1)],
-    ["E5g‴ B q 快速反轉三底邊一致、步距以 dt 正規化合速度上限且終點全開",
-      qRevDoneB&&qRevA.qn>=10&&qRevAlign&&qRevMid>=6&&qRevA.monoT&&
-      qRevA.maxVel<=2.3&&qRevA.maxCardVel<=2.3],
-    ["E5g‴ 逐幀量測完整（時間單調、q/gap 每列、handoff 兩幀）",
+    ["E5g⁗ B q 快速反轉可見底邊一致、跨 generation 首幀連續、速度合上限且終點全開",
+      qRevDoneB&&qRevA.qn>=10&&qRevAlign&&qRevMid>=6&&qRevA.monoT&&qRevA.badDt===0&&
+      qRevA.genChanges>=2&&qRevA.maxGenVel<=2.3&&qRevA.handoffMaxVel<=2.3&&
+      qRevA.cardIds.length===1&&qRevA.maxVel<=2.3&&qRevA.maxCardVel<=2.3],
+    ["E5g⁗ 逐幀量測完整（同取樣時刻、gen/from/to/dur、固定卡、handoff 連續）",
       [qOpenRows,qCloseRows,qHalfRows,qRevRows].every(function(rows){
         var a=qAnalyze(rows);
-        return a.monoT&&a.handoff===2&&rows.every(function(r){
-          return typeof r.t==="number"&&typeof r.qb==="number"&&typeof r.gap==="number";});})]
+        return a.monoT&&a.badDt===0&&a.handoff===2&&a.handoffMaxVel<=2.3&&
+          a.cardIds.length===1&&rows.every(function(r){
+          return typeof r.t==="number"&&typeof r.qb==="number"&&typeof r.gap==="number"&&
+            typeof r.gen==="number"&&r.qFrom&&r.qTo&&typeof r.qDur==="number"&&
+            typeof r.bottom==="number"&&(!r.planeVis||typeof r.plane==="number");});})],
+    ["E5g⁗ 診斷重播：隱藏 plane 不計跳躍、dt<=0 與真跳躍必被標記", (function(){
+        function syn(t,kind,gen,bottom,card,planeVis,plane){
+          return {t:t,rafT:t,kind:kind,gen:gen,bottom:bottom,card:card,
+            gap:Math.round((card-bottom)*10)/10,planeVis:planeVis,plane:plane};}
+        var hidden=qAnalyze([syn(0,"start",1,108,124,false,null),
+          syn(16,"q",1,120,136,true,120),syn(32,"q",2,132,148,true,132),
+          syn(48,"handoff",2,132,148,true,132),syn(64,"handoff",2,132,148,true,132)]);
+        var bad=qAnalyze([syn(0,"start",1,108,124,true,108),
+          syn(0,"q",1,160,176,true,160),syn(16,"q",1,160,176,true,160)]);
+        return hidden.monoT&&hidden.maxStep===12&&hidden.genChanges===1&&
+          hidden.failRows.length===0&&!bad.monoT&&bad.badDt===1&&bad.maxVel===999&&
+          bad.failRows.length>=1;})()]
   );
   /* 半收合頁尾關閉 A/B 同行程對照：最底點開→新底→反向 100（半收）
      →固定同一張卡（底邊下方第一張）→點關逐幀量 gap 漂移。
@@ -2015,10 +2180,7 @@ async function selfTest(){
     hitCenter(fbEl).click();await waitPhase("open");await frame();
     window.scrollTo(0,document.documentElement.scrollHeight);await frame();
     window.scrollTo(0,window.scrollY-100);await frame();
-    var bgB=sharedBg.getBoundingClientRect().bottom,fixedCard=null;
-    document.querySelectorAll(".card").forEach(function(c){
-      if(!fixedCard&&c.getBoundingClientRect().top>=bgB-1)fixedCard=c;});
-    if(!fixedCard)fixedCard=document.querySelector(".card");
+    var fixedCard=pickVisibleCard(); /* 開關前可見且貼底邊，A/B 同行程 */
     var cBefore=cGeomNow(),yBefore=window.scrollY;
     hitCenter(fbEl).click();
     var rows=await sampleQ(fixedCard);
@@ -2029,13 +2191,19 @@ async function selfTest(){
   }
   var tailA=await halfTailClose(false);
   var tailB=await halfTailClose(true);
-  lines.push("E5g‴ halfTail A c="+tailA.cBefore+" card="+tailA.cardId+" "+JSON.stringify(tailA.analyze));
-  lines.push("E5g‴ halfTail B c="+tailB.cBefore+" card="+tailB.cardId+" "+JSON.stringify(tailB.analyze));
+  lines.push("E5g⁗ halfTail A c="+tailA.cBefore+" card="+tailA.cardId+" "+JSON.stringify(tailA.analyze));
+  lines.push("E5g⁗ halfTail B c="+tailB.cBefore+" card="+tailB.cardId+" "+JSON.stringify(tailB.analyze));
+  lines.push("E5g⁗ halfTail rows A="+JSON.stringify(tailA.rows));
+  lines.push("E5g⁗ halfTail rows B="+JSON.stringify(tailB.rows));
   checks.push(
-    ["E5g‴ 半收頁尾關閉 A/B 同行程量測完成（c 相同、handoff 兩幀、終點 closed）",
+    ["E5g⁗ 半收頁尾關閉 A/B 同行程量測完成（c/卡相同、時間單調、handoff 連續、終點 closed）",
       tailA.done&&tailB.done&&Math.abs(tailA.cBefore-tailB.cBefore)<=2&&
-      tailA.analyze.handoff===2&&tailB.analyze.handoff===2&&tailA.analyze.qn>=5&&tailB.analyze.qn>=5],
-    ["E5g‴ 半收頁尾 gap 漂移 B 不劣於 A（maxGapDev 與 finalGapDev 差 ≤8）",
+      tailA.cardId===tailB.cardId&&tailA.analyze.monoT&&tailB.analyze.monoT&&
+      tailA.analyze.badDt===0&&tailB.analyze.badDt===0&&
+      tailA.analyze.handoff===2&&tailB.analyze.handoff===2&&
+      tailA.analyze.handoffMaxVel<=2.3&&tailB.analyze.handoffMaxVel<=2.3&&
+      tailA.analyze.qn>=5&&tailB.analyze.qn>=5],
+    ["E5g⁗ 半收頁尾 gap 漂移 B 不劣於 A（共同缺陷另列，maxGapDev 與 finalGapDev 差 ≤8）",
       tailB.analyze.maxGapDev<=tailA.analyze.maxGapDev+8&&
       Math.abs(tailB.analyze.finalGapDev-tailA.analyze.finalGapDev)<=8]
   );
