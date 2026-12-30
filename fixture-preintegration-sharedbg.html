@@ -96,21 +96,24 @@ document.documentElement.dataset.mode=["a","b","c"].indexOf(new URLSearchParams(
   body.e5b-open .reserve{height:var(--d)}
   /* 單一共用背景 A/B/C：只新增純視覺 bg-window／bg-plane，不改已驗收
      shell、clip-window、plane、tag-row、reserve 與捲動控制器。
-     bg-plane 是一張連續長矩形：向上延伸 D（＋header offset）供收合位移，
-     高 D+header+search+max(F,T)，底邊恆為工具列／面板可見底邊
+     bg-plane 是一張連續長矩形：向上延伸 D 供收合位移，
+     高 D+search+max(F,T)，底邊恆為工具列／面板可見底邊
      （F<T 時為 Bc、T=0 時收至搜尋列底）；位移完全沿用 plane 的
      transform SDA（同 range）與 q inline，不新增 height SDA、逐捲 clip、
-     rect 量測、timer 或補償。bg-window 固定裁切上緣在 header 頂，
-     內容 plane 仍由原 clip-window 在搜尋列下緣裁切（8px 上緣不變）。
+     rect 量測、timer 或補償。bg-window top:0 固定裁切上緣在 shell 頂，
+     app-header 保持原獨立純色、不納入共用背景（header offset 只扣一次，
+     不重複扣進 bg 座標）；內容 plane 仍由原 clip-window 在搜尋列下緣
+     裁切（8px 上緣不變）。
      B 純色、C 只換 68% tint+blur，同一 DOM／位移；A 隱藏共用背景、
-     回到 affa252 分區純色。搜尋／標籤／plane／app-header 在 B/C 全透明，
-     唯一底線由 bg-plane 承擔，避免接縫、重疊加深與雙 blur。 */
-  .bg-window{position:absolute;left:0;right:0;top:calc(-1 * var(--header-offset));
-    height:calc(var(--header-offset) + var(--search-h) + max(var(--panel-h),var(--tag-h)));
+     回到 affa252 分區純色。搜尋／標籤／plane 在 B/C 全透明，
+     唯一底線由 bg-plane 承擔，避免接縫、重疊加深與雙 blur。
+     透明化只改 border 色不改 border 寬，A/B/C 切換 box 尺寸不變。 */
+  .bg-window{position:absolute;left:0;right:0;top:0;
+    height:calc(var(--search-h) + max(var(--panel-h),var(--tag-h)));
     overflow:clip;pointer-events:none;z-index:0}
   .bg-plane{position:absolute;left:0;right:0;
-    top:calc(-1 * (var(--d) + var(--header-offset)));
-    height:calc(var(--d) + var(--header-offset) + var(--search-h) + max(var(--panel-h),var(--tag-h)));
+    top:calc(-1 * var(--d));
+    height:calc(var(--d) + var(--search-h) + max(var(--panel-h),var(--tag-h)));
     background:var(--bg);border-bottom:1px solid var(--line);
     transform:translateY(calc(-1 * var(--d)));pointer-events:none}
   body.e5b-open .bg-plane{animation:e5b-move linear both;
@@ -118,11 +121,10 @@ document.documentElement.dataset.mode=["a","b","c"].indexOf(new URLSearchParams(
     animation-range:var(--a,0px) var(--a-end,213px)}
   body.e5b-open.q-phase .bg-plane{animation:none}
   html[data-mode="a"] .bg-window{display:none}
-  html[data-mode="b"] .app-header,html[data-mode="c"] .app-header,
   html[data-mode="b"] .search-row,html[data-mode="c"] .search-row,
   html[data-mode="b"] .tag-row,html[data-mode="c"] .tag-row,
   html[data-mode="b"] .plane,html[data-mode="c"] .plane{
-    background:transparent;border-bottom:none}
+    background:transparent;border-bottom-color:transparent}
   html[data-mode="c"] .bg-plane{background:var(--tint);
     -webkit-backdrop-filter:blur(10px) saturate(1.15);
     backdrop-filter:blur(10px) saturate(1.15)}
@@ -141,7 +143,7 @@ document.documentElement.dataset.mode=["a","b","c"].indexOf(new URLSearchParams(
 <body class="no-ref">
 <header>
   <h1>單一共用背景 A/B/C fixture</h1>
-  <p>基準是真機通過並凍結的整合前純色版（<a href="fixture-preintegration-solid.html">fixture-preintegration-solid.html</a>，commit affa252）；分區 blur 版 d8ea0b4 真機確認有明顯斷層，本頁不微調分區 surface，改真正單一共用背景。A＝affa252 分區純色、B＝單一共用純色 surface（預設，先驗新結構）、C＝與 B 相同 DOM／位移只換 68% tint＋backdrop blur 10px；冷啟連結可直接進 A／B／C。背景是一張連續長矩形覆蓋 header／搜尋區到面板底邊，搜尋列、標籤列與內容 plane 改透明，背景下緣承擔唯一底線；背景沿用既有 transform SDA／q 位移與固定裁切窗，不新增 height SDA、逐捲 clip、rect 量測、timer 或 E5g 補償，內容裁切仍在搜尋列下緣。短清單震動與 Safari 工具列速度差是已知取捨、本輪不修。正式版不動、正式整合另行裁決。桌面複核後真機只測 B／C 同位置外捲反向、開關與半淡；若 B 已比 A 差先停，不試 C。</p>
+  <p>基準是真機通過並凍結的整合前純色版（<a href="fixture-preintegration-solid.html">fixture-preintegration-solid.html</a>，commit affa252）；分區 blur 版 d8ea0b4 真機確認有明顯斷層，本頁不微調分區 surface，改真正單一共用背景。A＝affa252 分區純色、B＝單一共用純色 surface（預設，先驗新結構）、C＝與 B 相同 DOM／位移只換 68% tint＋backdrop blur 10px；冷啟連結可直接進 A／B／C。背景是一張連續長矩形覆蓋搜尋區到面板底邊（app-header 保持原獨立純色、不納入共用背景），搜尋列、標籤列與內容 plane 改透明，背景下緣承擔唯一底線；背景沿用既有 transform SDA／q 位移與固定裁切窗，不新增 height SDA、逐捲 clip、rect 量測、timer 或 E5g 補償，內容裁切仍在搜尋列下緣。短清單震動與 Safari 工具列速度差是已知取捨、本輪不修。正式版不動、正式整合另行裁決。桌面複核後真機只測 B／C 同位置外捲反向、開關與半淡；若 B 已比 A 差先停，不試 C。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -1375,13 +1377,15 @@ async function selfTest(){
         rows.push({t:performance.now(),phase:phase,b:plane.getBoundingClientRect().bottom,
           card:card.getBoundingClientRect().top,R:reserveEl.getBoundingClientRect().height,
           qb:qState.bRel,qR:qState.R,qu:qState.u,y:window.scrollY,
-          bg:getComputedStyle(plane).backgroundColor,bgBottom:bgPlane.getBoundingClientRect().bottom});
+          bg:getComputedStyle(plane).backgroundColor,bgBottom:bgPlane.getBoundingClientRect().bottom,
+          bgWinBottom:bgWindow.getBoundingClientRect().bottom});
         if(phase==="q-opening"||phase==="q-closing")requestAnimationFrame(tick);
         else{requestAnimationFrame(function(){
           rows.push({t:performance.now(),phase:phase,b:plane.getBoundingClientRect().bottom,
             card:card.getBoundingClientRect().top,R:reserveEl.getBoundingClientRect().height,
             qb:qState.bRel,qR:qState.R,qu:qState.u,y:window.scrollY,
-            bg:getComputedStyle(plane).backgroundColor,bgBottom:bgPlane.getBoundingClientRect().bottom,handoff:1});
+            bg:getComputedStyle(plane).backgroundColor,bgBottom:bgPlane.getBoundingClientRect().bottom,
+            bgWinBottom:bgWindow.getBoundingClientRect().bottom,handoff:1});
           res(rows);});}
       }
       requestAnimationFrame(tick);
@@ -1988,12 +1992,15 @@ async function selfTest(){
       reserve:reserveEl.getBoundingClientRect().height,
       bottom:plane.getBoundingClientRect().bottom,
       bgBottom:bgPlane.getBoundingClientRect().bottom,
-      cardTop:card?card.getBoundingClientRect().top:null,innerK:innerK};
+      cardTop:card?card.getBoundingClientRect().top:null,innerK:innerK,
+      shellTop:shell.getBoundingClientRect().top,
+      headerH:document.getElementById("app-header").getBoundingClientRect().height};
   }
   function sameGeom(a,b){
     return near(a.y,b.y)&&near(a.A,b.A)&&near(a.S,b.S)&&near(a.F,b.F)&&near(a.T,b.T)&&
       near(a.D,b.D)&&a.phase===b.phase&&a.scrollH===b.scrollH&&a.renderGen===b.renderGen&&
-      near(a.reserve,b.reserve)&&near(a.bottom,b.bottom)&&near(a.cardTop,b.cardTop)&&near(a.innerK,b.innerK);
+      near(a.reserve,b.reserve)&&near(a.bottom,b.bottom)&&near(a.cardTop,b.cardTop)&&near(a.innerK,b.innerK)&&
+      near(a.shellTop,b.shellTop)&&near(a.headerH,b.headerH);
   }
   var blurSupport=!!(window.CSS&&CSS.supports&&
     (CSS.supports("backdrop-filter: blur(1px)")||CSS.supports("-webkit-backdrop-filter: blur(1px)")));
@@ -2078,7 +2085,7 @@ async function selfTest(){
     fixtureState.panel="standard";document.getElementById("sel-panel").value="standard";
   });
   setOpen(false);await frame();
-  /* header60：bg 窗上緣在 header 頂、連續覆蓋 header＋搜尋＋面板 */
+  /* header60：app-header 獨立純色，bg 窗上緣在 shell 頂（header 下緣），底邊不重複扣 offset */
   renderFixture("sharedbg-header60",function(){
     fixtureState.header=60;document.getElementById("sel-header").value="60";
   });
@@ -2092,11 +2099,18 @@ async function selfTest(){
     fixtureState.header=0;document.getElementById("sel-header").value="0";
   });
   await frame();
-  /* F<T：bg 底為 Bc（標籤槽底），不留透明缺口 */
+  /* F<T：真正按鈕 q 開／關，量受 bg-window clip 限制的真實可見底邊
+     min(bgBottom,winBottom) 恆 Bc（未裁切 bg 底在 q 中可越 Bc），不留透明缺口 */
   await setScenario(40,"tiny",1);
-  setOpen(true);await frame();
+  var tinyBc=Bc;
+  var tinyQOpenP=sampleQRun();toggleOpen();
+  var tinyQOpenRows=await tinyQOpenP;await waitPhase("open");await frame();
   var cTiny={rects:bgRects(),F:F,T:T,D:D,Bc:Bc,Bo:Bo};
-  setOpen(false);await frame();
+  var tinyQCloseP=sampleQRun();toggleOpen();
+  var tinyQCloseRows=await tinyQCloseP;await waitPhase("closed");await frame();await waitReserve(0);
+  var tinyVisibleDev=Math.max.apply(null,tinyQOpenRows.concat(tinyQCloseRows).map(function(r){
+    return Math.abs(Math.min(r.bgBottom,r.bgWinBottom)-tinyBc);}));
+  var tinyQOk=tinyQOpenRows.length>=5&&tinyQCloseRows.length>=5&&tinyVisibleDev<=1;
   /* T=0：bg 底 Bo、收至搜尋列底即關、bg 底回搜尋列底 */
   var ntGeom=await setScenario(40,"standard",0);
   setOpen(true);await frame();
@@ -2122,9 +2136,9 @@ async function selfTest(){
     ["共用背景 A 分區純色且 bg-window 隱藏（affa252 基準）",
       aClosed.rects.winDisplay==="none"&&isSolidSurface(aClosed.search)&&
       isSolidSurface(aClosed.tag)&&isSolidSurface(aClosed.plane)],
-    ["共用背景 B closed 單一純色 surface 覆蓋搜尋＋標籤、其餘透明、命中不落 bg",
+    ["共用背景 B closed 單一純色 surface 覆蓋搜尋＋標籤、header 獨立純色、A/B box 尺寸不變、命中不落 bg",
       isSolidSurface(bClosed.bg)&&isClearSurface(bClosed.search)&&isClearSurface(bClosed.tag)&&
-      isClearSurface(bClosed.plane)&&isClearSurface(bClosed.header)&&
+      isClearSurface(bClosed.plane)&&isSolidSurface(bClosed.header)&&
       near(bClosed.rects.winTop,bClosed.rects.shellTop)&&near(bClosed.rects.bgBottom,Bc)&&
       bClosed.hitTag!==bgPlane&&bClosed.hitSearch!==bgPlane&&sameGeom(aClosedGeom,bClosedGeom)],
     ["共用背景 B 全開／半收／反向 bg 底恆等 plane 底、窗上緣恆 shell 頂",
@@ -2135,7 +2149,7 @@ async function selfTest(){
     ["共用背景 B→C 同位置切換幾何不變、C 只有 bg-plane tint+blur",
       sameGeom(bMid.geom,cMid.geom)&&near(cMid.rects.bgBottom,cMid.rects.planeBottom)&&
       isTintSurface(cMid.bg)&&isClearSurface(cMid.search)&&isClearSurface(cMid.tag)&&
-      isClearSurface(cMid.plane)&&isClearSurface(cMid.header)],
+      isClearSurface(cMid.plane)&&isSolidSurface(cMid.header)],
     ["共用背景 C 淡出 bg 底固定 Bc、收滿即關標籤可用且 bg 底 Bc",
       near(cFade.rects.bgBottom,Bc)&&nearOp(cFade.panelOp,0)&&nearOp(cFade.tagOp,0.5)&&
       cFadeClosed.phase==="closed"&&near(cFadeClosed.rects.bgBottom,Bc)&&
@@ -2147,15 +2161,16 @@ async function selfTest(){
     ["共用背景 render 改高度 bg 底跟隨新幾何",
       cRender.phase==="open"&&near(cRender.rects.bgBottom,cRender.rects.planeBottom)&&
       isTintSurface(cRender.bg)],
-    ["共用背景 header60 bg 連續覆蓋 header＋搜尋＋面板、半收同步",
-      near(cHeaderOpen.rects.shellTop,60)&&near(cHeaderOpen.rects.winTop,0)&&
+    ["共用背景 header60 bg 窗上緣在 shell 頂、底邊不重複扣 offset、半收同步",
+      near(cHeaderOpen.rects.shellTop,60)&&near(cHeaderOpen.rects.winTop,60)&&
       near(cHeaderOpen.rects.bgBottom,60+cHeaderOpen.Bo)&&
-      near(cHeaderMid.c,50)&&near(cHeaderMid.rects.winTop,0)&&
+      near(cHeaderOpen.rects.bgBottom,cHeaderOpen.rects.planeBottom)&&
+      near(cHeaderMid.c,50)&&near(cHeaderMid.rects.winTop,60)&&
       near(cHeaderMid.rects.bgBottom,60+cHeaderOpen.Bo-50)&&
       near(cHeaderMid.rects.bgBottom,cHeaderMid.rects.planeBottom)],
-    ["共用背景 F<T bg 底為 Bc 不留透明缺口",
+    ["共用背景 F<T 按鈕 q 開／關可見 bg 底（clip 後）恆 Bc 不留透明缺口",
       cTiny.D===0&&cTiny.F<cTiny.T&&near(cTiny.rects.bgBottom,cTiny.Bc)&&
-      near(cTiny.rects.winTop,cTiny.rects.shellTop)],
+      near(cTiny.rects.winTop,cTiny.rects.shellTop)&&tinyQOk],
     ["共用背景 T=0 bg 底 Bo、收至搜尋列底即關且 bg 底回搜尋列底",
       near(cNoTagsOpen.rects.bgBottom,cNoTagsOpen.Bo)&&
       cNoTagsClosed.phase==="closed"&&near(cNoTagsClosed.rects.bgBottom,SEARCH_H)&&
