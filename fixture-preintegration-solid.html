@@ -37,10 +37,17 @@
   /* E5b：固定 clip-window 是 shell 的絕對定位後代，top 恆為搜尋列底邊 C=56，
      與搜尋列同座標系；overflow:clip 做 CSS 自然裁切，不用 JS 更新 clip。
      窗本身 pointer-events:none，只有 plane 內容可點，不攔列表點擊。 */
+  /* 閉合時仍 display:flow-root 供量測，但 visibility:hidden＋inert＋
+     pointer-events:none，不可見、不可命中、不可聚焦；開啟才 visible。
+     不用 display:none，否則冷啟 measureGeometry 量不到 F/N。 */
   .clip-window{position:absolute;left:0;right:0;top:var(--search-h);
-    height:calc(100dvh - var(--search-h));overflow:clip;display:none;
-    pointer-events:none;z-index:1}
-  body.e5b-open .clip-window{display:flow-root}
+    height:calc(100dvh - var(--search-h));overflow:clip;display:flow-root;
+    visibility:hidden;pointer-events:none;z-index:1}
+  body.e5b-open .clip-window{visibility:visible}
+  body:not(.e5b-open) .plane{pointer-events:none}
+  /* cap 單一來源：與正式版相同 CSS min(36svh,350px) 實量，不用 innerHeight 推算。 */
+  .cap-probe{position:absolute;left:0;top:0;width:1px;visibility:hidden;pointer-events:none;
+    height:min(36vh,350px);height:min(36svh,350px)}
   /* plane 移除雙 inset sticky，改單一 CSS scroll-driven animation：
      range A→A+D（開啟 setup 寫一次 --a/--a-end；E5b′ 只在飽和反向交接時重錨寫一次，不逐幀改 range），
      transform 0→-D，fill both 使 range 外停在端點。
@@ -56,6 +63,7 @@
   .inner-mask.inner{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .inner-mask.inner::-webkit-scrollbar{display:none}
   .inner-sheet{padding:14px 16px 18px;will-change:transform}
+  .inner-sheet.tiny{padding:6px 16px} /* 真正短內容：一顆 chip，實測 F<=T */
   body.e5b-open .inner-sheet.sheet-sda{animation:e5d-sheet linear both;
     animation-timeline:scroll(root block);
     animation-range:var(--sa,0px) var(--sa-end,1px)}
@@ -118,7 +126,8 @@
     <button class="filter-btn" id="filter-btn" aria-expanded="false">篩選</button>
   </div>
   <div class="tag-row" id="tag-row"></div>
-  <div class="clip-window" id="clip-window"><div class="plane" id="plane"><div class="inner-mask" id="inner-mask"><div class="inner-sheet" id="plane-content"></div></div><div class="vline"></div></div></div>
+  <div class="cap-probe" id="cap-probe" aria-hidden="true"></div>
+  <div class="clip-window" id="clip-window"><div class="plane" id="plane" inert aria-hidden="true"><div class="inner-mask" id="inner-mask"><div class="inner-sheet" id="plane-content"></div></div><div class="vline"></div></div></div>
   <div class="cline" aria-hidden="true"></div>
 </div>
 <div class="reserve" id="reserve"></div>
@@ -130,12 +139,13 @@
    min(350,36svh))，T=TAG_H，Bc=SEARCH_H+T，D=max(0,F-T)，Bo=SEARCH_H+F。
    量測只在 render／setup／resize 邊界，不在 scroll handler 逐捲量測。
    其餘 sampleY／重錨／signed-k／q／fade 主線沿用 E5f‴ 鎖定版。 */
-var SEARCH_H=56,TAG_H=52,T=52,Bc=108,F=265,D=213,Bo=321;
+var SEARCH_H=56,TAG_H=52,T=52,Bc=108,F=265,D=213,Bo=321,CAP=350;
 var shell=document.getElementById("shell"),sentinel=document.getElementById("sentinel"),
     searchRow=document.getElementById("search-row"),
     win=document.getElementById("clip-window"),plane=document.getElementById("plane"),
     mask=document.getElementById("inner-mask"),sheet=document.getElementById("plane-content"),
     reserveEl=document.getElementById("reserve"),tagRowEl=document.getElementById("tag-row"),
+    capProbe=document.getElementById("cap-probe"),
     log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,prevRaw=null,maxY=0,stickyS=0,reanchorCount=0;
 var diagOn=true,diagRing=[],DIAG_MAX=600,diagSeq=0,diagPaused=false;
 var phase="closed",qState={bRel:Bc,R:0,u:0},qAnim=null,qGen=0,qFrames=[],recycleTimer=0;
@@ -173,6 +183,21 @@ function panelTargetN(kind){
 }
 function renderPanel(){
   var pc=sheet;pc.textContent="";
+  pc.classList.toggle("tiny",fixtureState.panel==="tiny");
+  if(fixtureState.panel==="tiny"){
+    /* 真正短內容（單顆 chip、無標題／filler），F 由實際 DOM 量測，
+       不以 target 假定 F<=T。 */
+    var tc=document.createElement("button");tc.type="button";tc.className="chip";
+    tc.textContent="雞肉";tc.dataset.chip="雞肉";tc.style.marginBottom="0";
+    var ton=!!fixtureState.selected["雞肉"];
+    tc.classList.toggle("on",ton);tc.setAttribute("aria-pressed",String(ton));
+    tc.addEventListener("click",function(){
+      fixtureState.selected["雞肉"]=!fixtureState.selected["雞肉"];
+      tc.classList.toggle("on",!!fixtureState.selected["雞肉"]);
+      tc.setAttribute("aria-pressed",String(!!fixtureState.selected["雞肉"]));
+    });
+    pc.appendChild(tc);innerN=pc.offsetHeight;return;
+  }
   var target=panelTargetN(fixtureState.panel);
   var groupCount=fixtureState.panel==="tiny"?1:fixtureState.panel==="short"?2:groupsBase.length;
   for(var gi=0;gi<groupCount;gi++){
@@ -228,19 +253,22 @@ function measureGeometry(){
   TAG_H=fixtureState.tags?tagRowEl.offsetHeight:0;
   T=TAG_H;
   innerN=sheet.offsetHeight;
-  var cap=Math.min(350,Math.round(window.innerHeight*0.36));
-  F=Math.max(0,Math.min(innerN,cap));
+  CAP=capProbe.offsetHeight;
+  F=Math.max(0,Math.min(innerN,CAP));
   Bc=SEARCH_H+T;D=Math.max(0,F-T);Bo=SEARCH_H+F;
-  shell.style.setProperty("--search-h",SEARCH_H+"px");
-  shell.style.setProperty("--tag-h",T+"px");
-  shell.style.setProperty("--panel-h",F+"px");
-  shell.style.setProperty("--d",D+"px");
+  /* 幾何變數寫共同祖先 documentElement：shell 與 sibling reserve
+     繼承同一 --d，不再 reserve 讀到 :root 舊值。range 變數仍只寫 shell。 */
+  var rootStyle=document.documentElement.style;
+  rootStyle.setProperty("--search-h",SEARCH_H+"px");
+  rootStyle.setProperty("--tag-h",T+"px");
+  rootStyle.setProperty("--panel-h",F+"px");
+  rootStyle.setProperty("--d",D+"px");
   stickyS=sentinel.offsetTop;
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
-  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,S:stickyS,maxY:maxY};
+  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,cap:CAP,S:stickyS,maxY:maxY};
 }
 function geometrySnapshot(){
-  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN};
+  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,cap:CAP};
 }
 /* render() 生命週期：同一組持久節點重建內容，generation 使舊 q/fade/
    recycle callback 失效；開啟中保留 c/f 或 q u，不重播開啟、不閃。
@@ -304,7 +332,7 @@ function applyFixtureControls(why){
   document.getElementById("sel-list").value=String([0,1,4,40].indexOf(fixtureState.list)>=0?fixtureState.list:40);
   document.getElementById("sel-panel").value=fixtureState.panel;
   document.getElementById("sel-tags").value=String(fixtureState.tags);
-  renderPanel();renderTags();renderList();measureGeometry();
+  renderPanel();renderTags();renderList();measureGeometry();syncUsable();
   qState={bRel:Bc,R:0,u:0};
 })();
 function writeRange(why){
@@ -908,6 +936,16 @@ async function selfTest(){
   var sda=!!(window.CSS&&CSS.supports&&CSS.supports("animation-timeline: scroll()"));
   lines.push("SDA 支援 animation-timeline:scroll() = "+sda+"（不支援即如實 FAIL，無 JS fallback）");
   setOpen(false);window.scrollTo(0,0);await frame();
+  var closedGeom=measureGeometry();
+  var closedMeasure={F:closedGeom.F,N:closedGeom.N,D:closedGeom.D,cap:closedGeom.cap,
+    vis:getComputedStyle(win).visibility,inert:plane.inert,
+    hitPlane:plane.contains(document.elementFromPoint(window.innerWidth/2,SEARCH_H+20)),
+    rootD:document.documentElement.style.getPropertyValue("--d"),
+    shellD:shell.style.getPropertyValue("--d"),
+    reserveD:getComputedStyle(reserveEl).getPropertyValue("--d").trim(),
+    stickyTop:getComputedStyle(shell).top,S:S};
+  lines.push("閉合量測 F="+closedMeasure.F+" N="+closedMeasure.N+" D="+closedMeasure.D+
+    " cap="+closedMeasure.cap+" vis="+closedMeasure.vis+" reserve--d="+closedMeasure.reserveD+" S="+S);
   var closedH=document.documentElement.scrollHeight;
   /* S 前邊界：頁頂開啟（A=S），捲到 S 之前 shell 未 sticky，
      窗與 plane 跟 shell 同座標，transform 應停在 0（fill backwards） */
@@ -1035,7 +1073,13 @@ async function selfTest(){
     ["重播：maxY 縮小 raw 未變不污染 min／不重錨",minBeforeResize===751&&afterShrink.min===751&&afterShrink.A===1000&&afterShrink.r===0],
     ["重播：maxY 恢復後反向仍 A=751 只重錨一次",afterRestore.A===751&&afterRestore.r===1],
     ["range 變數只寫 shell、plane 無 inline --a",shellRange===(anchorA+"px")&&planeRange===""],
-    ["plane 與搜尋列同色（computed background 相同）",planeBg===searchBg]
+    ["plane 與搜尋列同色（computed background 相同）",planeBg===searchBg],
+    ["閉合可量測但不可見／不可命中（F/N 非零、visibility hidden、inert）",
+      closedMeasure.F>0&&closedMeasure.N>0&&closedMeasure.vis==="hidden"&&closedMeasure.inert&&!closedMeasure.hitPlane],
+    ["幾何變數單一來源（--d 寫 root、reserve 繼承同值、shell 無 inline --d）",
+      closedMeasure.rootD===closedMeasure.D+"px"&&closedMeasure.reserveD===closedMeasure.D+"px"&&closedMeasure.shellD===""],
+    ["非零 sticky 起點與 cap probe 實量（S>0、shell top=0、F=min(N,cap)）",
+      closedMeasure.S>0&&closedMeasure.stickyTop==="0px"&&closedMeasure.cap>0&&closedMeasure.F===Math.min(closedMeasure.N,closedMeasure.cap)]
   ];
   /* E5d 內外捲交接：prearm 停用下逐項驗 signed-k 連續性，最後單獨驗 prearm */
   function sleep(ms){return new Promise(function(res){setTimeout(res,ms);});}
@@ -1658,7 +1702,8 @@ async function selfTest(){
     window.scrollTo(0,S);await frame();
     var g=measureGeometry();
     lines.push("矩陣 list="+list+" panel="+panel+" tags="+tags+
-      " F="+g.F+" T="+g.T+" D="+g.D+" maxY="+g.maxY);
+      " N="+g.N+" F="+g.F+" T="+g.T+" D="+g.D+" cap="+g.cap+" S="+g.S+" maxY="+g.maxY+
+      " reserve--d="+getComputedStyle(reserveEl).getPropertyValue("--d").trim());
     return g;
   }
   var mxShort=await setScenario(40,"short",1);
@@ -1670,13 +1715,13 @@ async function selfTest(){
 
   var mxTiny=await setScenario(40,"tiny",1);
   setOpen(true);await frame();
-  var mxTinyOpen={bottom:plane.getBoundingClientRect().bottom,finite:isFinite(F+D+T)};
+  var mxTinyOpen={bottom:plane.getBoundingClientRect().bottom,finite:isFinite(F+D+T),R:reserveEl.getBoundingClientRect().height};
   window.scrollTo(0,S+mxTiny.T);await frame();await waitReserve(0);
   var mxTinyClosed=phase==="closed";
 
   var mxLong=await setScenario(40,"long",1);
   setOpen(true);await frame();
-  var mxLongOpen={bottom:plane.getBoundingClientRect().bottom,cap:Math.min(350,Math.round(window.innerHeight*0.36))};
+  var mxLongOpen={bottom:plane.getBoundingClientRect().bottom,cap:capProbe.offsetHeight};
   setOpen(false);await frame();
 
   var mxNoTags=await setScenario(40,"standard",0);
@@ -1750,12 +1795,12 @@ async function selfTest(){
   setOpen(false);window.scrollTo(0,0);await frame();
   checks.push(
     ["整合前 短面板實測 F/D、半收 1:1、收滿即關",mxShort.F<265&&mxShort.D===mxShort.F-mxShort.T&&mxShortMid.phase==="open"&&near(mxShortMid.bottom,SEARCH_H+mxShort.F-mxShort.D/2)&&mxShortClosed],
-    ["整合前 F≤T 時 D=0、無除零、淡出段收滿即關",mxTiny.F<=mxTiny.T&&mxTiny.D===0&&mxTinyOpen.finite&&near(mxTinyOpen.bottom,SEARCH_H+mxTiny.F)&&mxTinyClosed],
+    ["整合前 真正短內容 F≤T 時 D=0、reserve=0、無除零、淡出段收滿即關",mxTiny.N<=mxTiny.T&&mxTiny.F<=mxTiny.T&&mxTiny.D===0&&mxTinyOpen.R<=1&&mxTinyOpen.finite&&near(mxTinyOpen.bottom,SEARCH_H+mxTiny.F)&&mxTinyClosed],
     ["整合前 長面板 F 受 min(350,36svh) 上限、底邊 Bo",near(mxLong.F,mxLongOpen.cap)&&near(mxLongOpen.bottom,SEARCH_H+mxLong.F)],
     ["整合前 無標籤 T=0、D=F、收至搜尋列底即關",mxNoTagsBefore==="open"&&mxNoTagsClosed],
     ["整合前 清單 0/1/4 可開、手動關、reserve 不殘留",mxCounts.every(Boolean)],
     ["整合前 頁尾開啟能收多少收多少、可手動關、無永久空白",tailOk],
-    ["整合前 render 改面板高度保留 phase/c、不重播開啟",renderShort.phase==="open"&&near(renderShort.c,renderShort.D)&&near(renderShort.bottom,SEARCH_H+T)&&renderStd.phase==="open"&&near(renderStd.c,68)&&near(renderStd.bottom,Bo-68)],
+    ["整合前 render 改面板高度保留 phase/c、不重播開啟",renderShort.phase==="open"&&near(renderShort.c,Math.min(100,renderShort.D))&&near(renderShort.bottom,SEARCH_H+ (renderShort.D+T)-renderShort.c)&&renderStd.phase==="open"&&near(renderStd.c,renderShort.c)&&near(renderStd.bottom,Bo-renderStd.c)],
     ["整合前 開啟中清除標籤 T=0、底邊連續、之後收滿即關",clearTagsState.phase==="open"&&clearTagsState.T===0&&near(clearTagsState.bottom,Bo-100)&&near(clearTagsState.R,clearTagsState.D)&&clearTagsClosed],
     ["整合前 q 途中 render 以當下 u 接續新幾何到確定終點",renderQOpen&&near(renderQState.bottom,renderQState.Bo)&&near(renderQState.R,renderQState.D)],
     ["整合前 settle/recycle 途中 render 舊工作不回寫、最終回收",settleRenderOk],
