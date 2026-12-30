@@ -150,3 +150,5 @@ E5f‴ 純色收滿即正式關閉（2026-12-30，獨立 `fixture-e5f3-solid.htm
 #5 菜單佇列殘留修正（2026-12-30，v431）：跨 Sheet 建 `menu` 分頁後，表頭與 append 綁 captured sid/token，切表後不把舊表表頭寫到新表，舊表空分頁下次空表路徑接手；同步讀取與 writeMenu 對已被遠端同版／較新取代的 pending 直接結案並收斂 meta，queue 落後 meta 時升級至目前版本，無法確認的版本不一致保留 pending、停止本輪並提示，不再無限重讀；寫入鎖改 context，舊 Sheet 交易不擋新 Sheet。mock 驗證見 issue #5，雙裝置／iPhone 未驗。
 
 #10 fallback 分頁映射修正（2026-12-30，v432）：batchGet fallback 改依分頁名稱映射並涵蓋 editors／menu／menu_history 缺失組合；缺 editors 時 menu 不再被解讀為 editors、既有 history 仍讀取，缺 menu 時 editors/history 仍讀取，缺 history 傳 null 保留本機歷史，缺 editors 不清既有頭像。本輪只修 fallback，不處理 #10 的 1000 列完整分段讀取／部分同步契約；mock 驗證見 issue #10。
+
+#15 封存／復原依 stable ID 定位（2026-12-30，v433）：所有封存入口共用 per-Sheet writer，寫前以 captured sid/token 重讀 recipes 表頭、ID 與 archived 欄，唯一 ID 才定位最新列寫 L 欄，寫後依 ID 讀回確認才清對應 pending 版本；料理刪除、ID 重複／缺失、表頭 unknown 或讀取達上限不完整時保留 pending 並提示，不寫其他料理。舊 `__row` 佇列不套用、不以快取列號寫入；快速封存→復原與切 Sheet 由版本佇列／context guard 收斂。重讀與 PUT 間仍非原子交易，append-only 狀態表與共編者重排契約未定；mock 驗證見 issue #15，真實 Sheet／iPhone 未驗。

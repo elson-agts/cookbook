@@ -4241,6 +4241,7 @@
   function queueArchive(r, val){
     var q = loadPendingArchive();
     var t = new Date().toISOString();
+    // row 只保留舊資料相容資訊，遠端定位永遠不使用它（issue #15）；無 stable id 的項目會被 writer 阻擋保留。
     q[archiveQueueId(r)] = { archived: !!val, t: t, row: r.row };
     savePendingArchive(q);
     return t;
@@ -4249,55 +4250,141 @@
     var q = loadPendingArchive();
     if (!Object.keys(q).length) return;
     state.recipes.forEach(function(r){
-      var e = q[archiveQueueId(r)];
+      if (!r.id) return; // __row 舊佇列不套到目前列號的料理，避免排序後誤標
+      var e = q[r.id];
       if (e) r.archived = !!e.archived;
     });
   }
-  function flushPendingArchive(sid){
-    var q = loadPendingArchive(sid);
-    var keys = Object.keys(q);
-    if (!keys.length || !token()) return;
-    var jobs = keys.map(function(k){
-      var e = q[k];
-      var r = state.recipes.filter(function(x){ return archiveQueueId(x) === k; })[0];
-      if (!r) return Promise.resolve(k); // 食譜已不在表上，佇列直接清掉
-      if (sid !== sheetId()) return Promise.reject(new Error("sheet changed"));
-      return sheetWrite((CFG.SHEET_TAB||"recipes") + "!L" + r.row, [[e.archived ? "TRUE" : ""]])
-        .then(function(){ return k; });
-    });
-    Promise.all(jobs).then(function(done){
-      clearWriteFailure();
+  var _archiveFlushing = null;
+  function flushPendingArchive(sid, opts){
+    sid = sid || sheetId();
+    var initial = loadPendingArchive(sid);
+    if (!Object.keys(initial).length || !token() || sid !== sheetId()) return Promise.resolve({ done:[], blocked:[], skipped:true });
+    if (lockBlocks(_archiveFlushing)) return _archiveFlushing.promise;
+    var ctx = authContext(sid);
+    var attempted = {}, allDone = [], allBlocked = [];
+    function assertCtx(){ if (!contextCurrent(ctx, !!ctx.identity)) throw staleAuthError(); }
+    function readArchiveIndex(){
+      assertCtx();
+      var tab = CFG.SHEET_TAB || "recipes";
+      var ranges = [tab + "!A1:L1", tab + "!A2:A10002", tab + "!L2:L10002"]
+        .map(function(r){ return "ranges=" + encodeURIComponent(r); }).join("&");
+      return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values:batchGet?" + ranges,
+        { headers:{ "Authorization":"Bearer " + ctx.token } }).then(function(res){
+          assertCtx();
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        }).then(function(data){
+          assertCtx();
+          var vr = data.valueRanges || [];
+          var header = (vr[0] && vr[0].values && vr[0].values[0]) || [];
+          var ids = (vr[1] && vr[1].values) || [], archived = (vr[2] && vr[2].values) || [];
+          return { header:header, ids:ids, archived:archived, incomplete:ids.length >= 10001 };
+        });
+    }
+    function locate(index, id){
+      var rows = [];
+      index.ids.forEach(function(row, i){ if (String(row[0] || "") === id) rows.push(i + 2); });
+      return rows;
+    }
+    function archivedAt(index, rowNum){
+      var row = index.archived[rowNum - 2] || [];
+      return /^(true|1|yes)$/i.test(String(row[0] || "").trim());
+    }
+    function clearDone(done){
+      if (!done.length) return;
       var cur = loadPendingArchive(sid);
-      done.forEach(function(k){ if (cur[k] && cur[k].t === q[k].t) delete cur[k]; });
+      done.forEach(function(x){ if (cur[x.id] && cur[x.id].t === x.t) delete cur[x.id]; });
       savePendingArchive(cur, sid);
-      if (Object.keys(cur).length) { flushPendingArchive(sid); return; } // 寫入期間又有新變更（例如復原），接著寫
-      toast("待同步的封存已更新到 Sheet");
+    }
+    function step(){
+      assertCtx();
+      var q = loadPendingArchive(sid);
+      var keys = Object.keys(q).filter(function(k){ return attempted[k] !== q[k].t; });
+      if (!keys.length) return Promise.resolve();
+      keys.forEach(function(k){ attempted[k] = q[k].t; });
+      return readArchiveIndex().then(function(index){
+        assertCtx();
+        var cls = classifySchemaHeader("recipes", index.header);
+        var updates = [], verify = [], blocked = [];
+        if (cls === "unknown" || index.incomplete) {
+          keys.forEach(function(k){ blocked.push({ id:k, t:q[k].t, reason:index.incomplete ? "incomplete" : "header" }); });
+        } else {
+          if (cls === "legacy" || cls === "additive") updates.push({ range:(CFG.SHEET_TAB || "recipes") + "!L1", values:[["archived"]] });
+          keys.forEach(function(k){
+            var e = q[k];
+            if (!k || k.indexOf("__row") === 0) { blocked.push({ id:k, t:e.t, reason:"no-id" }); return; }
+            var rows = locate(index, k);
+            if (rows.length !== 1) { blocked.push({ id:k, t:e.t, reason:rows.length ? "duplicate" : "missing" }); return; }
+            verify.push({ id:k, t:e.t, archived:!!e.archived });
+            if (archivedAt(index, rows[0]) !== !!e.archived)
+              updates.push({ range:(CFG.SHEET_TAB || "recipes") + "!L" + rows[0], values:[[e.archived ? "TRUE" : ""]] });
+          });
+        }
+        var write = Promise.resolve();
+        if (updates.length) {
+          assertCtx();
+          write = fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values:batchUpdate", {
+            method:"POST", headers:{ "Authorization":"Bearer " + ctx.token, "Content-Type":"application/json" },
+            body:JSON.stringify({ valueInputOption:"RAW", data:updates })
+          }).then(function(res){ assertCtx(); if (!res.ok) throw new Error("HTTP " + res.status); });
+        }
+        return write.then(function(){
+          if (!verify.length) return null;
+          return readArchiveIndex(); // 寫後依 id 讀回確認，不以快取列號或 PUT 成功推定完成
+        }).then(function(after){
+          assertCtx();
+          var done = [];
+          if (after) verify.forEach(function(x){
+            var rows = locate(after, x.id);
+            if (!after.incomplete && rows.length === 1 && archivedAt(after, rows[0]) === x.archived) done.push(x);
+            else blocked.push({ id:x.id, t:x.t, reason:"readback" });
+          });
+          clearDone(done);
+          allDone = allDone.concat(done); allBlocked = allBlocked.concat(blocked);
+          return step(); // 寫入期間新增／改版的意圖接著處理；同一 blocked 版本不重試
+        });
+      });
+    }
+    var promise = step().then(function(){
+      if (_archiveFlushing && _archiveFlushing.ctx === ctx) _archiveFlushing = null;
+      if (!contextCurrent(ctx, !!ctx.identity)) return flushPendingArchive(sheetId());
+      if (allBlocked.length) {
+        markWriteFailure("待同步封存無法安全定位料理（料理已被刪除、id 重複／缺失、表頭不符或讀取不完整），佇列保留且未寫入其他料理；請檢查 Sheet 後重新同步。", "封存待同步，無法安全定位");
+      } else if (allDone.length) {
+        clearWriteFailure(); if (!(opts && opts.quietSuccess)) toast("待同步的封存已更新到 Sheet");
+      }
+      return { done:allDone, blocked:allBlocked };
     }).catch(function(err){
-      markWriteFailure("待同步封存寫回 Sheet 失敗（" + (err.message || err) + "），佇列保留，下次同步再試。", "封存寫入失敗，待同步");
+      if (_archiveFlushing && _archiveFlushing.ctx === ctx) _archiveFlushing = null;
+      if ((err && err.staleAuth) || !contextCurrent(ctx, !!ctx.identity)) return flushPendingArchive(sheetId());
+      if (/HTTP (401|403)/.test(String(err && err.message || "")))
+        markWriteFailure("封存寫入被拒（" + err.message + "），已先本機標記待同步。", "寫入失敗，已本機待同步");
+      else
+        markWriteFailure("待同步封存寫回 Sheet 失敗（" + (err.message || err) + "），佇列保留，下次同步再試。", "封存寫入失敗，待同步");
+      return { done:allDone, blocked:allBlocked, error:err };
     });
+    _archiveFlushing = { ctx:ctx, promise:promise };
+    // lockBlocks 以 context 判斷；把 ctx 欄位攤到 lock 物件供共用判斷。
+    _archiveFlushing.generation = ctx.generation; _archiveFlushing.token = ctx.token;
+    _archiveFlushing.sheetId = ctx.sheetId; _archiveFlushing.identity = ctx.identity;
+    return promise;
   }
   function setArchived(r, val, labelOverride){
     r.archived = val; render();
     if (sheetId() && identity()) saveCache(sheetId(), state.recipes, state.editors, identity());
     var label = labelOverride || (val ? "已封存" : "已取消封存");
-    var queuedAt = queueArchive(r, val); // 先進佇列：寫入未完成就復原時，新狀態不會被舊寫入蓋掉
+    var queuedAt = queueArchive(r, val); // 先進佇列，所有入口共用 per-Sheet writer
     if (!token() || navigator.onLine === false) {
       toast(label + "但離線中，請同步資料");
       return;
     }
-    sheetWrite((CFG.SHEET_TAB||"recipes") + "!L" + r.row, [[val ? "TRUE" : ""]])
-      .then(function(){
-        var q = loadPendingArchive(), e = q[archiveQueueId(r)];
-        if (e && e.t === queuedAt) { delete q[archiveQueueId(r)]; savePendingArchive(q); }
-        else if (e) { flushPendingArchive(sheetId()); return; } // 已有更新的狀態待寫
-        clearWriteFailure(); toast(label);
-      })
-      .catch(function(err){
-        if (/HTTP (401|403)/.test(String(err && err.message || "")))
-          markWriteFailure("封存寫入被拒（" + err.message + "），已先本機標記待同步。", "寫入失敗，已本機待同步");
-        else
-          toast(label + "但離線中，請同步資料");
-      });
+    flushPendingArchive(sheetId(), { quietSuccess:true }).then(function(result){
+      var q = loadPendingArchive(), e = q[archiveQueueId(r)];
+      if (e && e.t !== queuedAt) return; // 已有更新意圖，writer 已接著處理並會回報結果
+      if (!e && result && !result.error) { clearWriteFailure(); toast(label); }
+      // blocked／error 已由 writer 顯示待同步原因，不誤報成功
+    });
   }
   // 菜單寫入（issue #5 第一階段）：單一佇列序列化，只寫待寫佇列中有變更的料理列。
   // 寫前重讀 menu 分頁定位列號並比對時間戳：遠端較新就不覆寫（採用遠端收斂），
@@ -5424,7 +5511,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v432\n"
+    return "cookbook filter gap diagnostic v433\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6977,7 +7064,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v432</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v433</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
