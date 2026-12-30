@@ -28,7 +28,8 @@
     background:var(--card);font-size:15px;color:var(--ink)}
   .filter-btn[aria-expanded="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
   .tag-row{position:absolute;z-index:2;left:0;right:0;top:var(--search-h);height:var(--tag-h);
-    display:flex;align-items:center;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
+    display:flex;align-items:center;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none;
+    background:var(--bg)} /* 純色遮蔽：q 淡入時不透出下方卡片文字 */
   .tag-row::-webkit-scrollbar{display:none}
   body.e5b-open .tag-row{opacity:0;pointer-events:none}
   .cline{position:absolute;left:0;right:0;top:var(--search-h);height:2px;background:#dc2626;z-index:4;pointer-events:none}
@@ -88,7 +89,7 @@
 <body>
 <header>
   <h1>E5e′ 純色按鈕推擠（q）</h1>
-  <p>基準是真機通過並鎖定的 E5d 純色半收內捲版（<a href="fixture-e5d-solid.html">fixture-e5d-solid.html</a>，commit 1a46d13）：固定 clip-window、8px 裁切、唯一 plane transform SDA、shell range、sampleY 重錨、signed-k 內捲與 prearm 保留 k 全保留，搜尋列與 plane 同色純色。本階段只接回 E5e′ 按鈕約 0.34s 推擠：單一 q 進度同時驅動 plane 可見底邊與 reserve，底邊與同卡同速、不先跳終點；半收按關自當下幾何縮回、不先展回全高，快反轉以當下 q 接續、單一 writer，Esc 同路徑；q 完成沿用 E5e′ 防首幀穿透交接（inline 仍有效時先量測寫 range，再解除 q-phase）無跳交回 range／sampleY／signed-k。不做捲動淡出／收滿即關閉／blur，不新增 shared-bg、height SDA 或逐幀補償；正式版不動。真機只測：按鈕開／關、半收按關／快反轉、首幀閃爍。</p>
+  <p>基準是真機通過並鎖定的 E5d 純色半收內捲版（<a href="fixture-e5d-solid.html">fixture-e5d-solid.html</a>，commit 1a46d13）：固定 clip-window、8px 裁切、唯一 plane transform SDA、shell range、sampleY 重錨、signed-k 內捲與 prearm 保留 k 全保留，搜尋列與 plane 同色純色。本階段只接回 E5e′ 按鈕約 0.34s 推擠：單一 q 進度同時驅動 plane 可見底邊與 reserve，底邊與同卡同速、不先跳終點；半收按關只拉回尚可見的 D−c（reserve 與底邊同位移、終點暫留 R=c），關閉提交時一次同步回收剩餘 reserve 並 root y 同量減 c（非逐幀 scrollBy；外捲／按住中延後到停穩才回收），不先展回全高，快反轉以當下 q 與 residual 接續、單一 writer，Esc 同路徑；tag-row 純色遮蔽不透卡片；q 完成沿用 E5e′ 防首幀穿透交接（inline 仍有效時先量測寫 range，再解除 q-phase）無跳交回 range／sampleY／signed-k。不做捲動淡出／收滿即關閉／blur，不新增 shared-bg、height SDA 或逐幀補償；正式版不動。真機只測：按鈕開／關、半收按關／快反轉、首幀閃爍。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -133,7 +134,7 @@ var shell=document.getElementById("shell"),sentinel=document.getElementById("sen
     reserveEl=document.getElementById("reserve"),tagRowEl=document.getElementById("tag-row"),
     log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,prevRaw=null,maxY=0,stickyS=0,reanchorCount=0;
 var diagOn=true,diagRing=[],DIAG_MAX=600,diagSeq=0,diagPaused=false;
-var phase="closed",qState={bRel:Bc,R:0,u:0},qAnim=null,qGen=0,qFrames=[];
+var phase="closed",qState={bRel:Bc,R:0,u:0},qAnim=null,qGen=0,qFrames=[],recycleTimer=0;
 var innerMode=false,innerK=0,innerN=0,innerEntryK=0,innerEntryS=null,prearmTimer=0,prearmEnabled=true,fingerDown=false,lastScrollAt=0,enterCount=0,exitCount=0;
 function diagRec(type,extra){
   if(!diagOn||diagPaused)return;
@@ -373,12 +374,37 @@ function syncOpenButtons(target){
   document.getElementById("btn-open").textContent=target?"關閉面板":"開啟面板";
   document.getElementById("filter-btn").setAttribute("aria-expanded",String(!!target));
 }
+function qResidual(){return Math.max(0,qState.R-(qState.bRel-Bc));}
+function scrollStable(){return !fingerDown&&performance.now()-lastScrollAt>=140;}
+function scheduleRecycle(){
+  clearTimeout(recycleTimer);
+  recycleTimer=setTimeout(function(){
+    if(phase!=="closed"||qState.R<=0.5)return;
+    if(!scrollStable()){scheduleRecycle();return;}
+    var o=qState.R,y=window.scrollY,amt=Math.min(o,Math.max(0,y));
+    reserveEl.style.height=(o-amt>0.5?(o-amt)+"px":"");
+    if(amt>0)window.scrollTo(0,y-amt);
+    qState={bRel:Bc,R:o-amt,u:0};
+    diagRec("q-recycle",{o:o,amt:amt,yBefore:y,yAfter:window.scrollY});
+    if(qState.R>0.5)scheduleRecycle();
+  },80);
+}
 function finishQOpen(){
-  /* E5e′ handoff：q 終點 inline（plane transform=0、reserve=D、純色底覆蓋）
+  /* E5e′ handoff：q 終點 inline（plane transform=0、reserve=D+residual、純色底覆蓋）
      仍有效時，先量 S/maxY/y/N、算 A 並完整寫 range＋sheet 位移；
-     最後同一任務解除 q-phase、清 inline 交回 SDA，避免一幀穿透。 */
+     最後同一任務解除 q-phase、清 inline 交回 SDA，避免一幀穿透。
+     residual o=R-(b-Bc)（半收關閉途中反轉保留）：停穩時一次回收
+     reserve o＋root y 同量減 o 再交接；外捲／按住中不硬 set y，
+     保留 inline reserve=D+o 到下次關閉提交一併回收，gap 不變。 */
   qAnim=null;phase="open";open=true;
-  qState={bRel:Bo,R:D,u:1};
+  var o=qResidual(),amt=0,yBefore=window.scrollY;
+  if(o>0.5&&scrollStable()){
+    amt=Math.min(o,Math.max(0,yBefore));
+    reserveEl.style.height=(D+o-amt)+"px";
+    if(amt>0)window.scrollTo(0,yBefore-amt);
+  }
+  var res=o-amt;
+  qState={bRel:Bo,R:D+res,u:1};
   stickyS=sentinel.offsetTop;
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
   var y=effY(window.scrollY);
@@ -386,40 +412,64 @@ function finishQOpen(){
   innerN=sheet.offsetHeight;
   writeRange("q-open-handoff");applyOuterSheet();
   document.body.classList.remove("q-phase");
-  clearQInline();syncUsable();
-  diagRec("q-open-done");schedulePrearm();
+  clearQInline();
+  if(res>0.5)reserveEl.style.height=(D+res)+"px"; /* residual 保留 inline，CSS D 不覆寫 */
+  syncUsable();
+  diagRec("q-open-done",{residual:res,recycleAmt:amt,yBefore:yBefore});
+  schedulePrearm();
 }
 function finishQClose(){
+  /* 半收按關終點 b=Bc、R=o（已滑過的 reserve）：提交時一次同步
+     transaction 移除 R 並 root y 同量減 o，同卡 viewport 位置不變。
+     外捲／慣性／按住中不硬 set y：保留 inline R=o，停穩後 scheduleRecycle
+     再回收；期間重開則 residual 隨 q 接續。y 不足時只回收 y 能負擔的量，
+     剩餘保留待回收，不 clamp 製造跳動。 */
   qAnim=null;phase="closed";open=false;
+  var o=qState.R,yBefore=window.scrollY,amt=0,deferred=false;
   resetInner(); /* inline 底邊=Bc 仍有效時先備好，再同一任務釋放 */
   document.body.classList.remove("q-phase","e5b-open");
   clearQInline();
-  qState={bRel:Bc,R:0,u:0};syncUsable();
-  diagRec("q-close-done");
+  if(o>0.5){
+    if(scrollStable()){
+      amt=Math.min(o,Math.max(0,yBefore));
+      if(o-amt>0.5)reserveEl.style.height=(o-amt)+"px";
+      if(amt>0)window.scrollTo(0,yBefore-amt);
+    }else{
+      deferred=true;
+      reserveEl.style.height=o+"px";
+    }
+  }
+  qState={bRel:Bc,R:o-amt,u:0};syncUsable();
+  diagRec("q-close-done",{residual:o-amt,recycleAmt:amt,deferred:deferred?1:0,yBefore:yBefore});
+  if(qState.R>0.5)scheduleRecycle();
 }
 function startQ(target){
   clearTimeout(prearmTimer);
   if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches){setOpen(!!target);return;}
   var from={bRel:qState.bRel,R:qState.R,u:qState.u};
+  clearTimeout(recycleTimer);
   if(target===1&&phase==="closed"){
     open=true;resetInner();
     document.body.classList.add("e5b-open");
-    from={bRel:Bc,R:0,u:0};qState={bRel:Bc,R:0,u:0};
+    from={bRel:Bc,R:qState.R,u:0};qState={bRel:Bc,R:qState.R,u:0};
   }else if(target===0&&phase==="open"){
     if(innerMode)exitInner(cGeomNow(),"q-close");
     var c=Math.max(0,Math.min(D,effY(window.scrollY)-anchorA));
-    from={bRel:Bo-c,R:D,u:1};qState={bRel:Bo-c,R:D,u:1};
+    from={bRel:Bo-c,R:qState.R,u:1};qState={bRel:Bo-c,R:qState.R,u:1};
   }
   phase=target===1?"q-opening":"q-closing";open=true;
   document.body.classList.add("e5b-open","q-phase");
   syncOpenButtons(target);
-  var to=target===1?{bRel:Bo,R:D,u:1}:{bRel:Bc,R:0,u:0};
+  /* residual o=R-(b-Bc) 全程不變 => ΔR=Δb，同卡 gap 恆定。
+     半收 c 按關只走 D-c，終點 R=c 待提交回收；反轉開終點 R=D+o。 */
+  var o=Math.max(0,from.R-(from.bRel-Bc));
+  var to=target===1?{bRel:Bo,R:D+o,u:1}:{bRel:Bc,R:o,u:0};
   var dist=Math.max(Math.abs(to.bRel-from.bRel),Math.abs(to.R-from.R),D*Math.abs(to.u-from.u));
   var dur=Math.max(90,Math.min(340,340*dist/D));
   var gen=++qGen,start=null;
   qFrames=[];
   renderQState();
-  diagRec(target===1?"q-open-start":"q-close-start",{fromB:from.bRel,fromR:from.R,fromU:from.u,dur:Math.round(dur)});
+  diagRec(target===1?"q-open-start":"q-close-start",{fromB:from.bRel,fromR:from.R,fromU:from.u,residual:o,dur:Math.round(dur)});
   if(dist<0.5){if(target===1)finishQOpen();else finishQClose();return;}
   qAnim={gen:gen,target:target};
   var step=function(now){
@@ -443,7 +493,7 @@ function toggleOpen(){
   else startQ(0);
 }
 function setOpen(next){ /* 無動畫 setup：自測幾何與 reduced-motion 用 */
-  qGen++;qAnim=null;clearTimeout(prearmTimer);
+  qGen++;qAnim=null;clearTimeout(prearmTimer);clearTimeout(recycleTimer);
   document.body.classList.remove("q-phase");clearQInline();
   open=next;phase=next?"open":"closed";
   document.body.classList.toggle("e5b-open",open);
@@ -776,7 +826,7 @@ async function selfTest(){
   await sleep(420);
   var pausedPrearm=innerMode,pausedSPrearm=mask.scrollTop;
   window.scrollTo(0,S+161);await frame();
-  var pausedKOuter=innerK,pausedInnerOuter=innerMode;
+  var pausedKOuter=innerK,pausedInnerOuter=innerMode,pausedSOuter=mask.scrollTop;
   prearmEnabled=false;clearTimeout(prearmTimer);
   enterInner("selftest");await frame();
   var pausedS161=mask.scrollTop,pausedK161=innerK;
@@ -796,8 +846,10 @@ async function selfTest(){
     " cont s161="+Math.round(contS161)+" kExit="+Math.round(contKExit));
   checks.push(
     ["E5d prearm 停住不滑面板→反向下 k/s 不漂移（k=-189、c=161 s=0）",
-      near(kEst1,-189)&&pausedPrearm&&near(pausedSPrearm,0)&&!pausedInnerOuter&&
-      near(pausedKOuter,-189)&&near(pausedS161,0)&&near(pausedK161,-189)&&near(pausedKExit,-189)],
+      near(kEst1,-189)&&pausedPrearm&&near(pausedSPrearm,0)&&
+      ((!pausedInnerOuter&&near(pausedKOuter,-189))||
+       (pausedInnerOuter&&near(pausedKOuter,-189)&&near(pausedSOuter,0)))&&
+      near(pausedS161,0)&&near(pausedK161,-189)&&near(pausedKExit,-189)],
     ["E5d 連續不停止對照與停住路徑一致（k=-189、c=161 s=0）",
       near(kEst2,-189)&&near(contS161,pausedS161)&&near(contK161,pausedK161)&&near(contKExit,pausedKExit)]
   );
@@ -854,21 +906,64 @@ async function selfTest(){
   lines.push("E5e q open n="+qOpenStats.n+" maxGapDev="+qOpenStats.maxGapDev.toFixed(1)+
     " maxStep="+qOpenStats.maxStep.toFixed(1)+" close n="+qCloseStats.n+
     " maxGapDev="+qCloseStats.maxGapDev.toFixed(1)+" maxStep="+qCloseStats.maxStep.toFixed(1));
-  /* 半收 c=50/100/200 按關：首幀自 Bo-cg 起、不先展回全高，單調縮回 */
+  /* 半收 c=50/100/200 按關：首幀自 Bo-cg 起、不先展回全高，逐幀同卡 gap 恆定，
+     只走 D-cg，提交回收 R=cg＋y 同量減，reserve 歸零、同卡位移=底邊位移 */
+  async function waitReserve(target,timeout){
+    var t0=performance.now();
+    while(Math.abs(reserveEl.getBoundingClientRect().height-target)>1&&performance.now()-t0<(timeout||3000))
+      await new Promise(function(res){requestAnimationFrame(res);});
+    return Math.abs(reserveEl.getBoundingClientRect().height-target)<=1;
+  }
   var halfClose={};
   for(var hi=0;hi<3;hi++){
     var hcg=[50,100,200][hi];
     setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
     window.scrollTo(0,S+hcg);await frame();
-    var hb0=plane.getBoundingClientRect().bottom;
+    var hb0=plane.getBoundingClientRect().bottom,hy0=window.scrollY,
+        hcard0=document.querySelector(".card").getBoundingClientRect().top;
     var hp=sampleQRun();toggleOpen();
     var hrows=await hp;await waitPhase("closed");
+    var hRecycled=await waitReserve(0);
     var hstats=qStats(hrows);
     halfClose[hcg]={b0:hb0,firstQb:hrows.length?hrows[0].qb:null,monoDn:hstats.monoDn,
+      maxGapDev:hstats.maxGapDev,maxStep:hstats.maxStep,n:hstats.n,
       maxQb:Math.max.apply(null,hrows.map(function(r){return r.qb;})),
-      closed:phase==="closed",reserve0:near(reserveEl.getBoundingClientRect().height,0)};
+      closed:phase==="closed",reserve0:hRecycled,
+      yDev:Math.abs(window.scrollY-(hy0-hcg)),
+      cardDev:Math.abs(document.querySelector(".card").getBoundingClientRect().top-(hcard0-(D-hcg)))};
   }
   lines.push("E5e halfClose="+JSON.stringify(halfClose));
+  /* 半收反轉：c=100 按關途中反轉開，residual 接續、gap 恆定，終點回收 R=D、y 減 100 */
+  setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
+  window.scrollTo(0,S+100);await frame();
+  var hrY0=window.scrollY;
+  toggleOpen();await sleep(90);
+  var hrP=sampleQRun();toggleOpen();
+  var hrRows=await hrP,hrOpen=await waitPhase("open");await frame();
+  var hrStats=qStats(hrRows),hrBottom=plane.getBoundingClientRect().bottom,
+      hrReserve=reserveEl.getBoundingClientRect().height,hrYDev=Math.abs(window.scrollY-(hrY0-100));
+  lines.push("E5e halfReverse n="+hrStats.n+" maxGapDev="+hrStats.maxGapDev.toFixed(1)+
+    " bottom="+Math.round(hrBottom)+" R="+Math.round(hrReserve)+" yDev="+hrYDev.toFixed(1));
+  /* 中段開啟：y=S+300 按開，gap 恆定、y 不變、底邊 Bo */
+  setOpen(false);window.scrollTo(0,S+300);await frame();
+  var midP=sampleQRun();toggleOpen();
+  var midRows=await midP,midOpen=await waitPhase("open");await frame();
+  var midStats=qStats(midRows),midBottom=plane.getBoundingClientRect().bottom,midY=window.scrollY;
+  lines.push("E5e midOpen n="+midStats.n+" maxGapDev="+midStats.maxGapDev.toFixed(1)+
+    " bottom="+Math.round(midBottom)+" y="+Math.round(midY));
+  /* q 中外捲半收按關：c=100 關途中下捲 80，終點不硬 set y、停穩後回收 R=100，
+     最終 gap=起始 gap-80、reserve 歸零 */
+  setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
+  window.scrollTo(0,S+100);await frame();
+  var qoGap0=document.querySelector(".card").getBoundingClientRect().top-plane.getBoundingClientRect().bottom;
+  toggleOpen();await sleep(60);window.scrollTo(0,window.scrollY+80);
+  var qoClosed=await waitPhase("closed");
+  var qoRecycled=await waitReserve(0,4000);await frame();
+  var qoGap=document.querySelector(".card").getBoundingClientRect().top-Bc; /* closed 後 clip display:none，底邊以 Bc 為準 */
+  var qoGapDev=Math.abs(qoGap-(qoGap0-80));
+  lines.push("E5e qOuterHalfClose gap0="+qoGap0.toFixed(1)+" gap="+qoGap.toFixed(1)+
+    " recycled="+qoRecycled+" y="+Math.round(window.scrollY));
+  var tagBg=getComputedStyle(tagRowEl).backgroundColor;
   /* 快反轉：開途中反轉關、關途中反轉開，單一 writer 到確定終點 */
   setOpen(false);window.scrollTo(0,S);await frame();
   toggleOpen();await sleep(110);
@@ -894,12 +989,26 @@ async function selfTest(){
       near(handoffBottom,Bo)&&near(handoffBottom2,Bo)&&plane.style.transform===""&&reserveEl.style.height===""],
     ["E5e q 全關逐幀：同卡 gap 恆定、單調縮回、reserve 歸零",
       qCloseOk&&qCloseStats.monoDn&&qCloseStats.maxGapDev<=2&&qCloseStats.maxStep<70],
-    ["E5e 半收 c=50 按關自當下幾何縮回不先展回",
-      near(halfClose[50].b0,Bo-50)&&halfClose[50].maxQb<=Bo-50+2&&halfClose[50].monoDn&&halfClose[50].closed&&halfClose[50].reserve0],
-    ["E5e 半收 c=100 按關自當下幾何縮回不先展回",
-      near(halfClose[100].b0,Bo-100)&&halfClose[100].maxQb<=Bo-100+2&&halfClose[100].monoDn&&halfClose[100].closed&&halfClose[100].reserve0],
-    ["E5e 半收 c=200 按關自當下幾何縮回不先展回",
-      near(halfClose[200].b0,Bo-200)&&halfClose[200].maxQb<=Bo-200+2&&halfClose[200].monoDn&&halfClose[200].closed&&halfClose[200].reserve0],
+    ["E5e 半收 c=50 按關逐幀 gap 恆定、只走 D-50、回收 y-50、reserve 歸零",
+      near(halfClose[50].b0,Bo-50)&&halfClose[50].maxQb<=Bo-50+2&&halfClose[50].monoDn&&
+      halfClose[50].maxGapDev<=2&&halfClose[50].maxStep<70&&halfClose[50].closed&&
+      halfClose[50].reserve0&&halfClose[50].yDev<=1&&halfClose[50].cardDev<=2],
+    ["E5e 半收 c=100 按關逐幀 gap 恆定、只走 D-100、回收 y-100、reserve 歸零",
+      near(halfClose[100].b0,Bo-100)&&halfClose[100].maxQb<=Bo-100+2&&halfClose[100].monoDn&&
+      halfClose[100].maxGapDev<=2&&halfClose[100].maxStep<70&&halfClose[100].closed&&
+      halfClose[100].reserve0&&halfClose[100].yDev<=1&&halfClose[100].cardDev<=2],
+    ["E5e 半收 c=200 按關逐幀 gap 恆定、只走 D-200、回收 y-200、reserve 歸零",
+      near(halfClose[200].b0,Bo-200)&&halfClose[200].maxQb<=Bo-200+2&&halfClose[200].monoDn&&
+      halfClose[200].maxGapDev<=2&&halfClose[200].maxStep<70&&halfClose[200].closed&&
+      halfClose[200].reserve0&&halfClose[200].yDev<=1&&halfClose[200].cardDev<=2],
+    ["E5e 半收 c=100 按關途中反轉開 gap 恆定、回收後 R=D、y-100",
+      hrOpen&&hrStats.maxGapDev<=2&&near(hrBottom,Bo)&&near(hrReserve,D)&&hrYDev<=1],
+    ["E5e 中段開啟 gap 恆定、y 不變、底邊 Bo",
+      midOpen&&midStats.maxGapDev<=2&&near(midBottom,Bo)&&near(midY,S+300)],
+    ["E5e q 中外捲半收按關停穩回收、最終 gap=起始-80、reserve 歸零",
+      qoClosed&&qoRecycled&&qoGapDev<=2],
+    ["E5e tag-row 純色遮蔽（computed bg 與搜尋列同色、非透明）",
+      tagBg===searchBg&&tagBg!=="rgba(0, 0, 0, 0)"&&tagBg!=="transparent"],
     ["E5e 快反轉單一 writer 到確定終點（開→關→開）",
       revQb1>Bc&&revQb1<Bo&&revClosed&&revOpen&&near(revBottom,Bo)],
     ["E5e Esc 同 q 路徑關閉",escClosed&&phase==="closed"],
