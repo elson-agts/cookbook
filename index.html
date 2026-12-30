@@ -524,7 +524,8 @@
     cacheAt: "recipeApp.cacheAt",
     scope: "recipeApp.scope",
     pickedSheetId: "recipeApp.pickedSheetId",
-    session: "recipeApp.session"
+    session: "recipeApp.session",
+    verifiedToken: "recipeApp.verifiedToken"
   };
   var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:[], mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
@@ -961,7 +962,7 @@
   // boundIdentity() 只認目前 token 已由 userinfo 驗證；identity()（下方）認 session，但 token 換成未驗證的新 token 時暫停。
   // session marker 為非敏感狀態（active/logout＋identity＋seq），跨分頁區分明確登出／切換與自然到期／續期。
   var sessionIdentity = "", _sessionSeq = 0;
-  var _pendingSyncAfterVerify = false, _activeReadCtx = null; // 統一生命週期：接受新 token→驗證 userinfo→確認 session→才啟動讀取
+  var _pendingSyncAfterVerify = null, _activeReadCtx = null; // pending 綁 {generation, token}，舊請求失敗不得清掉新請求 // 統一生命週期：接受新 token→驗證 userinfo→確認 session→才啟動讀取
   function readSessionMarker(){
     try { var m = JSON.parse(localStorage.getItem(LS.session) || "null");
       if (m && (m.state === "active" || m.state === "logout")) return { state:m.state, identity:String(m.identity || "").toLowerCase(), seq:parseInt(m.seq || "0",10) || 0 };
@@ -980,6 +981,47 @@
     if (localStorage.getItem("recipeApp.authorized")) sessionIdentity = String(localStorage.getItem("recipeApp.identity") || "").toLowerCase();
   })();
   function clearVerifiedIdentity(){ verifiedIdentity = ""; _verifiedToken = ""; }
+  function tokenFingerprint(t){
+    var h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (var i=0;i<t.length;i++) { var c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0; h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0; }
+    return h1.toString(36) + "." + h2.toString(36) + "." + t.length;
+  }
+  function rememberVerifiedToken(identityValue, tok){
+    try { localStorage.setItem(LS.verifiedToken, JSON.stringify({ v:1, identity:identityValue, fp:tokenFingerprint(tok) })); } catch(e){}
+  }
+  // 本機曾驗證 session：只有目前 token 指紋與當初 userinfo 驗證的 token 完全相同，
+  // 且共享 session marker 仍為同一 active 帳號，才可離線使用該帳號快取；新 token 未驗證不猜 owner。
+  function locallyVerifiedTokenIdentity(){
+    var t = token(); if (!t || !sessionIdentity) return "";
+    var m = readSessionMarker();
+    if (!m || m.state !== "active" || m.identity !== sessionIdentity) return "";
+    try {
+      var b = JSON.parse(localStorage.getItem(LS.verifiedToken) || "null");
+      if (b && b.v === 1 && b.identity === sessionIdentity && b.fp === tokenFingerprint(t)) return sessionIdentity;
+    } catch(e){}
+    return "";
+  }
+  function pendingSyncMatches(gen, tok){ return !!(_pendingSyncAfterVerify && _pendingSyncAfterVerify.generation === gen && _pendingSyncAfterVerify.token === tok); }
+  function clearPendingSync(gen, tok){ if (pendingSyncMatches(gen, tok)) _pendingSyncAfterVerify = null; }
+  var _identityFailure = null; // 綁 {generation, token, status}，舊失敗不改新登入狀態
+  function handleIdentityVerifyFailure(gen, tok){
+    if (gen !== authGeneration || tok !== token()) return; // 舊請求失敗不改新登入狀態
+    var owner = locallyVerifiedTokenIdentity(); // 撤銷前先確認 token 歸屬
+    var is401 = !!(_identityFailure && _identityFailure.generation === gen && _identityFailure.token === tok && _identityFailure.status === 401);
+    if (is401) revokeTokenIfCurrent(tok);
+    if (owner && sheetId() && (loadCache(owner) || state.recipes.length)) {
+      state.syncFailed = true; state.fromCache = true;
+      if (is401) setIssue("CB-SYNC-401", "登入憑證到期，或被 Google 撤銷、提早失效。");
+      else setIssue("CB-SYNC-NET", "網路連不上，暫時無法確認登入身分；目前顯示這台裝置上已確認屬於目前登入的離線快取，連上網路後下拉同步。", "離線快取・網路連不上");
+      if (state.view === "login") state.view = "list";
+      render(); return;
+    }
+    // 無法確認目前 token 歸屬（或尚未選表）：不顯示舊 session 快取／畫面，也不猜 owner，明確提示需連網確認。
+    clearAccountScreen(); state.view = sheetId() ? "login" : "settings"; state.needsPick = !sheetId(); state.syncFailed = true;
+    if (is401) setIssue("CB-SYNC-401", "登入憑證到期，或被 Google 撤銷、提早失效。");
+    else setIssue("CB-SYNC-NET", "網路連不上，暫時無法確認目前登入身分，因此未顯示離線快取。連上網路後下拉同步或重新登入確認身分。", "無法確認登入身分，離線快取未顯示");
+    render();
+  }
   function confirmSessionMarker(){
     var b = boundIdentity(); if (!b) return false;
     var m = readSessionMarker();
@@ -1026,15 +1068,16 @@
     var t = token();
     if (!t) return Promise.resolve(false);
     if (boundIdentity()) {
-      _pendingSyncAfterVerify = false;
+      _pendingSyncAfterVerify = null;
       if (state.pendingPick) { state.pendingPick = false; state.view = "settings"; render(); setTimeout(openPicker, 400); }
       else if (sheetId()) fetchRecipes();
       else { state.view = "settings"; state.needsPick = true; render(); }
       return Promise.resolve(true);
     }
-    _pendingSyncAfterVerify = true;
+    var gen = authGeneration;
+    _pendingSyncAfterVerify = { generation:gen, token:t };
     return fetchIdentity(t).then(function(ok){
-      if (!ok) _pendingSyncAfterVerify = false; // 驗證失敗不啟動讀取；成功時由 fetchIdentity 消費 pending 統一啟動
+      if (!ok) { clearPendingSync(gen, t); handleIdentityVerifyFailure(gen, t); } // 只清自己的 pending；舊 A 失敗不清 B
       return ok;
     });
   }
@@ -1119,13 +1162,13 @@
   function logout(){
     writeSessionMarker("logout", ""); // 先寫明確登出標記，其他分頁據此清屏；token 消失本身不視為登出
     authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); sessionIdentity = "";
-    _pendingSyncAfterVerify = false; _activeReadCtx = null;
+    _pendingSyncAfterVerify = null; _activeReadCtx = null;
     _devMarksSim = null; _devCommentsSim = null;
     state.reqSeq++; state.loading = false;
     localStorage.removeItem("recipeApp.authorized");
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.tokenExp);
-    localStorage.removeItem(LS.scope); localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
+    localStorage.removeItem(LS.scope); localStorage.removeItem(LS.verifiedToken); localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
     Object.keys(localStorage).forEach(function(k){
       if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0 || k.indexOf("recipeApp.knownRecipes.") === 0 || k.indexOf("recipeApp.inbox.") === 0) localStorage.removeItem(k);
     });
@@ -1302,7 +1345,7 @@
     finishRead(ctx);
     var m = readSessionMarker();
     if (m && m.state === "logout") {
-      _pendingSyncAfterVerify = false;
+      _pendingSyncAfterVerify = null;
       if (sessionIdentity || state.recipes.length) { authGeneration++; clearVerifiedIdentity(); sessionIdentity = ""; clearAccountScreen(); state.view = "login"; }
       render(); return;
     }
@@ -1317,10 +1360,13 @@
     if (token() && boundIdentity() && sheetId() && m && m.state === "active" && m.identity === boundIdentity()) fetchRecipes(); // 同帳號新 session 已驗證：重啟同步取代舊交易
   }
 
+  function revokeTokenIfCurrent(requestToken){
+    // 先由呼叫端在 token 尚存時完成嚴格 context guard，確認仍屬當前交易後才撤銷；
+    // 只撤銷發出該請求且仍為目前儲存的 token，舊 401 不刪新 token。
+    if (requestToken && localStorage.getItem(LS.token) === requestToken) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); clearVerifiedIdentity(); }
+  }
   function httpIssue(status, isFallback, requestToken){
     if (status === 401) {
-      // 只撤銷發出該請求且仍為目前儲存的 token；同帳號續期後舊 401 晚到不得刪新 token。
-      if (!requestToken || localStorage.getItem(LS.token) === requestToken) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); }
       return issueError("CB-SYNC-401", "登入已到期", "Sheets API 回 401：登入憑證到期、被撤銷或提早失效。");
     }
     if (status === 403) return issueError("CB-SYNC-403", "同步失敗：Sheet 權限不足", "Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。");
@@ -1519,6 +1565,7 @@
       if (!readContextCurrent(readCtx)) { reconcileStaleRead(readCtx); return; } // 舊 401 直接丟棄，不刪新 token、不進 syncFailed
       finishRead(readCtx);
       var code = err.code || "CB-SYNC-NET";
+      if (code === "CB-SYNC-401") revokeTokenIfCurrent(readCtx.token); // 當前 401 才離線轉換；舊 401 已在 guard 丟棄
       var short = err.short || "同步失敗：網路連不上";
       var detail = err.detail || ("網路請求失敗：" + (err.message || String(err)));
       state.syncFailed = true;
@@ -2374,7 +2421,7 @@
     if (!tok && boundIdentity() && _identityTriedToken === useTok) return Promise.resolve(true);
     var flight = { key:key, promise:null };
     flight.promise = fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + useTok } })
-      .then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+      .then(function(res){ if (!res.ok) { var e = new Error("HTTP " + res.status); e.status = res.status; throw e; } return res.json(); })
       .then(function(d){
         if (gen !== authGeneration || useTok !== token()) return false; // 舊世代回應直接丟棄，不寫身分、不觸發同步
         if (!d || !d.email) return false;
@@ -2387,17 +2434,18 @@
         sessionIdentity = nextIdentity;
         var marker = readSessionMarker();
         if (!marker || marker.state !== "active" || marker.identity !== nextIdentity) writeSessionMarker("active", nextIdentity);
+        rememberVerifiedToken(nextIdentity, useTok); // 綁定已驗證 token 指紋，供離線重開確認快取歸屬（不另存 token）
         localStorage.setItem("recipeApp.identity", verifiedIdentity);
         var prof = sanitizeProfile({ name:d.name || "", picture:d.picture || "", t:new Date().toISOString() });
         if (prof) localStorage.setItem("recipeApp.profile", JSON.stringify(prof));
         else localStorage.removeItem("recipeApp.profile"); // 新帳號無名字時不清掉會殘留舊帳號 profile
         if (hadSession && !switched && state.recipes.length && sheetId() && !state.fromCache) saveCache(sheetId(), state.recipes, state.editors, nextIdentity);
         syncOwnProfile(); render(); flushMarks(); flushComments();
-        if (_pendingSyncAfterVerify) { _pendingSyncAfterVerify = false; startAuthenticatedSync(); }
+        if (pendingSyncMatches(gen, useTok)) { _pendingSyncAfterVerify = null; startAuthenticatedSync(); }
         else if (switched && !(opts && opts.noSync) && token() && sheetId()) fetchRecipes(); // 選表驗證路徑自行接續，不先讀舊表
         return true;
       })
-      .catch(function(){ return false; })
+      .catch(function(e){ _identityFailure = { generation:gen, token:useTok, status:(e && e.status) || 0 }; return false; })
       .then(function(ok){ if (_identityFlight === flight) _identityFlight = null; return ok; });
     _identityFlight = flight;
     return flight.promise;
@@ -5108,6 +5156,7 @@
       if (!readContextCurrent(readCtx)) { state.validating = false; reconcileStaleRead(readCtx); return; }
       finishRead(readCtx); state.validating = false;
       var code = err.code || "CB-SYNC-NET";
+      if (code === "CB-SYNC-401") revokeTokenIfCurrent(readCtx.token);
       var detail = err.detail || ("網路請求失敗：" + (err.message || String(err)));
       // 不切換：Sheet ID、列表、快取維持原表；首次選表（無舊表）留在設定頁
       state.pickFailCode = code;
@@ -5337,7 +5386,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v428\n"
+    return "cookbook filter gap diagnostic v429\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6890,7 +6939,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v428</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v429</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7792,7 +7841,8 @@
   if (localStorage.getItem(LS.token)) localStorage.setItem("recipeApp.authorized", "1");
   // iOS 會擋非使用者手勢觸發的 GIS 彈窗，靜默續期不可行；
   // 有離線快取就先顯示列表，token 等使用者下拉或點「同步」時再取。
-  var _hasCache = token() ? false : loadCache(); // 有未驗證 token 時不先顯示舊 session 快取；驗證確認同帳號後讀取失敗才回退自己的快取
+  var _bootCacheOwner = token() ? locallyVerifiedTokenIdentity() : sessionIdentity;
+  var _hasCache = _bootCacheOwner ? loadCache(_bootCacheOwner) : false; // token 指紋與本機已驗證 session 相符才顯示快取；新 token 未驗證不猜 owner
   var _initialRoute = parseRoute(location.hash);
   if (_initialRoute && (_hasCache || (token() && sheetId()) || _initialRoute.view === "login" || _initialRoute.view === "help" || _initialRoute.view === "about")) {
     applyRoute(_initialRoute); // 重新整理／分享連結：停在指定頁（資料未到時詳細／留言頁先顯示載入中）
