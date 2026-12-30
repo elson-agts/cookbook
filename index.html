@@ -1503,6 +1503,15 @@
       });
       Object.keys(meta).forEach(function(mid){ if (!remoteMeta[mid]) dirtyIds.push(mid); });
       saveMenuMeta(meta);
+      // 遠端版本已明確取代舊 pending 時直接結案，避免 writeMenu 因 meta/pending 版本不同反覆重讀（issue #5）。
+      var pendingBeforeWrite = loadPendingMenu(id), pendingChanged = false;
+      Object.keys(pendingBeforeWrite).forEach(function(mid){
+        var remote = remoteMeta[mid], pend = pendingBeforeWrite[mid];
+        if (remote && (remote.t || "") >= (pend.t || "") && meta[mid] && (meta[mid].t || "") >= (pend.t || "")) {
+          delete pendingBeforeWrite[mid]; pendingChanged = true;
+        }
+      });
+      if (pendingChanged) savePendingMenu(pendingBeforeWrite, id);
       var mergedMenu = Object.keys(meta).filter(function(mid){ return meta[mid].status !== "removed"; })
         .sort(function(a,b){ return (meta[a].t||"") < (meta[b].t||"") ? 1 : -1; }); // 加入菜單倒序：最新加入排最上方
       var beforeMenu = loadMenu();
@@ -4286,15 +4295,16 @@
   // 寫前重讀 menu 分頁定位列號並比對時間戳：遠端較新就不覆寫（採用遠端收斂），
   // 已有列只改該 id 的列（重複列一併改成同一值）、沒有才 append。
   // 不同料理互不覆寫；同裝置快速操作由佇列序列化，舊請求不會後到退回。
-  var _menuFlushing = false;
+  var _menuFlushing = null;
   var MENU_HEADER = ["recipe_id","added_at","added_by","updated_at","status"];
   function writeMenu(){
-    if (_menuFlushing) return; // 已有寫入進行中：新變更留在佇列，該次完成後接著沖
+    if (lockBlocks(_menuFlushing)) return; // 目前 context 已有寫入：新變更留在佇列，該次完成後接著沖；舊 Sheet 交易不擋新 Sheet
     var sid = sheetId();
     var pending = loadPendingMenu(sid);
     if (!Object.keys(pending).length) return;
     var t = token(); if (!t || navigator.onLine === false) return; // 待寫佇列保留，下次同步再沖
-    _menuFlushing = true;
+    var ctx = authContext(sid); // 後續建表、表頭與 append 全部綁 captured sid/token，不重新讀目前 Sheet
+    _menuFlushing = ctx;
     function readMenuRows(){
       return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) +
         "/values/" + encodeURIComponent("menu!A1:E1000"), { headers: { "Authorization": "Bearer " + t } })
@@ -4307,36 +4317,46 @@
           body: JSON.stringify({ requests: [{ addSheet: { properties: { title: "menu" } } }] })
         }).then(function(r2){
           if (!r2.ok) throw new Error("HTTP " + r2.status);
-          return sheetWrite("menu!A1:E1", [MENU_HEADER]).then(function(){ return [MENU_HEADER]; });
+          if (!contextCurrent(ctx, !!ctx.identity)) throw new Error("sheet changed"); // 切表後不把 A 的表頭寫到 B；A 空分頁下次由空表路徑接手
+          return sheetWrite("menu!A1:E1", [MENU_HEADER], ctx).then(function(){ return [MENU_HEADER]; });
         });
       });
     }
     readMenuRows().then(function(values){
-      if (sid !== sheetId()) throw new Error("sheet changed");
+      if (!contextCurrent(ctx, !!ctx.identity)) throw new Error("sheet changed");
       var head = (values[0] || []).join(",");
       if (!head && values.length <= 1) {
-        return sheetWrite("menu!A1:E1", [MENU_HEADER]).then(function(){ return [MENU_HEADER]; });
+        return sheetWrite("menu!A1:E1", [MENU_HEADER], ctx).then(function(){ return [MENU_HEADER]; });
       }
       if (head !== MENU_HEADER.join(",")) throw new Error("menu header mismatch"); // 表頭不明不覆寫
       return values;
     }).then(function(values){
-      if (sid !== sheetId()) throw new Error("sheet changed");
+      if (!contextCurrent(ctx, !!ctx.identity)) throw new Error("sheet changed");
       var remoteRows = {}; // id -> [{rowNum, t, status}]
       values.slice(1).forEach(function(row, i){
         if (!row[0]) return;
         (remoteRows[row[0]] = remoteRows[row[0]] || []).push(
           { rowNum: i + 2, t: row[3] || row[1] || "", status: row[4] || "active" });
       });
-      var meta = loadMenuMeta(), updates = [], appends = [], doneIds = [], adopted = false;
+      var meta = loadMenuMeta(), updates = [], appends = [], doneIds = [], blockedIds = [], adopted = false;
       Object.keys(pending).forEach(function(id){
         var p = pending[id];
-        // 本機已有更新的變更（寫入期間又操作）：這筆不寫也不清，完成後由佇列接著沖新值。
-        if (!meta[id] || (meta[id].t || "") !== (p.t || "")) return;
         var rows = remoteRows[id] || [];
         var newest = null;
         rows.forEach(function(r){ if (!newest || (r.t || "") >= (newest.t || "")) newest = r; });
+        if (newest && (newest.t || "") >= (p.t || "") && (!meta[id] || (meta[id].t || "") <= (newest.t || ""))) {
+          // 遠端已是同版或較新：pending 已被取代／已落地，直接結案；本機 meta 同步收斂，不再重讀循環。
+          if (!meta[id] || (newest.t || "") > (meta[id].t || "")) { meta[id] = { t: newest.t, status: newest.status }; adopted = true; }
+          doneIds.push(id); return;
+        }
+        if (meta[id] && (meta[id].t || "") > (p.t || "")) {
+          // queue 落後於本機 meta（例如舊 pending 未被新操作覆寫）：升級成目前版本再寫，不遺失 t3。
+          p = pending[id] = { t: meta[id].t || "", status: meta[id].status || "active" };
+          var qNow = loadPendingMenu(sid);
+          if (qNow[id] && (qNow[id].t || "") < (p.t || "")) { qNow[id] = p; savePendingMenu(qNow, sid); }
+        }
+        if (!meta[id] || (meta[id].t || "") !== (p.t || "")) { blockedIds.push(id); return; } // 無法確認的版本不一致：保留 pending 並停止本輪，不遞迴重讀
         if (newest && (newest.t || "") > (p.t || "")) {
-          // 遠端較新（另一裝置後操作）：不覆寫，採用遠端讓本機收斂。
           meta[id] = { t: newest.t, status: newest.status }; adopted = true; doneIds.push(id); return;
         }
         var vals = [id, p.t || "", "", p.t || "", p.status || "active"];
@@ -4352,11 +4372,12 @@
           body: JSON.stringify({ valueInputOption: "RAW", data: updates })
         }).then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); }));
       }
-      if (appends.length) jobs.push(sheetAppend("menu!A:E", appends));
-      return Promise.all(jobs).then(function(){ return { doneIds: doneIds, meta: meta, adopted: adopted }; });
+      if (appends.length) jobs.push(sheetAppend("menu!A:E", appends, ctx));
+      return Promise.all(jobs).then(function(){ return { doneIds: doneIds, blockedIds: blockedIds, meta: meta, adopted: adopted }; });
     }).then(function(result){
-      _menuFlushing = false;
-      if (sid !== sheetId()) return;
+      if (_menuFlushing === ctx) _menuFlushing = null;
+      if (!contextCurrent(ctx, !!ctx.identity)) { writeMenu(); return; } // 舊交易結束後沖目前 Sheet，不處理舊佇列回呼
+      if (result.blockedIds.length) markWriteFailure("菜單待同步版本不一致，已保留待寫資料並停止本輪重試；請重新同步，若仍出現請檢查 Sheet 的 menu 分頁。", "菜單待同步版本不一致");
       // 只清這次已確認寫入（或被遠端較新取代）的待寫項；期間新進的保留。
       var q = loadPendingMenu(sid);
       result.doneIds.forEach(function(id){ if (q[id] && (q[id].t || "") === (pending[id].t || "")) delete q[id]; });
@@ -4371,11 +4392,13 @@
           .sort(function(a,b){ return (curMeta[a].t||"") < (curMeta[b].t||"") ? 1 : -1; }));
         render();
       }
-      clearWriteFailure();
-      if (Object.keys(q).length) writeMenu(); // 寫入期間又有新變更，接著寫
+      if (!result.blockedIds.length) clearWriteFailure();
+      // 只在本輪後出現新版本／新 id 時接著沖；同一批無進展 pending 不遞迴重讀。
+      var hasNewerPending = Object.keys(q).some(function(id){ return !pending[id] || (q[id].t || "") !== (pending[id].t || ""); });
+      if (hasNewerPending) writeMenu();
     }).catch(function(err){
-      _menuFlushing = false;
-      if (String(err && err.message) === "sheet changed") return;
+      if (_menuFlushing === ctx) _menuFlushing = null;
+      if (String(err && err.message) === "sheet changed" || (err && err.staleAuth)) { writeMenu(); return; }
       if (/HTTP (401|403)/.test(String(err && err.message || "")))
         markWriteFailure("菜單寫入被拒（" + err.message + "），Sheet 上原菜單未變更，本機菜單待同步。", "菜單同步失敗，原菜單未變更");
       else
@@ -5393,7 +5416,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v430\n"
+    return "cookbook filter gap diagnostic v431\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6946,7 +6969,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v430</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v431</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
