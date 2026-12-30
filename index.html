@@ -523,7 +523,8 @@
     cache: "recipeApp.cache",
     cacheAt: "recipeApp.cacheAt",
     scope: "recipeApp.scope",
-    pickedSheetId: "recipeApp.pickedSheetId"
+    pickedSheetId: "recipeApp.pickedSheetId",
+    session: "recipeApp.session"
   };
   var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:[], mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
@@ -956,8 +957,36 @@
   // 登入身分隔離（issue：A/B 競態）：authGeneration 在登出／接受新 token 時遞增，
   // verifiedIdentity 只由目前世代＋目前 token 的 userinfo 回應設定（記憶體，不靠 localStorage 舊 email 放行）。
   var authGeneration = 0, verifiedIdentity = "", _verifiedToken = "", _loginSeq = 0, _pendingLoginSeq = 0;
+  // 本機 session 身分（已驗證帳號，可在 token 自然到期後離線排 pending）與遠端 token 身分分開：
+  // boundIdentity() 只認目前 token 已由 userinfo 驗證；identity()（下方）認 session，但 token 換成未驗證的新 token 時暫停。
+  // session marker 為非敏感狀態（active/logout＋identity＋seq），跨分頁區分明確登出／切換與自然到期／續期。
+  var sessionIdentity = "", _sessionSeq = 0;
+  function readSessionMarker(){
+    try { var m = JSON.parse(localStorage.getItem(LS.session) || "null");
+      if (m && (m.state === "active" || m.state === "logout")) return { state:m.state, identity:String(m.identity || "").toLowerCase(), seq:parseInt(m.seq || "0",10) || 0 };
+    } catch(e){}
+    return null;
+  }
+  function writeSessionMarker(stateName, identityValue){
+    var cur = readSessionMarker();
+    _sessionSeq = Math.max(_sessionSeq, cur ? cur.seq : 0) + 1;
+    try { localStorage.setItem(LS.session, JSON.stringify({ v:1, state:stateName, identity:identityValue || "", seq:_sessionSeq, at:new Date().toISOString() })); } catch(e){}
+  }
+  (function restoreSession(){
+    var m = readSessionMarker();
+    if (m) { _sessionSeq = m.seq; if (m.state === "active") sessionIdentity = m.identity; return; }
+    // 舊版升級：曾授權且留有已驗證 identity 時視為同一 session（登出舊版會清 identity，不會誤留）。
+    if (localStorage.getItem("recipeApp.authorized")) sessionIdentity = String(localStorage.getItem("recipeApp.identity") || "").toLowerCase();
+  })();
   function clearVerifiedIdentity(){ verifiedIdentity = ""; _verifiedToken = ""; }
   function boundIdentity(){ return (_verifiedToken && _verifiedToken === token()) ? verifiedIdentity : ""; }
+  function clearAccountScreen(){
+    state.reqSeq++; state.loading = false; // 舊 fetchRecipes 晚到回應以 seq 不符丟棄，不重建快取／畫面
+    state.recipes = []; state.editors = {}; state.fromCache = false; state.currentId = null;
+    state.syncFailed = false; state.needsPick = false; state.writeFailed = false; state.justLoggedIn = false;
+    state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
+    _devMarksSim = null; _devCommentsSim = null;
+  }
   function authContext(sid){
     return { generation:authGeneration, token:token(), sheetId:sid || sheetId(), identity:boundIdentity() };
   }
@@ -979,7 +1008,6 @@
     if (t) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); }
     return "";
   }
-  var _gisLoaded = false, _gisWaiters = [];
   function makeTokenClient(seq){
     return google.accounts.oauth2.initTokenClient({
         client_id: CFG.GOOGLE_CLIENT_ID,
@@ -988,8 +1016,7 @@
           if (seq !== _loginSeq) return; // 每個登入請求閉包捕獲自己的 seq，舊 callback 直接忽略
           if (_pendingLoginSeq === seq) _pendingLoginSeq = 0;
           if (resp && resp.access_token) {
-            authGeneration++; clearVerifiedIdentity();
-            localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
+            authGeneration++; clearVerifiedIdentity(); // session 身分先保留待驗證：同帳號續期不中斷離線身分，換帳號在驗證後清屏切換
             localStorage.setItem(LS.token, resp.access_token);
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
             localStorage.setItem("recipeApp.authorized", "1"); clearIssue(); fetchIdentity(resp.access_token);
@@ -1013,23 +1040,33 @@
         }
       });
   }
-  function ensureTokenClient(seq, cb){
-    if (_gisLoaded) { cb(makeTokenClient(seq)); return; }
-    _gisWaiters.push({ seq:seq, cb:cb });
-    if (_gisWaiters.length > 1) return; // GIS script 只載入一次，waiter 各自綁 seq
+  var _gisLoaded = false, _gisLoading = false, _gisWaiters = [];
+  function loadGisScript(onDone){
+    if (_gisLoaded) { if (onDone) onDone(true); return; }
+    if (onDone) _gisWaiters.push(onDone);
+    if (_gisLoading) return; // GIS script 只載入一次，waiter 各自綁 seq
+    _gisLoading = true;
     var script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
     script.onload = function(){
-      _gisLoaded = true;
+      _gisLoaded = true; _gisLoading = false;
       var waiters = _gisWaiters; _gisWaiters = [];
-      waiters.forEach(function(w){ if (w.seq === _loginSeq) w.cb(makeTokenClient(w.seq)); });
+      waiters.forEach(function(w){ w(true); });
     };
     script.onerror = function(){
+      _gisLoading = false;
       var waiters = _gisWaiters; _gisWaiters = [];
-      if (!waiters.some(function(w){ return w.seq === _loginSeq; })) return;
-      if (loginFromPill && state.recipes.length) { loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; pendingLogin = false; if (!state.recipes.length) state.view = "login"; setIssue("CB-SYNC-NET", "Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); }
+      waiters.forEach(function(w){ w(false); });
     };
     document.head.appendChild(script);
+  }
+  function preloadGis(){ loadGisScript(null); } // 預載只載 script，不建立綁 seq 的登入 client
+  function ensureTokenClient(seq, cb){
+    loadGisScript(function(ok){
+      if (ok) { if (seq === _loginSeq) cb(makeTokenClient(seq)); return; }
+      if (seq !== _loginSeq) return;
+      if (loginFromPill && state.recipes.length) { loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; pendingLogin = false; if (!state.recipes.length) state.view = "login"; setIssue("CB-SYNC-NET", "Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); }
+    });
   }
   function login(mode){
     if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡分享給你的人"); render(); return; }
@@ -1044,7 +1081,8 @@
     ensureTokenClient(seq, function(client){ if (seq === _loginSeq) client.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
-    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity();
+    writeSessionMarker("logout", ""); // 先寫明確登出標記，其他分頁據此清屏；token 消失本身不視為登出
+    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); sessionIdentity = "";
     _devMarksSim = null; _devCommentsSim = null;
     state.reqSeq++; state.loading = false;
     localStorage.removeItem("recipeApp.authorized");
@@ -1060,10 +1098,42 @@
   }
 
   function onStorageAuthChange(e){
-    if (!e || e.key !== LS.token) return;
-    if ((e.newValue || "") === _verifiedToken) return;
-    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); // 其他分頁換 token：本分頁舊身分失效，重新驗證新 token
-    if (token()) fetchIdentity();
+    if (!e) return;
+    if (e.key === LS.session) {
+      var m = null;
+      try { m = JSON.parse(e.newValue || "null"); } catch(err){}
+      if (!m || (m.state !== "active" && m.state !== "logout")) return;
+      var seq = parseInt(m.seq || "0",10) || 0;
+      if (seq <= _sessionSeq) return;
+      _sessionSeq = seq;
+      if (m.state === "logout") {
+        authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); sessionIdentity = "";
+        clearAccountScreen(); state.view = "login"; render(); window.scrollTo(0,0);
+        return;
+      }
+      var nextIdentity = String(m.identity || "").toLowerCase();
+      if (!nextIdentity) return;
+      if (nextIdentity !== sessionIdentity) {
+        // 明確帳號切換：舊讀取失效、清舊畫面與記憶體資料，再以新 token 重新驗證身分後讀取。
+        authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity();
+        sessionIdentity = nextIdentity; clearAccountScreen(); state.view = "list";
+        if (token()) fetchIdentity();
+        if (token() && sheetId()) fetchRecipes(); else render();
+      } else if (token() && _verifiedToken !== token()) {
+        fetchIdentity(); // 同帳號續期：保留離線快照，只重新驗證新 token
+      }
+      return;
+    }
+    if (e.key !== LS.token) return;
+    if ((e.newValue || "") === _verifiedToken && e.newValue) return;
+    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); // 其他分頁換 token：本分頁遠端身分失效
+    if (!e.newValue) {
+      var marker = readSessionMarker();
+      if (marker && marker.state === "logout") { sessionIdentity = ""; clearAccountScreen(); state.view = "login"; }
+      // 自然到期／401 移除 token：保留 session 身分與離線快照，可離線排 pending，遠端寫入仍須重新驗證。
+      render(); return;
+    }
+    if (token()) fetchIdentity(); // 未驗證新 token 期間 identity() 暫停，不以舊 session 放行
     render();
   }
   window.addEventListener("storage", onStorageAuthChange);
@@ -2150,8 +2220,14 @@
     if (!Number.isInteger(mask) || mask < 0 || mask > 63) return "";
     return (REACTION_DESCRIPTIONS[mask] || "").split("{name}").join(String(name));
   }
-  function identity(){ return boundIdentity(); } // 只認本世代已驗證身分；localStorage 舊 email 不放行
+  function identity(){
+    if (!sessionIdentity) return "";
+    var t = token();
+    if (!t) return sessionIdentity; // token 自然到期：已驗證 session 可離線建立待同步項目
+    return (_verifiedToken === t && verifiedIdentity === sessionIdentity) ? sessionIdentity : ""; // 新 token 未驗證前暫停，不靠舊 email 放行
+  }
   function ownProfile(){
+    if (!identity()) return null; // 未驗證新 token／已登出時不使用舊帳號 profile
     try { var p = JSON.parse(localStorage.getItem("recipeApp.profile") || "null"); return sanitizeProfile(p); } catch(e){ return null; }
   }
   function sanitizeProfile(p){
@@ -2173,13 +2249,20 @@
       .then(function(d){
         if (gen !== authGeneration || useTok !== token()) return false; // 舊世代回應直接丟棄，不寫身分、不觸發同步
         if (!d || !d.email) return false;
-        verifiedIdentity = String(d.email).toLowerCase(); _verifiedToken = useTok;
+        var nextIdentity = String(d.email).toLowerCase();
+        var switched = !!(sessionIdentity && sessionIdentity !== nextIdentity);
+        verifiedIdentity = nextIdentity; _verifiedToken = useTok;
         _identityTriedToken = useTok;
+        if (switched) clearAccountScreen(); // 驗證確認換帳號才清舊畫面；同帳號續期保留快照
+        sessionIdentity = nextIdentity;
+        var marker = readSessionMarker();
+        if (!marker || marker.state !== "active" || marker.identity !== nextIdentity) writeSessionMarker("active", nextIdentity);
         localStorage.setItem("recipeApp.identity", verifiedIdentity);
         var prof = sanitizeProfile({ name:d.name || "", picture:d.picture || "", t:new Date().toISOString() });
         if (prof) localStorage.setItem("recipeApp.profile", JSON.stringify(prof));
         else localStorage.removeItem("recipeApp.profile"); // 新帳號無名字時不清掉會殘留舊帳號 profile
         syncOwnProfile(); render(); flushMarks(); flushComments();
+        if (switched && token() && sheetId()) fetchRecipes();
         return true;
       })
       .catch(function(){ return false; })
@@ -5115,7 +5198,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v425\n"
+    return "cookbook filter gap diagnostic v426\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6667,7 +6750,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v425</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v426</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7517,7 +7600,7 @@
     document.addEventListener("touchstart", function(e){
       // 從未登入過的人停用下拉（介紹頁登入即可）；登入過但 token 過期下拉顯示 401 通知條。
       if (!hasLoggedInBefore()) { pulling=false; armed=false; return; }
-      if (!token()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展時能立即開登入
+      if (!token()) preloadGis(); // 預載 GIS，點常駐列「同步」延展時能立即開登入
       if (state.view === "comments") { pulling=false; armed=false; return; } // 整頁留言往回捲看舊留言，不觸發下拉同步
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
       if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,.fb-plane,.fb-plane-track,input,textarea,select,.notify-edit")) { pulling=false; return; }
@@ -7587,7 +7670,7 @@
   requestAnimationFrame(function(){ window.scrollTo(0,0); });
   if (state.view === "help" && state.helpCode) focusHelpSection(state.helpCode); // 深連結／重新整理直接進指定章節：捲到該節並提示
   if (token() && sheetId()) fetchRecipes();
-  else if (hasLoggedInBefore()) ensureTokenClient(function(){}); // 預載 GIS，點常駐列「同步」延展登入更順
+  else if (hasLoggedInBefore()) preloadGis(); // 預載 GIS，點常駐列「同步」延展登入更順
 
   if ("serviceWorker" in navigator) {
     // 新版 Service Worker 啟用後自動重載一次，調整完不用手動刷多次猜版本
