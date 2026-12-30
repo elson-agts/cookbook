@@ -952,23 +952,25 @@
     return safeHttps(v);
   }
   // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
-  var tokenClient = null, pendingLogin = false, loginFromPill = false;
+  var pendingLogin = false, loginFromPill = false;
   // 登入身分隔離（issue：A/B 競態）：authGeneration 在登出／接受新 token 時遞增，
   // verifiedIdentity 只由目前世代＋目前 token 的 userinfo 回應設定（記憶體，不靠 localStorage 舊 email 放行）。
-  var authGeneration = 0, verifiedIdentity = "", _loginSeq = 0, _pendingLoginSeq = 0;
-  function storedIdentity(){ return localStorage.getItem("recipeApp.identity") || ""; }
+  var authGeneration = 0, verifiedIdentity = "", _verifiedToken = "", _loginSeq = 0, _pendingLoginSeq = 0;
+  function clearVerifiedIdentity(){ verifiedIdentity = ""; _verifiedToken = ""; }
+  function boundIdentity(){ return (_verifiedToken && _verifiedToken === token()) ? verifiedIdentity : ""; }
   function authContext(sid){
-    return { generation:authGeneration, token:token(), sheetId:sid || sheetId(), identity:verifiedIdentity };
+    return { generation:authGeneration, token:token(), sheetId:sid || sheetId(), identity:boundIdentity() };
   }
   function contextCurrent(ctx, needIdentity){
     if (!ctx || ctx.generation !== authGeneration) return false;
     if (ctx.token !== token()) return false;
     if (ctx.sheetId !== sheetId()) return false;
-    if (needIdentity && (!ctx.identity || verifiedIdentity !== ctx.identity)) return false;
+    if (needIdentity && (!ctx.identity || boundIdentity() !== ctx.identity || _verifiedToken !== ctx.token)) return false;
     return true;
   }
   function staleAuthError(){ var e = new Error("auth changed"); e.staleAuth = true; return e; }
   function assertContext(ctx, needIdentity){ if (!contextCurrent(ctx, needIdentity)) throw staleAuthError(); }
+  function lockBlocks(lock){ return !!(lock && contextCurrent(lock, true)); } // 舊世代交易不阻擋新帳號同步
   function hasLoggedInBefore(){ return !!localStorage.getItem("recipeApp.authorized"); }
   function token(){
     var t = localStorage.getItem(LS.token);
@@ -977,19 +979,16 @@
     if (t) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); }
     return "";
   }
-  function ensureTokenClient(cb){
-    if (tokenClient) { cb(); return; }
-    var script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.onload = function(){
-      tokenClient = google.accounts.oauth2.initTokenClient({
+  var _gisLoaded = false, _gisWaiters = [];
+  function makeTokenClient(seq){
+    return google.accounts.oauth2.initTokenClient({
         client_id: CFG.GOOGLE_CLIENT_ID,
         scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
         callback: function(resp){
-          if (_pendingLoginSeq !== _loginSeq) return; // 登出後抵達的舊 GIS callback 直接忽略
-          _pendingLoginSeq = 0;
+          if (seq !== _loginSeq) return; // 每個登入請求閉包捕獲自己的 seq，舊 callback 直接忽略
+          if (_pendingLoginSeq === seq) _pendingLoginSeq = 0;
           if (resp && resp.access_token) {
-            authGeneration++; verifiedIdentity = "";
+            authGeneration++; clearVerifiedIdentity();
             localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
             localStorage.setItem(LS.token, resp.access_token);
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
@@ -1006,33 +1005,46 @@
           }
         },
         error_callback: function(){
-          if (_pendingLoginSeq !== _loginSeq) return;
-          _pendingLoginSeq = 0;
+          if (seq !== _loginSeq) return;
+          if (_pendingLoginSeq === seq) _pendingLoginSeq = 0;
           pendingLogin = false;
-          // 點常駐列「同步」延展被擋/取消時留在原頁，常駐通知「同步」是重試入口。
           if (loginFromPill && state.recipes.length) { loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
           else { loginFromPill = false; if (!token() && state.view !== "login") { state.view = "login"; render(); } }
         }
       });
-      cb();
+  }
+  function ensureTokenClient(seq, cb){
+    if (_gisLoaded) { cb(makeTokenClient(seq)); return; }
+    _gisWaiters.push({ seq:seq, cb:cb });
+    if (_gisWaiters.length > 1) return; // GIS script 只載入一次，waiter 各自綁 seq
+    var script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.onload = function(){
+      _gisLoaded = true;
+      var waiters = _gisWaiters; _gisWaiters = [];
+      waiters.forEach(function(w){ if (w.seq === _loginSeq) w.cb(makeTokenClient(w.seq)); });
     };
-    script.onerror = function(){ if (loginFromPill && state.recipes.length) { loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; pendingLogin = false; if (!state.recipes.length) state.view = "login"; setIssue("CB-SYNC-NET", "Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); } };
+    script.onerror = function(){
+      var waiters = _gisWaiters; _gisWaiters = [];
+      if (!waiters.some(function(w){ return w.seq === _loginSeq; })) return;
+      if (loginFromPill && state.recipes.length) { loginFromPill = false; pendingLogin = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); } else { loginFromPill = false; pendingLogin = false; if (!state.recipes.length) state.view = "login"; setIssue("CB-SYNC-NET", "Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); }
+    };
     document.head.appendChild(script);
   }
   function login(mode){
     if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡分享給你的人"); render(); return; }
     pendingLogin = true; loginFromPill = (mode === "pill");
-    _pendingLoginSeq = ++_loginSeq;
+    var seq = ++_loginSeq; _pendingLoginSeq = seq;
     // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
-    ensureTokenClient(function(){ if (_pendingLoginSeq === _loginSeq) tokenClient.requestAccessToken({ prompt: "select_account" }); });
+    ensureTokenClient(seq, function(client){ if (seq === _loginSeq) client.requestAccessToken({ prompt: "select_account" }); });
   }
   function silentLogin(){
     if (!localStorage.getItem("recipeApp.authorized")) return;
-    _pendingLoginSeq = ++_loginSeq;
-    ensureTokenClient(function(){ if (_pendingLoginSeq === _loginSeq) tokenClient.requestAccessToken({ prompt: "" }); });
+    var seq = ++_loginSeq; _pendingLoginSeq = seq;
+    ensureTokenClient(seq, function(client){ if (seq === _loginSeq) client.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
-    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; verifiedIdentity = "";
+    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity();
     _devMarksSim = null; _devCommentsSim = null;
     state.reqSeq++; state.loading = false;
     localStorage.removeItem("recipeApp.authorized");
@@ -1047,6 +1059,14 @@
     state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
   }
 
+  function onStorageAuthChange(e){
+    if (!e || e.key !== LS.token) return;
+    if ((e.newValue || "") === _verifiedToken) return;
+    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); // 其他分頁換 token：本分頁舊身分失效，重新驗證新 token
+    if (token()) fetchIdentity();
+    render();
+  }
+  window.addEventListener("storage", onStorageAuthChange);
   function avatarInitialHtml(editor){
     var colors = ["#b34724","#2f6f4e","#31517d","#7a4a21","#6b3a6e","#8a3324"];
     var h = 0; for (var i=0;i<editor.length;i++) h = (h*31 + editor.charCodeAt(i)) >>> 0;
@@ -1295,7 +1315,7 @@
       notifyNewRecipes(id, beforeKnownIds, state.recipes);
       flushPendingArchive(id);
       flushPendingHistory(id);
-      if (token() && (!verifiedIdentity || !ownProfile() || !ownProfile().name)) fetchIdentity(); // 重開／新 token 先確認身分，未確認前不放行留言與反應
+      if (token() && (!identity() || !ownProfile() || !ownProfile().name)) fetchIdentity(); // 重開／新 token 先確認身分，未確認前不放行留言與反應
       fetchMarks(id);
       fetchComments(id);
     }).catch(function(err){
@@ -2130,7 +2150,7 @@
     if (!Number.isInteger(mask) || mask < 0 || mask > 63) return "";
     return (REACTION_DESCRIPTIONS[mask] || "").split("{name}").join(String(name));
   }
-  function identity(){ return verifiedIdentity; } // 只認本世代已驗證身分；localStorage 舊 email 不放行
+  function identity(){ return boundIdentity(); } // 只認本世代已驗證身分；localStorage 舊 email 不放行
   function ownProfile(){
     try { var p = JSON.parse(localStorage.getItem("recipeApp.profile") || "null"); return sanitizeProfile(p); } catch(e){ return null; }
   }
@@ -2146,14 +2166,14 @@
     if (!useTok || useTok !== token()) return Promise.resolve(false);
     var gen = authGeneration, key = gen + "|" + useTok;
     if (_identityFlight && _identityFlight.key === key) return _identityFlight.promise; // single-flight 綁 {generation, token}
-    if (!tok && verifiedIdentity && _identityTriedToken === useTok) return Promise.resolve(true);
+    if (!tok && boundIdentity() && _identityTriedToken === useTok) return Promise.resolve(true);
     var flight = { key:key, promise:null };
     flight.promise = fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + useTok } })
       .then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function(d){
         if (gen !== authGeneration || useTok !== token()) return false; // 舊世代回應直接丟棄，不寫身分、不觸發同步
         if (!d || !d.email) return false;
-        verifiedIdentity = String(d.email).toLowerCase();
+        verifiedIdentity = String(d.email).toLowerCase(); _verifiedToken = useTok;
         _identityTriedToken = useTok;
         localStorage.setItem("recipeApp.identity", verifiedIdentity);
         var prof = sanitizeProfile({ name:d.name || "", picture:d.picture || "", t:new Date().toISOString() });
@@ -2209,9 +2229,9 @@
       Object.keys(d.people || {}).forEach(function(p){ people[p] = sanitizePersonMarks(d.people[p]); });
       var byOwner = {};
       Object.keys(d.pendingByOwner || {}).forEach(function(p){ if (d.pendingByOwner[p]) byOwner[String(p).toLowerCase()] = String(d.pendingByOwner[p]); });
-      // 舊版 pending 只有 pendingAt：以升級前本機身分綁定，避免登入 B 後改署名同步 A 的標記。
-      if (d.pendingAt && !Object.keys(byOwner).length && storedIdentity()) byOwner[storedIdentity()] = d.pendingAt;
-      return { people: people, pendingAt: d.pendingAt || "", pendingByOwner: byOwner };
+      // 無明確 owner 的開發期舊 pending 直接隔離丟棄，不以目前身分猜測歸屬（避免 A 的 pending 被推定成 B）。
+      var pendingAt = Object.keys(byOwner).map(function(k){ return byOwner[k]; }).sort().pop() || "";
+      return { people: people, pendingAt: pendingAt, pendingByOwner: byOwner };
     } catch(e){ return { people:{}, pendingAt:"", pendingByOwner:{} }; }
   }
   function saveMarks(d, sid){
@@ -2253,7 +2273,7 @@
     return !!(p && p.saved[cid] && p.saved[cid].on);
   }
   function requireIdentity(){
-    if (verifiedIdentity) return true;
+    if (identity()) return true;
     if (token()) { toast("正在確認登入身分，請稍後再試"); fetchIdentity(); }
     else toast("登入後才能標記");
     return false;
@@ -3283,7 +3303,7 @@
     if (_devCommentsSim) return; // 模擬中絕不寫回 Sheet
     sid = sid || sheetId();
     var ctx = authContext(sid);
-    if (_commentsFlushing || !sid || sid !== sheetId() || !ctx.token || !ctx.identity || navigator.onLine === false) return;
+    if (lockBlocks(_commentsFlushing) || !sid || sid !== sheetId() || !ctx.token || !ctx.identity || navigator.onLine === false) return;
     // pending 綁定作者：只同步已驗證帳號自己的留言，不把 A 的改署名成 B
     if (!loadComments(sid).items.some(function(c){ return c.pending && c.authorEmail === ctx.identity; })) return;
     _commentsFlushing = ctx;
@@ -3317,13 +3337,13 @@
       return chain;
     }).then(function(){
       if (_commentsFlushing === ctx) _commentsFlushing = null;
-      if (!contextCurrent(ctx, true)) return;
+      if (!contextCurrent(ctx, true)) { flushComments(sid); return; } // 舊交易結束後重試新帳號 pending
       refreshCommentViews();
       if (loadComments(sid).items.some(function(c){ return c.pending && c.authorEmail === ctx.identity; })) flushComments(sid);
       else clearWriteFailure();
     }).catch(function(err){
       if (_commentsFlushing === ctx) _commentsFlushing = null;
-      if ((err && err.staleAuth) || !contextCurrent(ctx, true)) return; // 跨世代靜默丟棄，不報錯、不清新帳號狀態
+      if ((err && err.staleAuth) || !contextCurrent(ctx, true)) { flushComments(sid); return; } // 跨世代靜默丟棄並重試新帳號 pending
       state.writeFailed = true;
       delete state.dismissedNotify["write:CB-WRITE-001"];
       setIssue("CB-WRITE-001", "留言寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。");
@@ -3446,9 +3466,9 @@
     function submit(){
       var body = input.value.trim();
       if (!body) return;
-      var me = verifiedIdentity, prof = ownProfile() || {};
+      var me = identity(), prof = ownProfile() || {};
       if (!me) {
-        if (token()) { var gen0 = authGeneration; fetchIdentity().then(function(ok){ if (ok && gen0 === authGeneration && verifiedIdentity) submit(); else toast("還沒取得登入身分，請稍後再試"); }); }
+        if (token()) { var gen0 = authGeneration; fetchIdentity().then(function(ok){ if (ok && gen0 === authGeneration && identity()) submit(); else toast("還沒取得登入身分，請稍後再試"); }); }
         else toast("請先同步登入，留言才能標示是誰寫的");
         return;
       }
@@ -3477,12 +3497,12 @@
     }
     send.addEventListener("click", submit);
     function startReply(c){ if (!editing && !replyTo) priorDraft = input.value; replyTo = c; editing = null; setContext(); syncSend(); focusInput(); }
-    function startEdit(c){ if (!verifiedIdentity || c.authorEmail !== verifiedIdentity) { toast("確認登入身分後才能編輯留言"); if (token()) fetchIdentity(); return; } if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); resizeInput(); focusInput(); }
+    function startEdit(c){ if (!identity() || c.authorEmail !== identity()) { toast("確認登入身分後才能編輯留言"); if (token()) fetchIdentity(); return; } if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); resizeInput(); focusInput(); }
     function startDelete(c){
-      if (!verifiedIdentity || c.authorEmail !== verifiedIdentity) { toast("確認登入身分後才能刪除留言"); if (token()) fetchIdentity(); return; }
+      if (!identity() || c.authorEmail !== identity()) { toast("確認登入身分後才能刪除留言"); if (token()) fetchIdentity(); return; }
       openConfirmSheet({ title:"刪除這則留言？", body:"刪除後這則留言會完全消失；引用它的回覆會顯示「原留言已刪除」。", confirmLabel:"刪除", danger:true,
         onConfirm:function(){
-          if (!verifiedIdentity || c.authorEmail !== verifiedIdentity) { toast("身分已變更，無法刪除這則留言"); return; }
+          if (!identity() || c.authorEmail !== identity()) { toast("身分已變更，無法刪除這則留言"); return; }
           var now = new Date().toISOString();
           if (!c.synced && c.pending) {
             var d = loadComments(); d.items = d.items.filter(function(x){ return x.id !== c.id; });
@@ -3839,7 +3859,7 @@
     .then(function(res){ if (res.status === 400) return null; if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
     .then(function(data){
       if (!data || !contextCurrent(ctx)) return;
-      var d = loadMarks(sid), me = verifiedIdentity, seen = {};
+      var d = loadMarks(sid), me = identity(), seen = {};
       var preserve = {}; // 有待同步標記的帳號（含未驗證時的舊帳號）本機列不能被遠端覆蓋或刪除
       Object.keys(d.pendingByOwner || {}).forEach(function(p){ preserve[p] = true; });
       if (me) preserve[me] = true;
@@ -3862,7 +3882,7 @@
     var ctx = authContext(sid);
     var d0 = loadMarks(sid);
     var pendingAt = ctx.identity ? (d0.pendingByOwner || {})[ctx.identity] : "";
-    if (_marksFlushing || !pendingAt || !ctx.identity || !ctx.token || navigator.onLine === false || sid !== sheetId()) return;
+    if (lockBlocks(_marksFlushing) || !pendingAt || !ctx.identity || !ctx.token || navigator.onLine === false || sid !== sheetId()) return;
     _marksFlushing = ctx;
     var me = ctx.identity;
     function readRows(){
@@ -3901,7 +3921,7 @@
       return rowNum ? sheetWrite("marks!A" + rowNum + ":C" + rowNum, vals, ctx) : sheetAppend("marks!A:C", vals, ctx);
     }).then(function(){
       if (_marksFlushing === ctx) _marksFlushing = null;
-      if (!contextCurrent(ctx, true)) return; // 舊回應不清新帳號 pending
+      if (!contextCurrent(ctx, true)) { flushMarks(sid); return; } // 舊回應不清新帳號 pending，結束後重試新帳號
       var d = loadMarks(sid);
       if ((d.pendingByOwner || {})[me] === pendingAt) {
         delete d.pendingByOwner[me];
@@ -3911,7 +3931,7 @@
       } else flushMarks(sid); // 寫入期間又有新標記，接著寫
     }).catch(function(err){
       if (_marksFlushing === ctx) _marksFlushing = null;
-      if ((err && err.staleAuth) || !contextCurrent(ctx, true)) return;
+      if ((err && err.staleAuth) || !contextCurrent(ctx, true)) { flushMarks(sid); return; }
       markWriteFailure("標記寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。", "標記寫入失敗，待同步");
     });
   }
@@ -5095,7 +5115,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v424\n"
+    return "cookbook filter gap diagnostic v425\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6647,7 +6667,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v424</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v425</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
