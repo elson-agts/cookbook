@@ -1421,6 +1421,17 @@
       state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
     }});
   }
+  // fallback 依分頁名稱映射，不依陣列位置解讀（issue #10）：缺 editors 時 menu/history 仍各自歸位。
+  function batchRangeSets(tab){
+    var all = [["recipes", tab + "!A1:L1002"], ["editors", "editors!A2:B1000"], ["menu", "menu!A2:E1000"], ["history", "menu_history!A2:H1000"]];
+    var omitSets = [[], ["history"], ["menu"], ["editors"], ["menu", "history"], ["editors", "history"], ["editors", "menu"], ["editors", "menu", "history"]];
+    return omitSets.map(function(omit){ return all.filter(function(x){ return omit.indexOf(x[0]) === -1; }); });
+  }
+  function mapBatchRanges(rangeSet, valueRanges){
+    var out = {};
+    (rangeSet || []).forEach(function(x, i){ out[x[0]] = (valueRanges && valueRanges[i] && valueRanges[i].values) || []; });
+    return out;
+  }
   // 不論主動（下拉／點常駐列「同步」）或背景自動同步，失敗都用可關閉通知條。
   function fetchRecipes(){
     var id = sheetId();
@@ -1448,30 +1459,25 @@
     _activeReadCtx = readCtx;
     state.loading = true; state.error = ""; render(); // 資料提醒同步成功後再換，失敗時保留原列不突然消失
     var tab = CFG.SHEET_TAB || "recipes";
-    // 舊 Sheet 可能還沒有 menu_history／editors／menu 分頁：逐段退回，缺哪個就少讀哪個，不整批失敗。
-    var rangeSets = [
-      [tab + "!A1:L1002", "editors!A2:B1000", "menu!A2:E1000", "menu_history!A2:H1000"],
-      [tab + "!A1:L1002", "editors!A2:B1000", "menu!A2:E1000"],
-      [tab + "!A1:L1002", "menu!A2:E1000"],
-      [tab + "!A1:L1002"]
-    ];
+    // 舊 Sheet 可能還沒有 menu_history／editors／menu 分頁：依缺失組合逐段退回，缺哪個只少讀哪個，不整批失敗。
+    var rangeSets = batchRangeSets(tab);
     function tryBatch(i){
       if (!readContextCurrent(readCtx)) return Promise.resolve(null);
-      var ranges = rangeSets[i].map(function(r){ return "ranges=" + encodeURIComponent(r); }).join("&");
+      var ranges = rangeSets[i].map(function(x){ return "ranges=" + encodeURIComponent(x[1]); }).join("&");
       return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
         headers: { "Authorization": "Bearer " + t }
       }).then(function(res){
         if (!readContextCurrent(readCtx)) return null;
         if (res.status === 400 && i < rangeSets.length - 1) return tryBatch(i + 1);
         if (!res.ok) throw httpIssue(res.status, res.status === 400, t);
-        return res.json();
+        return res.json().then(function(data){ data._rangeSet = rangeSets[i]; return data; });
       });
     }
     tryBatch(0).then(function(data){
       if (!data || !readContextCurrent(readCtx)) { reconcileStaleRead(readCtx); return; }
       var cacheOwner = readCtx.identity; // 只認讀取交易捕獲的已驗證身分，不回退舊 session
-      var vr = data.valueRanges || [];
-      var allRows = (vr[0] && vr[0].values) || [];
+      var byTab = mapBatchRanges(data._rangeSet, data.valueRanges || []);
+      var allRows = byTab.recipes || [];
       var header = (allRows[0] || []).join(",");
       var notices = [];
       if (classifySchemaHeader("recipes", (header ? header.split(",") : [])) === "unknown")
@@ -1485,10 +1491,12 @@
       var seenIds = {}, dup = false;
       state.recipes.forEach(function(r){ if (r.id && seenIds[r.id]) dup = true; seenIds[r.id] = true; });
       if (dup) notices.push({ code:"CB-DATA-002", short:"有重複的食譜，詳情可能開到另一道", detail:"有重複的食譜 id，詳情可能開到另一道。" });
-      state.editors = {};
-      ((vr[1] && vr[1].values) || []).forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
+      if (Object.prototype.hasOwnProperty.call(byTab, "editors")) {
+        state.editors = {};
+        byTab.editors.forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
+      } // editors 分頁缺失是「未讀到」，不是空 editors；不拿 menu 列冒充，也不清既有頭像
       var remoteMeta = {};
-      ((vr[2] && vr[2].values) || []).forEach(function(row){
+      (byTab.menu || []).forEach(function(row){
         if (!row[0]) return;
         var rm = { t: row[3] || row[1] || "", status: row[4] || "active" };
         // 同一 id 重複列取時間戳最新的一列，不取最後一列（issue #5）。
@@ -1519,7 +1527,7 @@
       saveMenu(mergedMenu);
       if (dirtyIds.length) queueMenuChanges(dirtyIds, meta);
       writeMenu(); // 沖掉離線期間累積的待寫佇列（沒有待寫就直接返回）
-      mergeRemoteHistory(vr.length > 3 ? ((vr[3] && vr[3].values) || []) : null);
+      mergeRemoteHistory(Object.prototype.hasOwnProperty.call(byTab, "history") ? byTab.history : null);
       applyPendingArchive();
       // 同步帶回不同的封存狀態（不是自己待同步的那幾道）：封存復原失效。
       var pendingArch = loadPendingArchive();
@@ -5416,7 +5424,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v431\n"
+    return "cookbook filter gap diagnostic v432\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6969,7 +6977,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v431</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v432</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
