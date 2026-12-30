@@ -979,7 +979,17 @@
     if (localStorage.getItem("recipeApp.authorized")) sessionIdentity = String(localStorage.getItem("recipeApp.identity") || "").toLowerCase();
   })();
   function clearVerifiedIdentity(){ verifiedIdentity = ""; _verifiedToken = ""; }
-  function boundIdentity(){ return (_verifiedToken && _verifiedToken === token()) ? verifiedIdentity : ""; }
+  function sharedSessionIdentity(){
+    var m = readSessionMarker();
+    if (m) return m.state === "active" ? m.identity : "";
+    return sessionIdentity;
+  }
+  function boundIdentity(){
+    if (!_verifiedToken || _verifiedToken !== token()) return "";
+    var m = readSessionMarker();
+    if (m && (m.state !== "active" || m.identity !== verifiedIdentity)) return "";
+    return verifiedIdentity;
+  }
   function clearAccountScreen(){
     state.reqSeq++; state.loading = false; // 舊 fetchRecipes 晚到回應以 seq 不符丟棄，不重建快取／畫面
     state.recipes = []; state.editors = {}; state.fromCache = false; state.currentId = null;
@@ -995,6 +1005,9 @@
     if (ctx.token !== token()) return false;
     if (ctx.sheetId !== sheetId()) return false;
     if (needIdentity && (!ctx.identity || boundIdentity() !== ctx.identity || _verifiedToken !== ctx.token)) return false;
+    var m = readSessionMarker();
+    if (m && m.state === "logout") return false;
+    if (m && ctx.identity && m.identity !== ctx.identity) return false;
     return true;
   }
   function staleAuthError(){ var e = new Error("auth changed"); e.staleAuth = true; return e; }
@@ -1196,21 +1209,87 @@
   }
 
   function cacheKey(id){ return LS.cache + "." + (id || sheetId()); }
-  function loadCache(){
+  function discardCache(id){
+    try { localStorage.removeItem(cacheKey(id)); localStorage.removeItem(cacheKey(id) + ".editors"); localStorage.removeItem(cacheKey(id) + ".at"); } catch(e){}
+  }
+  function readCacheEnvelope(id, expectedOwner){
+    var sid = id || sheetId(); if (!sid) return null;
+    var owner = String(expectedOwner || sharedSessionIdentity() || "").toLowerCase();
+    var raw = null;
+    try { raw = localStorage.getItem(cacheKey(sid)); } catch(e){ return null; }
+    if (!raw) return null;
+    var data = null;
+    try { data = JSON.parse(raw); } catch(e2){ discardCache(sid); return null; }
+    // 快取同時綁定已驗證帳號與 Sheet ID；無 owner 的開發期舊快取直接丟棄，不猜測歸屬。
+    if (!data || Array.isArray(data) || data.v !== 2 || data.sheetId !== sid || !data.owner || !Array.isArray(data.recipes)) { discardCache(sid); return null; }
+    if (!owner || String(data.owner).toLowerCase() !== owner) return null; // 別人的快取保留但絕不載入（403 亦不可回退）
+    return data;
+  }
+  function saveCache(id, recipes, editors, owner){
+    var sid = id || sheetId();
+    var own = String(owner || boundIdentity() || identity() || "").toLowerCase();
+    if (!sid || !own) return false;
+    var m = readSessionMarker();
+    if (m && (m.state !== "active" || m.identity !== own)) return false;
+    try {
+      localStorage.setItem(cacheKey(sid), JSON.stringify({ v:2, owner:own, sheetId:sid, recipes:recipes || [], editors:editors || {}, at:new Date().toISOString() }));
+      localStorage.removeItem(cacheKey(sid) + ".editors"); localStorage.removeItem(cacheKey(sid) + ".at");
+      return true;
+    } catch(e){ return false; }
+  }
+  function loadCache(expectedOwner){
     try {
       if (!sheetId()) return false;
-      var raw = localStorage.getItem(cacheKey());
-      if (!raw) return false;
-      state.recipes = JSON.parse(raw);
+      var data = readCacheEnvelope(sheetId(), expectedOwner);
+      if (!data) return false;
+      state.recipes = data.recipes;
       applyPendingArchive();
-      try { state.editors = JSON.parse(localStorage.getItem(cacheKey() + ".editors") || "{}"); } catch(e2){}
+      state.editors = (data.editors && typeof data.editors === "object") ? data.editors : {};
       state.fromCache = true;
       return state.recipes.length > 0;
     } catch(e){ return false; }
   }
+  function makeReadContext(seq, tok, sid){
+    var m = readSessionMarker();
+    return { seq:seq, generation:authGeneration, token:tok, sheetId:sid,
+      sessionIdentity:m ? (m.state === "active" ? m.identity : "") : sessionIdentity,
+      sessionSeq:m ? m.seq : _sessionSeq };
+  }
+  function readContextCurrent(ctx){
+    if (!ctx || ctx.seq !== state.reqSeq || ctx.sheetId !== sheetId()) return false;
+    var m = readSessionMarker(); // 不只依賴 storage 事件已送達：每次回應／寫入前核對共享 marker
+    if (m && m.state === "logout") return false;
+    if (m && m.identity !== ctx.sessionIdentity) {
+      // 首次登入讀取途中身分才驗證完成：同一 token 已綁定 marker 身分時視為同一交易。
+      if (!( !ctx.sessionIdentity && ctx.token === token() && boundIdentity() === m.identity)) return false;
+    }
+    if (token() !== ctx.token) {
+      // 同帳號續期／自然到期：marker 仍為同一 session 時舊讀取可完成；401 只撤銷原 token（見 httpIssue）。
+      if (!(ctx.sessionIdentity && m && m.state === "active" && m.identity === ctx.sessionIdentity)) return false;
+    }
+    return true;
+  }
+  function reconcileStaleRead(ctx){
+    if (ctx && ctx.seq === state.reqSeq) state.loading = false;
+    var m = readSessionMarker();
+    if (m && m.state === "logout") {
+      if (sessionIdentity || state.recipes.length) { authGeneration++; clearVerifiedIdentity(); sessionIdentity = ""; clearAccountScreen(); state.view = "login"; }
+      render(); return;
+    }
+    if (m && m.state === "active" && m.identity && m.identity !== sessionIdentity) {
+      authGeneration++; clearVerifiedIdentity(); sessionIdentity = m.identity; _sessionSeq = Math.max(_sessionSeq, m.seq);
+      clearAccountScreen(); state.view = "list";
+      if (token()) fetchIdentity();
+      if (token() && sheetId()) fetchRecipes(); else render();
+    }
+  }
 
-  function httpIssue(status, isFallback){
-    if (status === 401) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); return issueError("CB-SYNC-401", "登入已到期", "Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); }
+  function httpIssue(status, isFallback, requestToken){
+    if (status === 401) {
+      // 只撤銷發出該請求且仍為目前儲存的 token；同帳號續期後舊 401 晚到不得刪新 token。
+      if (!requestToken || localStorage.getItem(LS.token) === requestToken) { localStorage.removeItem(LS.token); localStorage.removeItem(LS.tokenExp); }
+      return issueError("CB-SYNC-401", "登入已到期", "Sheets API 回 401：登入憑證到期、被撤銷或提早失效。");
+    }
     if (status === 403) return issueError("CB-SYNC-403", "同步失敗：Sheet 權限不足", "Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。");
     if (status === 404) return issueError("CB-SYNC-404", "同步失敗：找不到這份 Sheet", "Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。");
     if (status === 429) return issueError("CB-SYNC-429", "同步失敗：請求太頻繁", "Sheets API 回 429：短時間請求太多。");
@@ -1219,28 +1298,29 @@
   }
   // 同步後新內容提示（無後端推播的替代）：本機記住上次同步看過的食譜 id，
   // 首次同步只建基準不提示；之後同步帶回新 id 才跳可點的訊息條。依 Sheet 分開存。
-  function knownRecipesKey(id){ return "recipeApp.knownRecipes." + id; }
+  function knownRecipesKey(id, owner){ return "recipeApp.knownRecipes." + id + "." + String(owner || sharedSessionIdentity() || "unknown").toLowerCase(); }
   function recipeKnownId(r){ return r.id || ("t:" + r.title + "|" + (r.addedDate || "") + "|" + (r.sourceUrl || "")); }
-  function loadKnownRecipeIds(id){
+  function loadKnownRecipeIds(id, owner){
     try {
-      var raw = localStorage.getItem(knownRecipesKey(id));
+      var raw = localStorage.getItem(knownRecipesKey(id, owner));
       if (raw) return JSON.parse(raw);
     } catch(e){}
     // 升級前沒有基準：用離線快取（或畫面上現有食譜）當基準，
     // 這樣 App 關閉期間新增的食譜這次同步仍提示得到，既有食譜不誤報。
     var base = null;
     try {
-      var cached = JSON.parse(localStorage.getItem(cacheKey(id)) || "null");
-      if (Array.isArray(cached) && cached.length) base = cached;
+      var cached = readCacheEnvelope(id, owner);
+      if (cached && cached.recipes.length) base = cached.recipes;
     } catch(e2){}
     if (!base && state.recipes.length) base = state.recipes;
     return base ? base.map(recipeKnownId) : null;
   }
-  function saveKnownRecipeIds(id, recipes){
-    try { localStorage.setItem(knownRecipesKey(id), JSON.stringify(recipes.map(recipeKnownId))); } catch(e){}
+  function saveKnownRecipeIds(id, recipes, owner){
+    if (!owner && !sharedSessionIdentity()) return;
+    try { localStorage.setItem(knownRecipesKey(id, owner), JSON.stringify(recipes.map(recipeKnownId))); } catch(e){}
   }
-  function notifyNewRecipes(id, beforeIds, recipes){
-    saveKnownRecipeIds(id, recipes);
+  function notifyNewRecipes(id, beforeIds, recipes, owner){
+    saveKnownRecipeIds(id, recipes, owner);
     if (!beforeIds) return; // 第一次同步：只建基準
     var known = {}; beforeIds.forEach(function(k){ known[k] = true; });
     var fresh = recipes.filter(function(r){ return !r.archived && !known[recipeKnownId(r)]; });
@@ -1259,6 +1339,12 @@
   function fetchRecipes(){
     var id = sheetId();
     if (!id) { state.view = "settings"; state.needsPick = true; render(); window.scrollTo(0,0); return; }
+    var marker0 = readSessionMarker();
+    if (marker0 && marker0.state === "logout") { reconcileStaleRead(null); return; }
+    if (marker0 && marker0.identity && sessionIdentity && marker0.identity !== sessionIdentity) {
+      authGeneration++; clearVerifiedIdentity(); sessionIdentity = marker0.identity; _sessionSeq = Math.max(_sessionSeq, marker0.seq);
+      clearAccountScreen(); state.view = "list";
+    }
     var t = token();
     if (!t) {
       if (state.recipes.length) { state.syncFailed = true; state.fromCache = true; setIssue("CB-SYNC-401", "登入憑證到期，或被 Google 撤銷、提早失效。"); render(); }
@@ -1267,6 +1353,7 @@
     }
     if (state.loading) return;
     var seq = ++state.reqSeq;
+    var readCtx = makeReadContext(seq, t, id); // 捕獲 token／session generation／Sheet ID，成功、錯誤、快取寫入前都檢核
     state.loading = true; state.error = ""; render(); // 資料提醒同步成功後再換，失敗時保留原列不突然消失
     var tab = CFG.SHEET_TAB || "recipes";
     // 舊 Sheet 可能還沒有 menu_history／editors／menu 分頁：逐段退回，缺哪個就少讀哪個，不整批失敗。
@@ -1277,18 +1364,20 @@
       [tab + "!A1:L1002"]
     ];
     function tryBatch(i){
+      if (!readContextCurrent(readCtx)) return Promise.resolve(null);
       var ranges = rangeSets[i].map(function(r){ return "ranges=" + encodeURIComponent(r); }).join("&");
       return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(id) + "/values:batchGet?" + ranges, {
         headers: { "Authorization": "Bearer " + t }
       }).then(function(res){
-        if (seq !== state.reqSeq) return null;
+        if (!readContextCurrent(readCtx)) return null;
         if (res.status === 400 && i < rangeSets.length - 1) return tryBatch(i + 1);
-        if (!res.ok) throw httpIssue(res.status, res.status === 400);
+        if (!res.ok) throw httpIssue(res.status, res.status === 400, t);
         return res.json();
       });
     }
     tryBatch(0).then(function(data){
-      if (!data || seq !== state.reqSeq || id !== sheetId()) return;
+      if (!data || !readContextCurrent(readCtx)) { reconcileStaleRead(readCtx); return; }
+      var cacheOwner = boundIdentity() || readCtx.sessionIdentity || sharedSessionIdentity();
       var vr = data.valueRanges || [];
       var allRows = (vr[0] && vr[0].values) || [];
       var header = (allRows[0] || []).join(",");
@@ -1297,7 +1386,7 @@
         notices.push({ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
       if (allRows.length > 1001)
         notices.push({ code:"CB-DATA-002", short:"食譜超過 1000 道，目前只顯示前 1000 道", detail:"食譜超過 1000 道，目前只顯示前 1000 道（共 " + (allRows.length - 1) + " 列）。" });
-      var beforeKnownIds = loadKnownRecipeIds(id);
+      var beforeKnownIds = loadKnownRecipeIds(id, cacheOwner);
       var beforeArchived = {};
       state.recipes.forEach(function(r){ beforeArchived[r.id || ("__row" + r.row)] = !!r.archived; });
       state.recipes = rowsToRecipes(allRows.slice(1, 1001));
@@ -1347,12 +1436,11 @@
       })) clearUnarchiveUndo();
       state.fromCache = false;
       state.needsPick = false;
-      try {
-        localStorage.setItem(cacheKey(id), JSON.stringify(state.recipes));
-        localStorage.setItem(cacheKey(id) + ".editors", JSON.stringify(state.editors));
-        localStorage.setItem(cacheKey(id) + ".at", new Date().toISOString());
-      } catch(e3) {
-        notices.push({ code:"CB-DATA-003", short:"離線快取存不了，離線時可能看不到最新版", detail:"localStorage 寫入失敗（本機空間不足），資料照常顯示。" });
+      if (!readContextCurrent(readCtx)) { reconcileStaleRead(readCtx); return; }
+      if (cacheOwner && !saveCache(id, state.recipes, state.editors, cacheOwner)) {
+        var mNow = readSessionMarker();
+        if (!mNow || (mNow.state === "active" && mNow.identity === cacheOwner))
+          notices.push({ code:"CB-DATA-003", short:"離線快取存不了，離線時可能看不到最新版", detail:"localStorage 寫入失敗（本機空間不足），資料照常顯示。" });
       }
       state.loading = false; state.syncFailed = false; clearIssue();
       // 同代碼合併成一條可關閉通知
@@ -1382,14 +1470,14 @@
       if (_pendingRoute) { var pr = _pendingRoute; _pendingRoute = null; applyRoute(pr); }
       else if (state.view === "login") state.view = "list";
       render();
-      notifyNewRecipes(id, beforeKnownIds, state.recipes);
+      notifyNewRecipes(id, beforeKnownIds, state.recipes, cacheOwner);
       flushPendingArchive(id);
       flushPendingHistory(id);
       if (token() && (!identity() || !ownProfile() || !ownProfile().name)) fetchIdentity(); // 重開／新 token 先確認身分，未確認前不放行留言與反應
       fetchMarks(id);
       fetchComments(id);
     }).catch(function(err){
-      if (seq !== state.reqSeq) return;
+      if (!readContextCurrent(readCtx)) { reconcileStaleRead(readCtx); return; }
       state.loading = false;
       var code = err.code || "CB-SYNC-NET";
       var short = err.short || "同步失敗：網路連不上";
@@ -1398,7 +1486,7 @@
       state.needsPick = (code === "CB-SYNC-403");
       if (state.needsPick) state.justLoggedIn = false;
       setIssue(code, detail);
-      if (!state.recipes.length) loadCache();
+      if (!state.recipes.length) loadCache(readCtx.sessionIdentity || boundIdentity() || sharedSessionIdentity()); // 403 只可回退目前帳號自己的快取
       if (state.recipes.length) state.fromCache = true; // 常駐列留「同步／選擇 Sheet」入口
       if (code === "CB-SYNC-401" && !state.recipes.length) state.view = "login";
       // 尚未授權且無快取：直接跳設定頁，說明文下方以「還差一步」區塊引導選表，不跳通知。
@@ -2222,6 +2310,8 @@
   }
   function identity(){
     if (!sessionIdentity) return "";
+    var m = readSessionMarker(); // 離線放行前核對共享 marker：明確登出／換帳號（事件未送達亦然）不放行舊帳號
+    if (m && (m.state !== "active" || m.identity !== sessionIdentity)) return "";
     var t = token();
     if (!t) return sessionIdentity; // token 自然到期：已驗證 session 可離線建立待同步項目
     return (_verifiedToken === t && verifiedIdentity === sessionIdentity) ? sessionIdentity : ""; // 新 token 未驗證前暫停，不靠舊 email 放行
@@ -2261,6 +2351,7 @@
         var prof = sanitizeProfile({ name:d.name || "", picture:d.picture || "", t:new Date().toISOString() });
         if (prof) localStorage.setItem("recipeApp.profile", JSON.stringify(prof));
         else localStorage.removeItem("recipeApp.profile"); // 新帳號無名字時不清掉會殘留舊帳號 profile
+        if (!switched && state.recipes.length && sheetId() && !state.fromCache) saveCache(sheetId(), state.recipes, state.editors, nextIdentity);
         syncOwnProfile(); render(); flushMarks(); flushComments();
         if (switched && token() && sheetId()) fetchRecipes();
         return true;
@@ -4074,7 +4165,7 @@
   }
   function setArchived(r, val, labelOverride){
     r.archived = val; render();
-    try { if (sheetId()) localStorage.setItem(cacheKey(), JSON.stringify(state.recipes)); } catch(e){}
+    if (sheetId() && identity()) saveCache(sheetId(), state.recipes, state.editors, identity());
     var label = labelOverride || (val ? "已封存" : "已取消封存");
     var queuedAt = queueArchive(r, val); // 先進佇列：寫入未完成就復原時，新狀態不會被舊寫入蓋掉
     if (!token() || navigator.onLine === false) {
@@ -4941,16 +5032,17 @@
       return;
     }
     var seq = ++state.reqSeq;
+    var readCtx = makeReadContext(seq, t, oldId);
     state.loading = true; state.validating = true; render();
     var tab = CFG.SHEET_TAB || "recipes";
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(newId) + "/values/" + encodeURIComponent(tab + "!A1:L1"), {
       headers: { "Authorization": "Bearer " + t }
     }).then(function(res){
-      if (seq !== state.reqSeq) return null;
-      if (!res.ok) throw httpIssue(res.status, res.status === 400);
+      if (!readContextCurrent(readCtx)) return null;
+      if (!res.ok) throw httpIssue(res.status, res.status === 400, t);
       return res.json();
     }).then(function(data){
-      if (!data || seq !== state.reqSeq) return;
+      if (!data || !readContextCurrent(readCtx)) { state.validating = false; reconcileStaleRead(readCtx); return; }
       var header = (((data.values || [])[0]) || []).join(",");
       if (classifySchemaHeader("recipes", (header ? header.split(",") : [])) === "unknown")
         throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
@@ -4966,7 +5058,7 @@
       state.view = "list"; state.error = "";
       fetchRecipes();
     }).catch(function(err){
-      if (seq !== state.reqSeq) return;
+      if (!readContextCurrent(readCtx)) { state.validating = false; reconcileStaleRead(readCtx); return; }
       state.loading = false; state.validating = false;
       var code = err.code || "CB-SYNC-NET";
       var detail = err.detail || ("網路請求失敗：" + (err.message || String(err)));
@@ -5198,7 +5290,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v426\n"
+    return "cookbook filter gap diagnostic v427\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6117,7 +6209,8 @@
     return el;
   }
   function syncTimeLabel(){
-    var syncAt = localStorage.getItem(cacheKey() + ".at") || localStorage.getItem(LS.cacheAt) || "";
+    var cacheEnv = sheetId() ? readCacheEnvelope(sheetId()) : null;
+    var syncAt = (cacheEnv && cacheEnv.at) || "";
     if (!syncAt) return "";
     var d = new Date(syncAt), now = new Date(), y = new Date(now - 86400000);
     if (isNaN(d.getTime())) return "";
@@ -6750,7 +6843,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v426</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v427</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
