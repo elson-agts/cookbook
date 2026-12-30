@@ -1343,6 +1343,13 @@
   function reconcileStaleRead(ctx){
     var wasCurrentSeq = !!(ctx && ctx.seq === state.reqSeq);
     finishRead(ctx);
+    // 過期交易檢查必須在所有會改變登入狀態的操作之前：已有較新的登入意圖
+    // （pending 綁目前 generation＋目前 token，且不是這筆舊讀取自己的）時，
+    // 舊讀取晚到不得清 pending、清畫面或改 session；等新登入驗證完成後自行啟動同步。
+    // 真正外部登出（無目前 pending）仍走下方 logout 分支清畫面。
+    var pending = _pendingSyncAfterVerify;
+    if (pending && pending.generation === authGeneration && pending.token && pending.token === token() &&
+        (!ctx || pending.generation !== ctx.generation || pending.token !== ctx.token)) return;
     var m = readSessionMarker();
     if (m && m.state === "logout") {
       _pendingSyncAfterVerify = null;
@@ -5386,7 +5393,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v429\n"
+    return "cookbook filter gap diagnostic v430\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6939,7 +6946,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v429</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v430</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
