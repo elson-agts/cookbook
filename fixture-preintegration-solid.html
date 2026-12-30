@@ -6,7 +6,7 @@
 <title>篩選面板 fixture 整合前動態尺寸</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
-    --search-h:56px;--tag-h:52px;--panel-h:265px;--d:213px}
+    --search-h:56px;--tag-h:52px;--panel-h:265px;--d:213px;--header-offset:0px}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html{overflow-anchor:none}
   body{margin:0;position:relative;background:var(--bg);color:var(--ink);
@@ -19,7 +19,11 @@
     border-radius:999px;padding:7px 13px;font-size:14px;text-decoration:none}
   .controls button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
   .sentinel{height:0}
-  .shell{position:sticky;top:0;z-index:10;height:calc(var(--search-h) + var(--tag-h))}
+  /* 正式版 app header sticky top:0、工具列 sticky top:var(--header-h)；
+     本 fixture 以 --header-offset 模擬（預設 0，可切 60 覆蓋非零 header）。 */
+  .app-header{position:sticky;top:0;z-index:11;height:var(--header-offset);overflow:hidden;
+    background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 16px;font-size:13px;color:var(--muted)}
+  .shell{position:sticky;top:var(--header-offset);z-index:10;height:calc(var(--search-h) + var(--tag-h))}
   .search-row{position:relative;z-index:3;min-height:56px;background:var(--bg);
     display:flex;align-items:center;gap:10px;padding:8px 16px}
   .search-box{flex:1;height:40px;border-radius:12px;background:var(--card);
@@ -97,7 +101,7 @@
 <body>
 <header>
   <h1>整合前動態尺寸 fixture</h1>
-  <p>基準是真機通過的 E5f‴（<a href="fixture-e5f3-solid.html">fixture-e5f3-solid.html</a>，commit 4456d40）。本頁只移除固定尺寸與固定資料假設：實測搜尋列 sticky offset、標籤列高 T、面板內容高並以正式版上限 min(350px,36svh) 得 F，D=max(0,F−T)；保留 8px 上緣、純色固定 clip、唯一 plane transform SDA、signed-k 內捲、q 推擠、B 淡出與收滿即關。合成資料可切短／長面板、有／無標籤、0／1／4／長清單，並模擬 render() 更新選項、清除標籤與清單長度變化。短列表／頁尾能收多少收多少、不能收滿可手動關，不加假 spacer、不強制截斷慣性。正式版不動，68% blur 不重啟。桌面複核後真機只驗短列表＋無標籤＋實際內容高度變更。</p>
+  <p>基準是真機通過的 E5f‴（<a href="fixture-e5f3-solid.html">fixture-e5f3-solid.html</a>，commit 4456d40）。本頁只移除固定尺寸與固定資料假設：實測搜尋列 sticky offset、標籤列高 T、面板內容高並以正式版上限 min(350px,36svh) 得 F，D=max(0,F−T)；保留 8px 上緣、純色固定 clip、唯一 plane transform SDA、signed-k 內捲、q 推擠、B 淡出與收滿即關。合成資料可切短／長面板、有／無標籤、0／1／4／長清單，並模擬 render() 更新選項、清除標籤與清單長度變化。短列表／頁尾能收多少收多少、不能收滿可手動關，不加假 spacer、不強制截斷慣性。正式版不動，68% blur 不重啟。header offset 可切 60px 模擬正式版非零 sticky header（S=sentinel 文件位置−offset，底邊以相對 shell 計）。桌面複核後真機只驗短列表＋無標籤＋實際內容高度變更。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -108,6 +112,7 @@
   <button id="btn-clear-diag">清除診斷</button>
   <label>清單 <select id="sel-list"><option value="0">0</option><option value="1">1</option><option value="4">4</option><option value="40" selected>長</option></select></label>
   <label>面板 <select id="sel-panel"><option value="tiny">F≤T</option><option value="short">短</option><option value="standard" selected>標準</option><option value="long">長</option></select></label>
+  <label>header <select id="sel-header"><option value="0" selected>0</option><option value="60">60</option></select></label>
   <label>標籤 <select id="sel-tags"><option value="1" selected>有</option><option value="0">無</option></select></label>
   <button id="btn-render-update">模擬 render 更新</button>
   <button id="btn-clear-tags">模擬清除標籤</button>
@@ -119,6 +124,7 @@
   <a href="fixture-e5a.html">E5a fixture</a>
   <a href="fixture-filter.html">舊 E3/E4 fixture</a>
 </div>
+<div class="app-header" id="app-header" aria-hidden="true">正式版 header（offset 模擬）</div>
 <div class="sentinel" id="sentinel" aria-hidden="true"></div>
 <div class="shell" id="shell">
   <div class="search-row" id="search-row">
@@ -139,7 +145,7 @@
    min(350,36svh))，T=TAG_H，Bc=SEARCH_H+T，D=max(0,F-T)，Bo=SEARCH_H+F。
    量測只在 render／setup／resize 邊界，不在 scroll handler 逐捲量測。
    其餘 sampleY／重錨／signed-k／q／fade 主線沿用 E5f‴ 鎖定版。 */
-var SEARCH_H=56,TAG_H=52,T=52,Bc=108,F=265,D=213,Bo=321,CAP=350;
+var SEARCH_H=56,TAG_H=52,T=52,Bc=108,F=265,D=213,Bo=321,CAP=350,HEADER_OFF=0;
 var shell=document.getElementById("shell"),sentinel=document.getElementById("sentinel"),
     searchRow=document.getElementById("search-row"),
     win=document.getElementById("clip-window"),plane=document.getElementById("plane"),
@@ -155,7 +161,7 @@ var fadeJsF=null,fadeRaf=0,fadeWriteCount=0,usableKey="",usableWriteCount=0;
 var fadeResidual=false,fadeCloseCount=0;
 var innerMode=false,innerK=0,innerN=0,innerEntryK=0,innerEntryS=null,prearmTimer=0,prearmEnabled=true,fingerDown=false,lastScrollAt=0,enterCount=0,exitCount=0;
 var pc=sheet;
-var renderGen=0,renderCount=0,fixtureState={list:40,panel:"standard",tags:1,selected:{},variant:0};
+var renderGen=0,renderCount=0,fixtureState={list:40,panel:"standard",tags:1,selected:{},variant:0,header:0};
 function diagRec(type,extra){
   if(!diagOn||diagPaused)return;
   var r={n:++diagSeq,t:Math.round(performance.now()),type:type,
@@ -164,7 +170,7 @@ function diagRec(type,extra){
     S:stickyS,maxY:maxY,reanchors:reanchorCount,open:open,inner:innerMode?1:0,k:Math.round(innerK*10)/10,
     s:Math.round(mask.scrollTop*10)/10,cg:open?Math.round(cGeomNow()*10)/10:null,
     phase:phase,f:open?Math.round(fNow()*1000)/1000:null,fDisp:fDisplay==null?null:Math.round(fDisplay*1000)/1000,intent:fadeIntent,armed:settleArmed?1:0,settle:settleAnim?settleAnim.target:null,qb:Math.round(qState.bRel*10)/10,qR:Math.round(qState.R*10)/10,qu:Math.round(qState.u*1000)/1000,
-    geom:{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN},renderGen:renderGen,
+    geom:{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,header:HEADER_OFF},renderGen:renderGen,
     innerH:window.innerHeight,scrollH:document.documentElement.scrollHeight,
     vvH:window.visualViewport?Math.round(window.visualViewport.height*10)/10:null,
     vvTop:window.visualViewport?Math.round(window.visualViewport.offsetTop*10)/10:null};
@@ -263,12 +269,15 @@ function measureGeometry(){
   rootStyle.setProperty("--tag-h",T+"px");
   rootStyle.setProperty("--panel-h",F+"px");
   rootStyle.setProperty("--d",D+"px");
-  stickyS=sentinel.offsetTop;
+  HEADER_OFF=fixtureState.header||0;
+  rootStyle.setProperty("--header-offset",HEADER_OFF+"px");
+  /* S = sentinel 文件位置 − sticky top offset：shell 貼到 header 下緣的 scrollY。 */
+  stickyS=Math.max(0,sentinel.offsetTop-HEADER_OFF);
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
-  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,cap:CAP,S:stickyS,maxY:maxY};
+  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,cap:CAP,S:stickyS,maxY:maxY,header:HEADER_OFF};
 }
 function geometrySnapshot(){
-  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,cap:CAP};
+  return{SEARCH_H:SEARCH_H,T:T,F:F,D:D,Bc:Bc,Bo:Bo,N:innerN,cap:CAP,header:HEADER_OFF};
 }
 /* render() 生命週期：同一組持久節點重建內容，generation 使舊 q/fade/
    recycle callback 失效；開啟中保留 c/f 或 q u，不重播開啟、不閃。
@@ -289,14 +298,17 @@ function renderFixture(why,mutate){
     if(wasInner)exitInner(Math.min(oldC,D),"render");
     innerK=oldK;
     var cNew=Math.min(oldC,D);
+    var yNow=window.scrollY; /* render 後實際 y（文件縮短可能已 clamp），不用舊 y 盲寫 */
     if(T<=0&&oldF>0){
       /* 清除標籤使淡出段消失且已越過 D：確定關閉，不猜幽靈標籤。 */
-      anchorA=oldY-cNew;prevY=effY(oldY);prevRaw=oldY;minEff=Math.min(prevY,anchorA);
+      anchorA=yNow-cNew;prevY=effY(yNow);prevRaw=yNow;minEff=Math.min(prevY,anchorA);
       writeRange("render-no-tags");applyOuterSheet();
       finishFadeClose("render-no-tags");
     }else{
-      anchorA=oldY-cNew-oldF*T;
-      minEff=Math.min(effY(oldY),anchorA);prevY=effY(oldY);prevRaw=oldY;
+      /* 尚未 sticky（y<S）且 c=f=0：保持 A=S（如 setup），SDA 區間不提前到
+         y 起算，捲到 S 前 transform 停 0；sticky 中段保留合法 c/f 推算。 */
+      anchorA=(yNow<stickyS&&cNew===0&&oldF===0)?stickyS:yNow-cNew-oldF*T;
+      minEff=Math.min(effY(yNow),anchorA);prevY=effY(yNow);prevRaw=yNow;
       qState={bRel:Bo-cNew,R:D+oldResidual,u:1};
       if(oldResidual>0.5)reserveEl.style.height=(D+oldResidual)+"px";
       else reserveEl.style.height="";
@@ -322,6 +334,7 @@ function applyFixtureControls(why){
   fixtureState.list=Number(document.getElementById("sel-list").value);
   fixtureState.panel=document.getElementById("sel-panel").value;
   fixtureState.tags=Number(document.getElementById("sel-tags").value);
+  fixtureState.header=Number(document.getElementById("sel-header").value);
   renderFixture(why||"controls");
 }
 (function initFixture(){
@@ -329,9 +342,11 @@ function applyFixtureControls(why){
   if(q.has("list"))fixtureState.list=Math.max(0,Number(q.get("list"))||0);
   if(["tiny","short","standard","long"].indexOf(q.get("panel"))>=0)fixtureState.panel=q.get("panel");
   if(q.has("tags"))fixtureState.tags=q.get("tags")==="0"?0:1;
+  if(q.has("header"))fixtureState.header=Math.max(0,Number(q.get("header"))||0);
   document.getElementById("sel-list").value=String([0,1,4,40].indexOf(fixtureState.list)>=0?fixtureState.list:40);
   document.getElementById("sel-panel").value=fixtureState.panel;
   document.getElementById("sel-tags").value=String(fixtureState.tags);
+  document.getElementById("sel-header").value=String(fixtureState.header===60?60:0);
   renderPanel();renderTags();renderList();measureGeometry();syncUsable();
   qState={bRel:Bc,R:0,u:0};
 })();
@@ -561,7 +576,7 @@ function setupPlane(){
   measureGeometry();
   resetInner();
   innerN=sheet.offsetHeight;
-  stickyS=sentinel.offsetTop;
+  stickyS=Math.max(0,sentinel.offsetTop-HEADER_OFF);
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
   var y=effY(window.scrollY);
   anchorA=Math.max(stickyS,y);
@@ -731,7 +746,7 @@ function scrollStable(){return !fingerDown&&performance.now()-lastScrollAt>=140;
    即使 y>=o 亦然）；amt<o 時剩餘 residual 一次清掉並確定關閉，
    不留永久空白，也不排無進展 timer。外捲／慣性／按住中不進此函式。 */
 function recyclePlan(o,y){
-  stickyS=sentinel.offsetTop;
+  stickyS=Math.max(0,sentinel.offsetTop-HEADER_OFF);
   if(o<=0.5)return{amt:0,terminal:0,remaining:0};
   var amt=Math.min(o,Math.max(0,y-stickyS));
   return{amt:amt,terminal:amt<o?1:0,remaining:0};
@@ -768,7 +783,7 @@ function finishQOpen(){
   }
   var res=o;
   qState={bRel:Bo,R:D+res,u:1};
-  stickyS=sentinel.offsetTop;
+  stickyS=Math.max(0,sentinel.offsetTop-HEADER_OFF);
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
   var y=effY(window.scrollY);
   anchorA=Math.max(stickyS,y);minEff=Math.min(y,anchorA);prevY=y;prevRaw=window.scrollY;
@@ -875,7 +890,7 @@ function setOpen(next){ /* 無動畫 setup：自測幾何與 reduced-motion 用 
   syncOpenButtons(next?1:0);syncUsable();
   diagRec(open?"open":"close");
 }
-["sel-list","sel-panel","sel-tags"].forEach(function(id){
+["sel-list","sel-panel","sel-tags","sel-header"].forEach(function(id){
   document.getElementById(id).addEventListener("change",function(){applyFixtureControls(id);});
 });
 document.getElementById("btn-render-update").addEventListener("click",function(){
@@ -926,12 +941,13 @@ function frame(){return new Promise(function(res){
 async function selfTest(){
   diagPaused=true;prearmEnabled=false;clearTimeout(prearmTimer);
   renderFixture("selftest-reset",function(){
-    fixtureState={list:40,panel:"standard",tags:1,selected:{},variant:0};
+    fixtureState={list:40,panel:"standard",tags:1,selected:{},variant:0,header:0};
     document.getElementById("sel-list").value="40";
     document.getElementById("sel-panel").value="standard";
     document.getElementById("sel-tags").value="1";
+    document.getElementById("sel-header").value="0";
   });
-  var lines=[],S=sentinel.offsetTop;
+  var lines=[],S=stickyS;
   lines.push("動態幾何 SEARCH_H="+SEARCH_H+" T="+T+" F="+F+" D="+D+" Bc="+Bc+" Bo="+Bo+" S="+S);
   var sda=!!(window.CSS&&CSS.supports&&CSS.supports("animation-timeline: scroll()"));
   lines.push("SDA 支援 animation-timeline:scroll() = "+sda+"（不支援即如實 FAIL，無 JS fallback）");
@@ -1078,7 +1094,7 @@ async function selfTest(){
       closedMeasure.F>0&&closedMeasure.N>0&&closedMeasure.vis==="hidden"&&closedMeasure.inert&&!closedMeasure.hitPlane],
     ["幾何變數單一來源（--d 寫 root、reserve 繼承同值、shell 無 inline --d）",
       closedMeasure.rootD===closedMeasure.D+"px"&&closedMeasure.reserveD===closedMeasure.D+"px"&&closedMeasure.shellD===""],
-    ["非零 sticky 起點與 cap probe 實量（S>0、shell top=0、F=min(N,cap)）",
+    ["非零 sticky 起點與 cap probe 實量（S>0、預設 header offset=0、F=min(N,cap)）",
       closedMeasure.S>0&&closedMeasure.stickyTop==="0px"&&closedMeasure.cap>0&&closedMeasure.F===Math.min(closedMeasure.N,closedMeasure.cap)]
   ];
   /* E5d 內外捲交接：prearm 停用下逐項驗 signed-k 連續性，最後單獨驗 prearm */
@@ -1496,7 +1512,9 @@ async function selfTest(){
   window.scrollTo(0,window.scrollY+13);await frame();
   var restoredDown={f:fNow(),panel:panelOpacity()};
   window.scrollTo(0,window.scrollY-113);await frame();
-  var restoredUp={bottom:plane.getBoundingClientRect().bottom,f:fNow()};
+  var restoredUp={bottom:plane.getBoundingClientRect().bottom,f:fNow(),c:cGeomNow(),D:D,Bo:Bo};
+  lines.push("E5f restored="+JSON.stringify(restored)+" down="+JSON.stringify(restoredDown)+
+    " up="+JSON.stringify(restoredUp)+" 預期 bottom=Bo-max(0,D-100)="+(Bo-Math.max(0,D-100)));
   /* 補完途中反向：settle 向 f=1 進行中新手勢取消，自當下 f 接手不跳 */
   setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
   window.scrollTo(0,anchorA+D+26);await frame();
@@ -1542,12 +1560,27 @@ async function selfTest(){
     planeInert:plane.inert,tagInert:tagRowEl.inert,tagHit:tagHitOk(),
     card:document.querySelector(".card").getBoundingClientRect().top,
     delta:fadeCloseCount-holdCount0};
-  window.scrollTo(0,holdCrossY-100);await frame();
+  window.scrollTo(0,holdCrossY-30);await frame();
   var holdReverse={phase:phase,card:document.querySelector(".card").getBoundingClientRect().top,y:window.scrollY};
   dispatchTouch("touchend");
   var holdRecycled=await waitReserve(0,4000);await frame();
   var holdAfter={y:window.scrollY,R:reserveEl.getBoundingClientRect().height,
     card:document.querySelector(".card").getBoundingClientRect().top,phase:phase};
+  lines.push("E5f3 holdReverse="+JSON.stringify(holdReverse)+" holdAfter="+JSON.stringify(holdAfter)+
+    " D="+D+" S="+S);
+  /* terminal：跨終點後上捲 100，回收只能退至 S、剩餘一次清掉，y 不被推到 S 以下 */
+  window.scrollTo(0,S);await frame();toggleOpen();await waitPhase("open");await frame();
+  document.body.dispatchEvent(new (window.PointerEvent||window.MouseEvent)("pointerdown",{bubbles:true,pointerType:"touch"}));
+  var termCrossY=anchorA+D+T;
+  window.scrollTo(0,termCrossY);await frame();
+  window.scrollTo(0,termCrossY-100);await frame();
+  var termReverse={phase:phase,y:window.scrollY,card:document.querySelector(".card").getBoundingClientRect().top};
+  dispatchTouch("touchend");
+  var termRecycled=await waitReserve(0,4000);await frame();
+  var termAfter={y:window.scrollY,R:reserveEl.getBoundingClientRect().height,phase:phase,
+    card:document.querySelector(".card").getBoundingClientRect().top};
+  lines.push("E5f3 termReverse="+JSON.stringify(termReverse)+" termAfter="+JSON.stringify(termAfter)+
+    " 預期 y=S="+S+" R=0");
   window.scrollTo(0,S);await frame();
   toggleOpen();var holdReopen=await waitPhase("open");await frame();
   var holdReopenState={bottom:plane.getBoundingClientRect().bottom,panel:panelOpacity(),tag:tagOpacity()};
@@ -1594,9 +1627,12 @@ async function selfTest(){
     ["E5f‴ 按住跨 f=1 當下即關（aria/phase/inert/標籤命中）、y 與 reserve 不動",
       holdClose.phase==="closed"&&holdClose.aria==="false"&&holdClose.planeInert&&!holdClose.tagInert&&
       holdClose.tagHit&&near(holdClose.y,holdCrossY)&&near(holdClose.R,D)&&holdClose.delta===1],
-    ["E5f‴ 按住關閉後反向不復活、放手停穩回收同卡不跳",
+    ["E5f‴ 按住關閉後上捲30反向不復活、放手停穩全量回收同卡不跳",
       holdReverse.phase==="closed"&&holdRecycled&&near(holdAfter.R,0)&&
       near(holdAfter.y,holdReverse.y-D)&&Math.abs(holdAfter.card-holdReverse.card)<=2],
+    ["E5f‴ 跨終點上捲100 terminal 回收只退至 S、reserve 清、不推到 S 以下",
+      termReverse.phase==="closed"&&termRecycled&&near(termAfter.R,0)&&
+      near(termAfter.y,S)&&termAfter.phase==="closed"],
     ["E5f‴ 關閉後按鈕可重開全顯",
       holdReopen&&near(holdReopenState.bottom,Bo)&&nearOp(holdReopenState.panel,1)&&nearOp(holdReopenState.tag,0)],
     ["E5f‴ 慣性 overshoot +80 即關且 y 不被改、重複事件只關一次",
@@ -1633,9 +1669,9 @@ async function selfTest(){
       f1State.yDev<=1&&f1State.cardDev<=2],
     ["E5f‴ f=1 關閉後反向不復活、標籤全顯",
       fadeReverse.phase==="closed"&&fadeReverse.aria==="false"&&nearOp(fadeReverse.tag,1)],
-    ["E5f 意圖向上補回 f=0、面板1、A=y-D、再上捲 1:1",
+    ["E5f 意圖向上補回 f=0、面板1、A=y-D、下13上113後 c=max(0,D-100) 1:1",
       restored.phase==="open"&&near(restored.f,0)&&nearOp(restored.panel,1)&&
-      near(restored.A,restoreA+D+13-D)&&near(restored.bottom,Bc)&&near(restoredDown.f,0.25)&&nearOp(restoredDown.panel,0.5)&&near(restoredUp.bottom,Bo-113)&&near(restoredUp.f,0)],
+      near(restored.A,restoreA+D+13-D)&&near(restored.bottom,Bc)&&near(restoredDown.f,0.25)&&nearOp(restoredDown.panel,0.5)&&near(restoredUp.bottom,Bo-Math.max(0,D-100))&&near(restoredUp.c,Math.max(0,D-100))&&near(restoredUp.f,0)],
     ["E5f 補完途中反向取消、自當下 f 接手 opacity 不跳",
       !settleCancelled.settle&&settleCancelled.phase==="open"&&
       Math.abs(settleCancelled.f-settleCancelled.fromF)<=0.02&&
@@ -1791,6 +1827,51 @@ async function selfTest(){
   await waitReserve(0);
   var shrinkOk=(shrinkPhase==="open"||shrinkPhase==="closed")&&phase==="closed"&&reserveEl.getBoundingClientRect().height<=1;
 
+  /* render 重錨邊界：y<S 開啟（A=S）→ render 改短面板，A 保持 S，
+     捲到 S 前 transform 停 0（底邊隨 shell），跨 S 後才 1:1 收合 */
+  await setScenario(40,"standard",1);
+  window.scrollTo(0,0);await frame();setOpen(true);await frame();
+  var rrA0=anchorA;
+  renderFixture("matrix-render-presticky",function(){fixtureState.panel="short";});
+  await frame();
+  var rr={y:window.scrollY,S:stickyS,A:anchorA,A0:rrA0,D:D,Bo:Bo,
+    bottom:plane.getBoundingClientRect().bottom,shellTop:shell.getBoundingClientRect().top};
+  window.scrollTo(0,Math.max(0,S-50));await frame();
+  var rrPre={y:window.scrollY,c:cGeomNow(),bottom:plane.getBoundingClientRect().bottom,
+    shellTop:shell.getBoundingClientRect().top};
+  window.scrollTo(0,S);await frame();
+  var rrAtS={c:cGeomNow(),bottom:plane.getBoundingClientRect().bottom,shellTop:shell.getBoundingClientRect().top};
+  window.scrollTo(0,S+50);await frame();
+  var rrPast={c:cGeomNow(),bottom:plane.getBoundingClientRect().bottom};
+  lines.push("矩陣 render-presticky "+JSON.stringify(rr)+" pre="+JSON.stringify(rrPre)+
+    " atS="+JSON.stringify(rrAtS)+" past="+JSON.stringify(rrPast));
+  setOpen(false);await frame();
+
+  /* 非零 header offset：正式版工具列 sticky top=header 高（60）；
+     S=sentinel 文件位置−60，底邊／窗上緣以相對 shell top 計 */
+  setOpen(false);
+  renderFixture("matrix-header60",function(){
+    fixtureState.list=40;fixtureState.panel="standard";fixtureState.tags=1;fixtureState.header=60;
+    document.getElementById("sel-header").value="60";
+  });
+  window.scrollTo(0,0);await frame();
+  var hg=measureGeometry(),hS=hg.S;
+  var hDocTop=sentinel.offsetTop;
+  window.scrollTo(0,hS);await frame();setOpen(true);await frame();
+  var hOpen={S:hS,docTop:hDocTop,A:anchorA,shellTop:shell.getBoundingClientRect().top,
+    bottom:plane.getBoundingClientRect().bottom,winTop:win.getBoundingClientRect().top,
+    stickyTop:getComputedStyle(shell).top,Bo:Bo,D:D};
+  window.scrollTo(0,hS+50);await frame();
+  var hMid={c:cGeomNow(),shellTop:shell.getBoundingClientRect().top,
+    bottom:plane.getBoundingClientRect().bottom,winTop:win.getBoundingClientRect().top};
+  window.scrollTo(0,hS+D+T);await frame();await waitReserve(0);
+  var hClosed=phase==="closed"&&reserveEl.getBoundingClientRect().height<=1;
+  lines.push("矩陣 header60 "+JSON.stringify(hOpen)+" mid="+JSON.stringify(hMid)+" closed="+hClosed);
+  renderFixture("matrix-header-restore",function(){
+    fixtureState.header=0;document.getElementById("sel-header").value="0";
+  });
+  await frame();
+
   await setScenario(40,"standard",1);
   setOpen(false);window.scrollTo(0,0);await frame();
   checks.push(
@@ -1804,7 +1885,16 @@ async function selfTest(){
     ["整合前 開啟中清除標籤 T=0、底邊連續、之後收滿即關",clearTagsState.phase==="open"&&clearTagsState.T===0&&near(clearTagsState.bottom,Bo-100)&&near(clearTagsState.R,clearTagsState.D)&&clearTagsClosed],
     ["整合前 q 途中 render 以當下 u 接續新幾何到確定終點",renderQOpen&&near(renderQState.bottom,renderQState.Bo)&&near(renderQState.R,renderQState.D)],
     ["整合前 settle/recycle 途中 render 舊工作不回寫、最終回收",settleRenderOk],
-    ["整合前 開啟中清單縮短不卡死、可關且 reserve 回收",shrinkOk]
+    ["整合前 開啟中清單縮短不卡死、可關且 reserve 回收",shrinkOk],
+    ["整合前 y<S 開→render 改短 A 保持 S、S 前不收合、跨 S 才 1:1",
+      near(rr.A0,S)&&near(rr.A,S)&&near(rr.y,0)&&near(rr.bottom,rr.shellTop+rr.Bo)&&
+      near(rrPre.c,0)&&near(rrPre.bottom,rrPre.shellTop+rr.Bo)&&
+      near(rrAtS.c,0)&&near(rrAtS.bottom,rr.Bo)&&near(rrPast.c,50)&&near(rrPast.bottom,rr.Bo-50)],
+    ["整合前 非零 header offset 60：S=文件位置−60、shell 貼 60、底邊相對 shell、收滿即關",
+      hOpen.stickyTop==="60px"&&near(hOpen.S,hOpen.docTop-60)&&near(hOpen.A,hS)&&
+      near(hOpen.shellTop,60)&&near(hOpen.bottom,60+hOpen.Bo)&&near(hOpen.winTop,60+SEARCH_H)&&
+      near(hMid.c,50)&&near(hMid.shellTop,60)&&near(hMid.bottom,60+hOpen.Bo-50)&&
+      near(hMid.winTop,60+SEARCH_H)&&hClosed]
   );
   checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
   lines.push(checks.every(function(k){return k[1];})?"閘門：通過":"閘門：不通過（見 FAIL 項）");
