@@ -49,7 +49,8 @@
   /* E5d（純色基準）：plane 內單一 inner-mask＋sheet。外捲 mask 固定 265 高，
      sheet 以 signed-k 位移 t=min(c,-k)（k<0 用與 plane 同源 range 的 transform SDA）；
      內捲 mask 對齊可視區 [c,265] 改原生 overflow-y:auto，scrollTop=s=clamp(c+k,0,maxS)；
-     退出記 k=s-c，同一 chip 不跳。不新增背景／height SDA。 */
+     退出只有 s 真正改變才記 k=s-c；prearm 沒滑面板（s 未變）保留入場 k，
+     不因停頓位置漂移，同一 chip 不跳。不新增背景／height SDA。 */
   .inner-mask{position:absolute;left:0;right:0;top:0;height:265px;overflow:hidden;touch-action:pan-y}
   .inner-mask.inner{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .inner-mask.inner::-webkit-scrollbar{display:none}
@@ -82,7 +83,7 @@
 <body>
 <header>
   <h1>E5d 純色半收內捲（signed-k）</h1>
-  <p>基準是真機等價的純色同色版（<a href="fixture-e5b-solid.html">fixture-e5b-solid.html</a>，commit 32389e7，桌面 32/32）：固定 clip-window、8px 裁切、唯一 plane transform SDA、shell range、sampleY 統一取樣重錨、reserve 全保留，搜尋列與 plane 同色純色。本階段只接回 E5d 半收內捲與交接：列表停穩 prearm 預切原生內捲，直接滑面板不先點也要成立；signed-k 進入 s=clamp(c+k)、退出 k=s−c，同一 chip 不跳；內捲時頁面與底邊不動，回列表不重置。不做 q／fade／blur，不新增 shared-bg、height SDA 或逐幀補償；正式版不動。真機只測：半收停住、不先點直接滑面板到頂／底、回列表反向。</p>
+  <p>基準是真機等價的純色同色版（<a href="fixture-e5b-solid.html">fixture-e5b-solid.html</a>，commit 32389e7，桌面 32/32）：固定 clip-window、8px 裁切、唯一 plane transform SDA、shell range、sampleY 統一取樣重錨、reserve 全保留，搜尋列與 plane 同色純色。本階段只接回 E5d 半收內捲與交接：列表停穩 prearm 預切原生內捲，直接滑面板不先點也要成立；signed-k 進入 s=clamp(c+k)、退出只有 s 真正改變才記 k=s−c（prearm 停住沒滑面板保留入場 k、不漂移），同一 chip 不跳；內捲時頁面與底邊不動，回列表不重置。不做 q／fade／blur，不新增 shared-bg、height SDA 或逐幀補償；正式版不動。真機只測：半收停住、不先點直接滑面板到頂／底、回列表反向。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -125,7 +126,7 @@ var shell=document.getElementById("shell"),sentinel=document.getElementById("sen
     mask=document.getElementById("inner-mask"),sheet=document.getElementById("plane-content"),
     log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,prevRaw=null,maxY=0,stickyS=0,reanchorCount=0;
 var diagOn=true,diagRing=[],DIAG_MAX=600,diagSeq=0,diagPaused=false;
-var innerMode=false,innerK=0,innerN=0,prearmTimer=0,prearmEnabled=true,fingerDown=false,lastScrollAt=0,enterCount=0,exitCount=0;
+var innerMode=false,innerK=0,innerN=0,innerEntryK=0,innerEntryS=null,prearmTimer=0,prearmEnabled=true,fingerDown=false,lastScrollAt=0,enterCount=0,exitCount=0;
 function diagRec(type,extra){
   if(!diagOn||diagPaused)return;
   var r={n:++diagSeq,t:Math.round(performance.now()),type:type,
@@ -197,28 +198,35 @@ function enterInner(reason){
   var g=innerGeom(cg);
   if(g.maxS<=0)return false; /* 內容不需內捲：手勢留給列表 */
   innerMode=true;enterCount++;
+  innerEntryK=innerK; /* 入場 k／s：退出時判斷這次內捲是否真的滑過面板 */
   sheet.classList.remove("sheet-sda");sheet.style.transform="";
   mask.style.top=cg+"px";mask.style.height=g.V+"px";
   mask.classList.add("inner");
   mask.scrollTop=g.s;
-  diagRec("enter-inner",{why:reason||"",cg:cg,sInit:g.s,V:g.V,maxS:g.maxS,N:innerN});
+  innerEntryS=mask.scrollTop;
+  diagRec("enter-inner",{why:reason||"",cg:cg,sInit:innerEntryS,kEntry:innerEntryK,V:g.V,maxS:g.maxS,N:innerN});
   return true;
 }
 function exitInner(cgAtExit,reason){
   if(!innerMode)return false;
   var cg=cgAtExit==null?cGeomNow():cgAtExit;
-  innerK=mask.scrollTop-cg;
+  var sNow=mask.scrollTop;
+  /* 只有 s 真正改變才更新 k。prearm 預切後沒滑面板就回列表，
+     若無條件 k=s-c，負 k 會隨停頓的 c 漂移（同一路徑因有無停頓結果不同）。 */
+  var sChanged=innerEntryS==null||Math.abs(sNow-innerEntryS)>0.5;
+  innerK=sChanged?sNow-cg:innerEntryK;
   innerMode=false;exitCount++;
   mask.classList.remove("inner");
   mask.style.top="0px";mask.style.height=F+"px";
   mask.scrollTop=0;
   applyOuterSheet();
-  diagRec("exit-inner",{why:reason||"",cg:cg});
+  diagRec("exit-inner",{why:reason||"",cg:cg,s:sNow,sInit:innerEntryS,sChanged:sChanged?1:0});
+  innerEntryS=null;
   return true;
 }
 function resetInner(){
   clearTimeout(prearmTimer);
-  innerMode=false;innerK=0;
+  innerMode=false;innerK=0;innerEntryK=0;innerEntryS=null;
   mask.classList.remove("inner");
   mask.style.top="0px";mask.style.height=F+"px";mask.scrollTop=0;
   sheet.classList.remove("sheet-sda");sheet.style.transform="";
@@ -604,26 +612,80 @@ async function selfTest(){
   setOpen(false);window.scrollTo(0,0);await frame();
   prearmEnabled=true;
 
-  /* 額外閘門：c≈50／200 首次直接碰面板、短內容不進、邊界 contain、內捲 root/底邊不動 */
+  /* 額外閘門：真半收 c=50／100／200 首次直接碰面板、短內容不進、邊界 contain。
+     必須先在 S 開（A=S）再捲到 A+cg 造真半收；先 scrollTo 再開會令 A=y、cg=0，不是半收。
+     contain 必須在 innerMode 內讀，退出後讀到的是 auto（自測時機盲點）。 */
+  prearmEnabled=false;clearTimeout(prearmTimer);
   var direct={};
-  [50,200].forEach(function(cg){direct[cg]=null;});
-  for(var di=0;di<2;di++){
-    var cg=[50,200][di];
-    setOpen(false);window.scrollTo(0,S+cg);await frame();setOpen(true);await frame();
+  for(var di=0;di<3;di++){
+    var cg=[50,100,200][di];
+    setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
+    window.scrollTo(0,S+cg);await frame();
     var chipD=visibleChip(),beforeD=chipD.getBoundingClientRect().top,yD=window.scrollY,bD=plane.getBoundingClientRect().bottom;
     plane.dispatchEvent(new (window.PointerEvent||window.MouseEvent)(pdType,{bubbles:true}));await frame();
-    direct[cg]={entered:innerMode,chipDev:Math.abs(chipD.getBoundingClientRect().top-beforeD),yDev:Math.abs(window.scrollY-yD),bDev:Math.abs(plane.getBoundingClientRect().bottom-bD)};
+    var containIn=innerMode?(getComputedStyle(mask).overscrollBehaviorY||getComputedStyle(mask).overscrollBehavior):"";
+    direct[cg]={entered:innerMode,cg:cGeomNow(),V:mask.getBoundingClientRect().height,contain:String(containIn),
+      chipDev:Math.abs(chipD.getBoundingClientRect().top-beforeD),yDev:Math.abs(window.scrollY-yD),
+      bDev:Math.abs(plane.getBoundingClientRect().bottom-bD)};
     document.dispatchEvent(new (window.PointerEvent||window.MouseEvent)("pointerup",{bubbles:true}));
     if(innerMode)exitInner(null,"selftest");
   }
+  setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
   var savedN=innerN;innerN=100;var shortEnter=enterInner("selftest-short");innerN=savedN;
-  var contain=getComputedStyle(mask).overscrollBehaviorY||getComputedStyle(mask).overscrollBehavior;
-  lines.push("E5d direct c50="+JSON.stringify(direct[50])+" c200="+JSON.stringify(direct[200])+" shortEnter="+shortEnter+" contain="+contain);
+  lines.push("E5d direct c50="+JSON.stringify(direct[50])+" c100="+JSON.stringify(direct[100])+
+    " c200="+JSON.stringify(direct[200])+" shortEnter="+shortEnter);
   checks.push(
-    ["E5d c≈50 首次直接滑進內捲、chip/root/底邊不跳",direct[50].entered&&direct[50].chipDev<=1&&direct[50].yDev<=1&&direct[50].bDev<=1],
-    ["E5d c≈200 首次直接滑進內捲、chip/root/底邊不跳",direct[200].entered&&direct[200].chipDev<=1&&direct[200].yDev<=1&&direct[200].bDev<=1],
+    ["E5d 真半收 c=50（V=215）首次直接滑進內捲、chip/root/底邊不跳",
+      direct[50].entered&&near(direct[50].cg,50)&&near(direct[50].V,F-50)&&direct[50].chipDev<=1&&direct[50].yDev<=1&&direct[50].bDev<=1],
+    ["E5d 真半收 c=100（V=165）首次直接滑進內捲、chip/root/底邊不跳",
+      direct[100].entered&&near(direct[100].cg,100)&&near(direct[100].V,F-100)&&direct[100].chipDev<=1&&direct[100].yDev<=1&&direct[100].bDev<=1],
+    ["E5d 真半收 c=200（V=65）首次直接滑進內捲、chip/root/底邊不跳",
+      direct[200].entered&&near(direct[200].cg,200)&&near(direct[200].V,F-200)&&direct[200].chipDev<=1&&direct[200].yDev<=1&&direct[200].bDev<=1],
     ["E5d 內容不足內捲不進、手勢留列表",shortEnter===false&&!innerMode],
-    ["E5d 內捲邊界 overscroll contain",String(contain).indexOf("contain")>=0]
+    ["E5d 內捲邊界 overscroll contain（innerMode 內讀）",
+      [50,100,200].every(function(cg){return direct[cg].contain.indexOf("contain")>=0;})]
+  );
+  /* prearm 漂移對照（阿點實例相對 S）：c=189 內捲到頂退出 k=-189；
+     停住路徑：回列表上捲 c=114 停穩 prearm（不滑面板）→ 再下捲 c=161，s 應仍 0、k 仍 -189；
+     連續路徑：不停頓直接 c=114→161，結果須與停住路徑一致。 */
+  async function establishNegK(){
+    setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
+    window.scrollTo(0,S+189);await frame();
+    enterInner("selftest");await frame();
+    mask.scrollTop=0;await frame();
+    exitInner(null,"selftest");
+    return innerK;
+  }
+  var kEst1=await establishNegK();
+  prearmEnabled=true;
+  window.scrollTo(0,S+114);await frame();
+  await sleep(420);
+  var pausedPrearm=innerMode,pausedSPrearm=mask.scrollTop;
+  window.scrollTo(0,S+161);await frame();
+  var pausedKOuter=innerK,pausedInnerOuter=innerMode;
+  prearmEnabled=false;clearTimeout(prearmTimer);
+  enterInner("selftest");await frame();
+  var pausedS161=mask.scrollTop,pausedK161=innerK;
+  exitInner(null,"selftest");
+  var pausedKExit=innerK;
+  var kEst2=await establishNegK();
+  prearmEnabled=false;clearTimeout(prearmTimer);
+  window.scrollTo(0,S+114);await frame();
+  window.scrollTo(0,S+161);await frame();
+  enterInner("selftest");await frame();
+  var contS161=mask.scrollTop,contK161=innerK;
+  exitInner(null,"selftest");
+  var contKExit=innerK;
+  lines.push("E5d prearm drift kEst="+Math.round(kEst1)+"/"+Math.round(kEst2)+
+    " paused prearm="+pausedPrearm+" sPrearm="+Math.round(pausedSPrearm)+
+    " kOuter="+Math.round(pausedKOuter)+" s161="+Math.round(pausedS161)+" kExit="+Math.round(pausedKExit)+
+    " cont s161="+Math.round(contS161)+" kExit="+Math.round(contKExit));
+  checks.push(
+    ["E5d prearm 停住不滑面板→反向下 k/s 不漂移（k=-189、c=161 s=0）",
+      near(kEst1,-189)&&pausedPrearm&&near(pausedSPrearm,0)&&!pausedInnerOuter&&
+      near(pausedKOuter,-189)&&near(pausedS161,0)&&near(pausedK161,-189)&&near(pausedKExit,-189)],
+    ["E5d 連續不停止對照與停住路徑一致（k=-189、c=161 s=0）",
+      near(kEst2,-189)&&near(contS161,pausedS161)&&near(contK161,pausedK161)&&near(contKExit,pausedKExit)]
   );
   checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
   lines.push(checks.every(function(k){return k[1];})?"閘門：通過":"閘門：不通過（見 FAIL 項）");
