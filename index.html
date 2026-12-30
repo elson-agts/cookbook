@@ -953,6 +953,22 @@
   }
   // token 只存記憶體（GIS token model）；localStorage 只留「曾授權」旗標，開站靜默續期
   var tokenClient = null, pendingLogin = false, loginFromPill = false;
+  // 登入身分隔離（issue：A/B 競態）：authGeneration 在登出／接受新 token 時遞增，
+  // verifiedIdentity 只由目前世代＋目前 token 的 userinfo 回應設定（記憶體，不靠 localStorage 舊 email 放行）。
+  var authGeneration = 0, verifiedIdentity = "", _loginSeq = 0, _pendingLoginSeq = 0;
+  function storedIdentity(){ return localStorage.getItem("recipeApp.identity") || ""; }
+  function authContext(sid){
+    return { generation:authGeneration, token:token(), sheetId:sid || sheetId(), identity:verifiedIdentity };
+  }
+  function contextCurrent(ctx, needIdentity){
+    if (!ctx || ctx.generation !== authGeneration) return false;
+    if (ctx.token !== token()) return false;
+    if (ctx.sheetId !== sheetId()) return false;
+    if (needIdentity && (!ctx.identity || verifiedIdentity !== ctx.identity)) return false;
+    return true;
+  }
+  function staleAuthError(){ var e = new Error("auth changed"); e.staleAuth = true; return e; }
+  function assertContext(ctx, needIdentity){ if (!contextCurrent(ctx, needIdentity)) throw staleAuthError(); }
   function hasLoggedInBefore(){ return !!localStorage.getItem("recipeApp.authorized"); }
   function token(){
     var t = localStorage.getItem(LS.token);
@@ -970,7 +986,11 @@
         client_id: CFG.GOOGLE_CLIENT_ID,
         scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile",
         callback: function(resp){
+          if (_pendingLoginSeq !== _loginSeq) return; // 登出後抵達的舊 GIS callback 直接忽略
+          _pendingLoginSeq = 0;
           if (resp && resp.access_token) {
+            authGeneration++; verifiedIdentity = "";
+            localStorage.removeItem("recipeApp.identity"); localStorage.removeItem("recipeApp.profile");
             localStorage.setItem(LS.token, resp.access_token);
             localStorage.setItem(LS.tokenExp, String(Date.now() + parseInt(resp.expires_in||"3600",10) * 1000));
             localStorage.setItem("recipeApp.authorized", "1"); clearIssue(); fetchIdentity(resp.access_token);
@@ -986,6 +1006,8 @@
           }
         },
         error_callback: function(){
+          if (_pendingLoginSeq !== _loginSeq) return;
+          _pendingLoginSeq = 0;
           pendingLogin = false;
           // 點常駐列「同步」延展被擋/取消時留在原頁，常駐通知「同步」是重試入口。
           if (loginFromPill && state.recipes.length) { loginFromPill = false; toast("延展失敗，仍是離線狀態，請稍後重試"); render(); }
@@ -1000,14 +1022,17 @@
   function login(mode){
     if (!CFG.GOOGLE_CLIENT_ID) { setIssue("CB-CONFIG-001", "config.js 缺少 GOOGLE_CLIENT_ID。", "網站設定未完成，請聯絡分享給你的人"); render(); return; }
     pendingLogin = true; loginFromPill = (mode === "pill");
+    _pendingLoginSeq = ++_loginSeq;
     // 必須由點擊觸發：實測 touchend 直接開 GIS popup 仍被 iOS Safari 阻擋。
-    ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "select_account" }); });
+    ensureTokenClient(function(){ if (_pendingLoginSeq === _loginSeq) tokenClient.requestAccessToken({ prompt: "select_account" }); });
   }
   function silentLogin(){
     if (!localStorage.getItem("recipeApp.authorized")) return;
-    ensureTokenClient(function(){ tokenClient.requestAccessToken({ prompt: "" }); });
+    _pendingLoginSeq = ++_loginSeq;
+    ensureTokenClient(function(){ if (_pendingLoginSeq === _loginSeq) tokenClient.requestAccessToken({ prompt: "" }); });
   }
   function logout(){
+    authGeneration++; _loginSeq++; _pendingLoginSeq = 0; verifiedIdentity = "";
     _devMarksSim = null; _devCommentsSim = null;
     state.reqSeq++; state.loading = false;
     localStorage.removeItem("recipeApp.authorized");
@@ -1270,7 +1295,7 @@
       notifyNewRecipes(id, beforeKnownIds, state.recipes);
       flushPendingArchive(id);
       flushPendingHistory(id);
-      if (!identity() || !ownProfile() || !ownProfile().name) fetchIdentity(); // 身分已存但缺名字／帳號圖時，登入有效就自動補抓寫回 marks
+      if (token() && (!verifiedIdentity || !ownProfile() || !ownProfile().name)) fetchIdentity(); // 重開／新 token 先確認身分，未確認前不放行留言與反應
       fetchMarks(id);
       fetchComments(id);
     }).catch(function(err){
@@ -2105,7 +2130,7 @@
     if (!Number.isInteger(mask) || mask < 0 || mask > 63) return "";
     return (REACTION_DESCRIPTIONS[mask] || "").split("{name}").join(String(name));
   }
-  function identity(){ return localStorage.getItem("recipeApp.identity") || ""; }
+  function identity(){ return verifiedIdentity; } // 只認本世代已驗證身分；localStorage 舊 email 不放行
   function ownProfile(){
     try { var p = JSON.parse(localStorage.getItem("recipeApp.profile") || "null"); return sanitizeProfile(p); } catch(e){ return null; }
   }
@@ -2115,24 +2140,32 @@
     if (!name && !picture) return null;
     return { name:name, picture:picture, t:String(p.t || "") };
   }
-  var _identityFetching = false, _identityTriedToken = "";
+  var _identityFlight = null, _identityTriedToken = "";
   function fetchIdentity(tok){
     var useTok = tok || token();
-    if (!useTok || _identityFetching) return Promise.resolve(false);
-    if (!tok && _identityTriedToken === useTok) return Promise.resolve(false); // 同一 token 已補抓過仍缺名字（舊授權無 profile scope），等下次登入新 token 再抓，不重複打
-    _identityFetching = true; _identityTriedToken = useTok;
-    return fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + useTok } })
+    if (!useTok || useTok !== token()) return Promise.resolve(false);
+    var gen = authGeneration, key = gen + "|" + useTok;
+    if (_identityFlight && _identityFlight.key === key) return _identityFlight.promise; // single-flight 綁 {generation, token}
+    if (!tok && verifiedIdentity && _identityTriedToken === useTok) return Promise.resolve(true);
+    var flight = { key:key, promise:null };
+    flight.promise = fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers:{ "Authorization":"Bearer " + useTok } })
       .then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
       .then(function(d){
+        if (gen !== authGeneration || useTok !== token()) return false; // 舊世代回應直接丟棄，不寫身分、不觸發同步
         if (!d || !d.email) return false;
-        localStorage.setItem("recipeApp.identity", String(d.email).toLowerCase());
+        verifiedIdentity = String(d.email).toLowerCase();
+        _identityTriedToken = useTok;
+        localStorage.setItem("recipeApp.identity", verifiedIdentity);
         var prof = sanitizeProfile({ name:d.name || "", picture:d.picture || "", t:new Date().toISOString() });
         if (prof) localStorage.setItem("recipeApp.profile", JSON.stringify(prof));
+        else localStorage.removeItem("recipeApp.profile"); // 新帳號無名字時不清掉會殘留舊帳號 profile
         syncOwnProfile(); render(); flushMarks(); flushComments();
         return true;
       })
       .catch(function(){ return false; })
-      .then(function(ok){ _identityFetching = false; return ok; });
+      .then(function(ok){ if (_identityFlight === flight) _identityFlight = null; return ok; });
+    _identityFlight = flight;
+    return flight.promise;
   }
   // 把自己的 Google 名字／帳號圖寫進 marks 自己那列，別人長按反應才列得出是誰；只有已存在標記列或已有標記時才寫，不為此新建分頁
   function syncOwnProfile(sid){
@@ -2142,7 +2175,7 @@
     if (!cur) return;
     var old = sanitizeProfile(cur.profile);
     if (old && old.name === prof.name && old.picture === prof.picture) return;
-    cur.profile = prof; d.pendingAt = new Date().toISOString(); saveMarks(d, sid);
+    cur.profile = prof; markMarksPending(d, me); saveMarks(d, sid);
   }
   function marksKey(sid){ return "recipeApp.marks." + (sid || sheetId()); }
   function emptyPersonMarks(){ return { recipes:{}, saved:{}, profile:null }; }
@@ -2158,18 +2191,28 @@
     out.profile = sanitizeProfile(v.profile);
     return out;
   }
+  function markMarksPending(d, owner){
+    var now = new Date().toISOString();
+    d.pendingByOwner = d.pendingByOwner || {};
+    d.pendingByOwner[owner] = now; d.pendingAt = now; d.pendingOwner = owner;
+    return now;
+  }
   var _devMarksSim = null; // 開發者介面多人反應模擬：只存在記憶體，攔截 load/save/flush/fetch，絕不寫 localStorage 待同步或 Sheet
   function loadMarks(sid){
     if (_devMarksSim && (!sid || sid === _devMarksSim.sid)) {
       var simPeople = {};
       Object.keys(_devMarksSim.data.people || {}).forEach(function(p){ simPeople[p] = sanitizePersonMarks(_devMarksSim.data.people[p]); });
-      return { people: simPeople, pendingAt: _devMarksSim.data.pendingAt || "" };
+      return { people: simPeople, pendingAt: _devMarksSim.data.pendingAt || "", pendingByOwner: _devMarksSim.data.pendingByOwner || {} };
     }
     try { var d = JSON.parse(localStorage.getItem(marksKey(sid)) || "{}");
       var people = {};
       Object.keys(d.people || {}).forEach(function(p){ people[p] = sanitizePersonMarks(d.people[p]); });
-      return { people: people, pendingAt: d.pendingAt || "" };
-    } catch(e){ return { people:{}, pendingAt:"" }; }
+      var byOwner = {};
+      Object.keys(d.pendingByOwner || {}).forEach(function(p){ if (d.pendingByOwner[p]) byOwner[String(p).toLowerCase()] = String(d.pendingByOwner[p]); });
+      // 舊版 pending 只有 pendingAt：以升級前本機身分綁定，避免登入 B 後改署名同步 A 的標記。
+      if (d.pendingAt && !Object.keys(byOwner).length && storedIdentity()) byOwner[storedIdentity()] = d.pendingAt;
+      return { people: people, pendingAt: d.pendingAt || "", pendingByOwner: byOwner };
+    } catch(e){ return { people:{}, pendingAt:"", pendingByOwner:{} }; }
   }
   function saveMarks(d, sid){
     if (_devMarksSim) { if (!sid || sid === _devMarksSim.sid) _devMarksSim.data = d; return; } // 模擬中只改記憶體副本
@@ -2210,8 +2253,8 @@
     return !!(p && p.saved[cid] && p.saved[cid].on);
   }
   function requireIdentity(){
-    if (identity()) return true;
-    if (token()) { toast("需要重新登入確認身分，才能標記"); login(); }
+    if (verifiedIdentity) return true;
+    if (token()) { toast("正在確認登入身分，請稍後再試"); fetchIdentity(); }
     else toast("登入後才能標記");
     return false;
   }
@@ -2222,7 +2265,7 @@
     var cur = d.people[me].recipes[recipeId] && d.people[me].recipes[recipeId][key];
     d.people[me].recipes[recipeId] = d.people[me].recipes[recipeId] || {};
     d.people[me].recipes[recipeId][key] = { on: !(cur && cur.on), t: new Date().toISOString() };
-    d.pendingAt = new Date().toISOString();
+    markMarksPending(d, me);
     saveMarks(d);
     render(); flushMarks();
   }
@@ -2232,7 +2275,7 @@
     d.people[me] = d.people[me] || emptyPersonMarks(); if (ownProfile()) d.people[me].profile = ownProfile();
     var cur = d.people[me].saved[cid];
     d.people[me].saved[cid] = { on: !(cur && cur.on), t: new Date().toISOString() };
-    d.pendingAt = new Date().toISOString();
+    markMarksPending(d, me);
     saveMarks(d); render(); flushMarks();
   }
   function markTotal(recipeId){ return MARK_DEFS.reduce(function(n,m){ return n + markCount(recipeId,m.key); },0); }
@@ -3136,8 +3179,9 @@
     });
     saveComments({ items:out }, sid);
   }
-  function fetchCommentRows(sid){
-    var t = token(); if (!t) return Promise.reject(new Error("no token"));
+  function fetchCommentRows(sid, ctx){
+    ctx = ctx || authContext(sid);
+    var t = ctx.token; if (!t) return Promise.reject(new Error("no token"));
     var rows = [], start = 1, chunks = 0;
     function next(){
       var end = start + 999;
@@ -3148,6 +3192,7 @@
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       }).then(function(data){
+        assertContext(ctx);
         if (!data) return null;
         var values = data.values || [];
         if (start === 1) {
@@ -3171,16 +3216,14 @@
     if (_devCommentsSim) return Promise.resolve(false); // 模擬中不讀遠端覆蓋記憶體副本
     sid = sid || sheetId();
     if (!sid || !token()) return Promise.resolve(false);
+    var ctx = authContext(sid);
     var hadLocalComments = false, beforeCommentIds = {};
     try { hadLocalComments = localStorage.getItem(commentsKey(sid)) != null; } catch(e){}
     loadComments(sid).items.forEach(function(c){ beforeCommentIds[c.id] = true; });
-    return fetchCommentRows(sid).then(function(rows){
-      if (sid !== sheetId()) return false;
+    return fetchCommentRows(sid, ctx).then(function(rows){
+      if (!contextCurrent(ctx)) return false;
       if (rows) mergeRemoteComments(rows.map(function(x){ return x.comment; }), sid);
       refreshCommentViews();
-      // 同步帶回別人新留言才提示：以本機原有留言 id 差異判斷，同一則不重複提示；
-      // 本機從沒存過留言（第一次同步／剛清快取）只建基準不提示。自己留言、已刪除不算，
-      // 未讀判定沿用 commentsSeen（首次啟用前的舊留言不算）。正在看的那個對話不提示。
       if (rows && hadLocalComments) {
         var freshByTarget = {}, freshList = [];
         loadComments(sid).items.forEach(function(c){
@@ -3206,75 +3249,81 @@
             ? commentAuthorName(fc) + " 在〈" + targetTitle + "〉留言"
             : "有 " + freshList.length + " 則新留言，最新在〈" + targetTitle + "〉";
           toast(cmsg, { key:"new-comments:" + sid, actionLabel:"查看", duration:9000, inboxTarget:{ type:"comments", targetType:fc.targetType, targetId:fc.targetId, title:targetTitle }, onAction:function(){
-            if (sid !== sheetId()) return;
+            if (!contextCurrent(ctx)) return;
             openCommentsPage(fc.targetType, fc.targetId, targetTitle);
           }});
         }
       }
-      if (loadComments(sid).items.some(function(c){ return c.pending; })) flushComments(sid);
+      if (contextCurrent(ctx, true) && loadComments(sid).items.some(function(c){ return c.pending && c.authorEmail === ctx.identity; })) flushComments(sid);
       return true;
     }).catch(function(){ return false; }); // 留言讀不到不擋食譜同步；本機快取與待同步先保留
   }
-  function ensureCommentsTab(sid){
-    var t = token(); if (!t) return Promise.reject(new Error("no token"));
+  function ensureCommentsTab(sid, ctx){
+    ctx = ctx || authContext(sid);
+    var t = ctx.token; if (!t) return Promise.reject(new Error("no token"));
     return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values/" +
       encodeURIComponent("comments!A1:M1"), { headers:{ "Authorization":"Bearer " + t } })
     .then(function(res){
       if (res.ok) return res.json().then(function(d){
         var head = ((d.values || [])[0] || []).join(",");
         if (head === COMMENTS_HEADER.join(",")) return;
-        if (!head) return sheetWrite("comments!A1:M1", [COMMENTS_HEADER]);
+        if (!head) { assertContext(ctx, true); return sheetWrite("comments!A1:M1", [COMMENTS_HEADER], ctx); }
         throw new Error("comments header mismatch");
       });
       if (res.status !== 400) throw new Error("HTTP " + res.status);
+      assertContext(ctx, true);
       return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + ":batchUpdate", {
         method:"POST", headers:{ "Authorization":"Bearer " + t, "Content-Type":"application/json" },
         body:JSON.stringify({ requests:[{ addSheet:{ properties:{ title:"comments" } } }] })
-      }).then(function(r2){ if (!r2.ok) throw new Error("HTTP " + r2.status); return sheetWrite("comments!A1:M1", [COMMENTS_HEADER]); });
+      }).then(function(r2){ if (!r2.ok) throw new Error("HTTP " + r2.status); assertContext(ctx, true); return sheetWrite("comments!A1:M1", [COMMENTS_HEADER], ctx); });
     });
   }
-  var _commentsFlushing = false;
+  var _commentsFlushing = null; // 鎖綁定交易 context，舊交易結束不能清掉新帳號的鎖
   function flushComments(sid){
     if (_devCommentsSim) return; // 模擬中絕不寫回 Sheet
     sid = sid || sheetId();
-    if (_commentsFlushing || !sid || sid !== sheetId() || !token() || navigator.onLine === false) return;
-    if (!loadComments(sid).items.some(function(c){ return c.pending; })) return;
-    _commentsFlushing = true;
-    ensureCommentsTab(sid).then(function(){ return fetchCommentRows(sid); }).then(function(rows){
-      if (sid !== sheetId()) throw new Error("sheet changed");
+    var ctx = authContext(sid);
+    if (_commentsFlushing || !sid || sid !== sheetId() || !ctx.token || !ctx.identity || navigator.onLine === false) return;
+    // pending 綁定作者：只同步已驗證帳號自己的留言，不把 A 的改署名成 B
+    if (!loadComments(sid).items.some(function(c){ return c.pending && c.authorEmail === ctx.identity; })) return;
+    _commentsFlushing = ctx;
+    ensureCommentsTab(sid, ctx).then(function(){ assertContext(ctx, true); return fetchCommentRows(sid, ctx); }).then(function(rows){
+      assertContext(ctx, true);
       var remoteById = {};
       (rows || []).forEach(function(x){ remoteById[x.comment.id] = x; });
-      var pending = loadComments(sid).items.filter(function(c){ return c.pending; });
+      var pending = loadComments(sid).items.filter(function(c){ return c.pending && c.authorEmail === ctx.identity; });
       var chain = Promise.resolve();
       pending.forEach(function(item){
         chain = chain.then(function(){
-          if (sid !== sheetId()) throw new Error("sheet changed");
+          assertContext(ctx, true);
           var remote = remoteById[item.id];
           if (remote && remote.comment.updatedAt >= item.updatedAt) {
             var d = loadComments(sid);
             d.items = d.items.map(function(c){ return c.id === item.id && c.updatedAt === item.updatedAt ? remote.comment : c; });
             saveComments(d, sid);
-            return; // 遠端已有同版或更新版，採用遠端，不重複 append
+            return;
           }
-          if (remote) return sheetWrite("comments!A" + remote.row + ":M" + remote.row, [commentRowValues(item)]);
-          return sheetAppend("comments!A:M", [commentRowValues(item)]);
+          if (remote) return sheetWrite("comments!A" + remote.row + ":M" + remote.row, [commentRowValues(item)], ctx);
+          return sheetAppend("comments!A:M", [commentRowValues(item)], ctx);
         }).then(function(){
+          assertContext(ctx, true); // 舊回應不清新帳號 pending
           var d = loadComments(sid);
           d.items.forEach(function(c){
-            if (c.id === item.id && c.updatedAt === item.updatedAt) { c.pending = false; c.synced = true; }
+            if (c.id === item.id && c.updatedAt === item.updatedAt && c.authorEmail === ctx.identity) { c.pending = false; c.synced = true; }
           });
           saveComments(d, sid);
         });
       });
       return chain;
     }).then(function(){
-      _commentsFlushing = false;
+      if (_commentsFlushing === ctx) _commentsFlushing = null;
+      if (!contextCurrent(ctx, true)) return;
       refreshCommentViews();
-      if (loadComments(sid).items.some(function(c){ return c.pending; })) flushComments(sid);
+      if (loadComments(sid).items.some(function(c){ return c.pending && c.authorEmail === ctx.identity; })) flushComments(sid);
       else clearWriteFailure();
     }).catch(function(err){
-      _commentsFlushing = false;
-      if (String(err && err.message) === "sheet changed") return;
+      if (_commentsFlushing === ctx) _commentsFlushing = null;
+      if ((err && err.staleAuth) || !contextCurrent(ctx, true)) return; // 跨世代靜默丟棄，不報錯、不清新帳號狀態
       state.writeFailed = true;
       delete state.dismissedNotify["write:CB-WRITE-001"];
       setIssue("CB-WRITE-001", "留言寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。");
@@ -3397,12 +3446,13 @@
     function submit(){
       var body = input.value.trim();
       if (!body) return;
-      var me = identity(), prof = ownProfile() || {};
+      var me = verifiedIdentity, prof = ownProfile() || {};
       if (!me) {
-        if (token()) { fetchIdentity().then(function(ok){ if (ok) submit(); else toast("還沒取得登入身分，請稍後再試"); }); }
+        if (token()) { var gen0 = authGeneration; fetchIdentity().then(function(ok){ if (ok && gen0 === authGeneration && verifiedIdentity) submit(); else toast("還沒取得登入身分，請稍後再試"); }); }
         else toast("請先同步登入，留言才能標示是誰寫的");
         return;
       }
+      if (editing && editing.authorEmail !== me) { toast("身分已變更，無法編輯這則留言"); return; }
       var now = new Date().toISOString();
       if (editing) {
         var edited = sanitizeComment(Object.assign({}, editing, { body:body, updatedAt:now, pending:true,
@@ -3427,10 +3477,12 @@
     }
     send.addEventListener("click", submit);
     function startReply(c){ if (!editing && !replyTo) priorDraft = input.value; replyTo = c; editing = null; setContext(); syncSend(); focusInput(); }
-    function startEdit(c){ if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); resizeInput(); focusInput(); }
+    function startEdit(c){ if (!verifiedIdentity || c.authorEmail !== verifiedIdentity) { toast("確認登入身分後才能編輯留言"); if (token()) fetchIdentity(); return; } if (!editing && !replyTo) priorDraft = input.value; editing = c; replyTo = null; input.value = c.body; setContext(); syncSend(); resizeInput(); focusInput(); }
     function startDelete(c){
+      if (!verifiedIdentity || c.authorEmail !== verifiedIdentity) { toast("確認登入身分後才能刪除留言"); if (token()) fetchIdentity(); return; }
       openConfirmSheet({ title:"刪除這則留言？", body:"刪除後這則留言會完全消失；引用它的回覆會顯示「原留言已刪除」。", confirmLabel:"刪除", danger:true,
         onConfirm:function(){
+          if (!verifiedIdentity || c.authorEmail !== verifiedIdentity) { toast("身分已變更，無法刪除這則留言"); return; }
           var now = new Date().toISOString();
           if (!c.synced && c.pending) {
             var d = loadComments(); d.items = d.items.filter(function(x){ return x.id !== c.id; });
@@ -3781,55 +3833,63 @@
     if (_devMarksSim) return; // 模擬中不讀遠端覆蓋記憶體副本
     sid = sid || sheetId();
     if (!token() || !sid) return;
+    var ctx = authContext(sid);
     fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values/" + encodeURIComponent("marks!A2:C1000"),
-      { headers:{ "Authorization":"Bearer " + token() } })
+      { headers:{ "Authorization":"Bearer " + ctx.token } })
     .then(function(res){ if (res.status === 400) return null; if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
     .then(function(data){
-      if (!data || sid !== sheetId()) return;
-      var d = loadMarks(sid), me = identity(), seen = {};
+      if (!data || !contextCurrent(ctx)) return;
+      var d = loadMarks(sid), me = verifiedIdentity, seen = {};
+      var preserve = {}; // 有待同步標記的帳號（含未驗證時的舊帳號）本機列不能被遠端覆蓋或刪除
+      Object.keys(d.pendingByOwner || {}).forEach(function(p){ preserve[p] = true; });
+      if (me) preserve[me] = true;
       (data.values || []).forEach(function(row){
         if (!row[0]) return;
         var person = String(row[0]).toLowerCase(); seen[person] = true;
         var parsed = {}; try { parsed = JSON.parse(row[1] || "{}"); } catch(e){}
-        if (person === me) d.people[person] = mergePersonMarks(d.people[person], parsed);
+        if (preserve[person]) d.people[person] = mergePersonMarks(d.people[person], parsed);
         else d.people[person] = sanitizePersonMarks(parsed);
       });
-      Object.keys(d.people).forEach(function(p){ if (p !== me && !seen[p]) delete d.people[p]; });
-      saveMarks(d, sid); syncOwnProfile(sid); render();
-      if (loadMarks(sid).pendingAt) flushMarks(sid);
+      Object.keys(d.people).forEach(function(p){ if (!preserve[p] && !seen[p]) delete d.people[p]; });
+      saveMarks(d, sid);
+      if (me) { syncOwnProfile(sid); render(); if ((loadMarks(sid).pendingByOwner || {})[me]) flushMarks(sid); }
     }).catch(function(){});
   }
-  var _marksFlushing = false;
+  var _marksFlushing = null; // 鎖綁定交易 context
   function flushMarks(sid){
     if (_devMarksSim) return; // 模擬中絕不寫回 Sheet
     sid = sid || sheetId();
+    var ctx = authContext(sid);
     var d0 = loadMarks(sid);
-    if (_marksFlushing || !d0.pendingAt || !identity() || !token() || navigator.onLine === false || sid !== sheetId()) return;
-    _marksFlushing = true;
-    var me = identity(), pendingAt = d0.pendingAt;
+    var pendingAt = ctx.identity ? (d0.pendingByOwner || {})[ctx.identity] : "";
+    if (_marksFlushing || !pendingAt || !ctx.identity || !ctx.token || navigator.onLine === false || sid !== sheetId()) return;
+    _marksFlushing = ctx;
+    var me = ctx.identity;
     function readRows(){
+      assertContext(ctx, true);
       return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values/" + encodeURIComponent("marks!A1:C1000"),
-        { headers:{ "Authorization":"Bearer " + token() } });
+        { headers:{ "Authorization":"Bearer " + ctx.token } });
     }
     readRows().then(function(res){
+      assertContext(ctx, true);
       if (res.status === 400) {
         return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + ":batchUpdate", {
-          method:"POST", headers:{ "Authorization":"Bearer " + token(), "Content-Type":"application/json" },
+          method:"POST", headers:{ "Authorization":"Bearer " + ctx.token, "Content-Type":"application/json" },
           body: JSON.stringify({ requests:[{ addSheet:{ properties:{ title:"marks" } } }] })
-        }).then(function(r2){ if (!r2.ok) throw new Error("HTTP " + r2.status); return sheetWrite("marks!A1:C1", [MARKS_HEADER]); })
+        }).then(function(r2){ if (!r2.ok) throw new Error("HTTP " + r2.status); assertContext(ctx, true); return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx); })
           .then(function(){ return { values:[MARKS_HEADER] }; });
       }
       if (!res.ok) throw new Error("HTTP " + res.status);
       return res.json();
     }).then(function(data){
-      if (sid !== sheetId()) throw new Error("sheet changed");
+      assertContext(ctx, true);
       var values = data.values || [];
       var head = (values[0] || []).join(",");
-      if (!head && values.length <= 1) return sheetWrite("marks!A1:C1", [MARKS_HEADER]).then(function(){ return { values:[MARKS_HEADER] }; });
+      if (!head && values.length <= 1) return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx).then(function(){ return { values:[MARKS_HEADER] }; });
       if (head !== MARKS_HEADER.join(",")) throw new Error("marks header mismatch");
       return data;
     }).then(function(data){
-      if (sid !== sheetId()) throw new Error("sheet changed");
+      assertContext(ctx, true);
       var values = data.values || [], rowNum = 0, remote = null;
       values.slice(1).forEach(function(row, i){
         if (String(row[0] || "").toLowerCase() === me) { rowNum = i + 2; try { remote = JSON.parse(row[1] || "{}"); } catch(e){} }
@@ -3838,21 +3898,28 @@
       if (remote) d.people[me] = mergePersonMarks(d.people[me], remote);
       saveMarks(d, sid);
       var vals = [[me, JSON.stringify(d.people[me] || emptyPersonMarks()), new Date().toISOString()]];
-      return rowNum ? sheetWrite("marks!A" + rowNum + ":C" + rowNum, vals) : sheetAppend("marks!A:C", vals);
+      return rowNum ? sheetWrite("marks!A" + rowNum + ":C" + rowNum, vals, ctx) : sheetAppend("marks!A:C", vals, ctx);
     }).then(function(){
-      _marksFlushing = false;
+      if (_marksFlushing === ctx) _marksFlushing = null;
+      if (!contextCurrent(ctx, true)) return; // 舊回應不清新帳號 pending
       var d = loadMarks(sid);
-      if (d.pendingAt === pendingAt) { d.pendingAt = ""; saveMarks(d, sid); clearWriteFailure(); }
-      else flushMarks(sid); // 寫入期間又有新標記，接著寫
+      if ((d.pendingByOwner || {})[me] === pendingAt) {
+        delete d.pendingByOwner[me];
+        var rest = Object.keys(d.pendingByOwner).map(function(k){ return d.pendingByOwner[k]; }).sort();
+        d.pendingAt = rest.length ? rest[rest.length - 1] : "";
+        saveMarks(d, sid); clearWriteFailure();
+      } else flushMarks(sid); // 寫入期間又有新標記，接著寫
     }).catch(function(err){
-      _marksFlushing = false;
-      if (String(err && err.message) === "sheet changed") return;
+      if (_marksFlushing === ctx) _marksFlushing = null;
+      if ((err && err.staleAuth) || !contextCurrent(ctx, true)) return;
       markWriteFailure("標記寫回 Sheet 失敗（" + (err.message || err) + "），已先存在這台裝置，下次同步再試。", "標記寫入失敗，待同步");
     });
   }
-  function sheetWrite(range, values){
-    var t = token(); if (!t) { toast("請先登入再操作"); return Promise.reject(new Error("no token")); }
-    return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId()) + "/values/" + encodeURIComponent(range) + "?valueInputOption=RAW", {
+  function sheetWrite(range, values, ctx){
+    ctx = ctx || authContext();
+    if (!contextCurrent(ctx, !!ctx.identity)) return Promise.reject(staleAuthError());
+    var t = ctx.token; if (!t) { toast("請先登入再操作"); return Promise.reject(new Error("no token")); }
+    return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(ctx.sheetId) + "/values/" + encodeURIComponent(range) + "?valueInputOption=RAW", {
       method: "PUT", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" },
       body: JSON.stringify({ values: values })
     }).then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); return res; });
@@ -4110,9 +4177,11 @@
     var afterActive = out.filter(function(e){ return e.status !== "deleted"; }).map(function(e){ return e.id; }).sort().join(",");
     if (beforeActive !== afterActive) clearHistoryUndo();
   }
-  function sheetAppend(range, values){
-    var t = token(); if (!t) return Promise.reject(new Error("no token"));
-    return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sheetId()) +
+  function sheetAppend(range, values, ctx){
+    ctx = ctx || authContext();
+    if (!contextCurrent(ctx, !!ctx.identity)) return Promise.reject(staleAuthError());
+    var t = ctx.token; if (!t) return Promise.reject(new Error("no token"));
+    return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(ctx.sheetId) +
       "/values/" + encodeURIComponent(range) + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", {
       method: "POST", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" },
       body: JSON.stringify({ values: values })
@@ -5026,7 +5095,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v423\n"
+    return "cookbook filter gap diagnostic v424\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -6578,7 +6647,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v423</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v424</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
