@@ -89,7 +89,7 @@
 <body>
 <header>
   <h1>E5e′ 純色按鈕推擠（q）</h1>
-  <p>基準是真機通過並鎖定的 E5d 純色半收內捲版（<a href="fixture-e5d-solid.html">fixture-e5d-solid.html</a>，commit 1a46d13）：固定 clip-window、8px 裁切、唯一 plane transform SDA、shell range、sampleY 重錨、signed-k 內捲與 prearm 保留 k 全保留，搜尋列與 plane 同色純色。本階段只接回 E5e′ 按鈕約 0.34s 推擠：單一 q 進度同時驅動 plane 可見底邊與 reserve，底邊與同卡同速、不先跳終點；半收按關只拉回尚可見的 D−c（reserve 與底邊同位移、終點暫留 R=c），關閉提交時一次同步回收剩餘 reserve 並 root y 同量減 c（非逐幀 scrollBy；外捲／按住中延後到停穩才回收），不先展回全高，快反轉以當下 q 與 residual 接續、單一 writer，Esc 同路徑；tag-row 純色遮蔽不透卡片；q 完成沿用 E5e′ 防首幀穿透交接（inline 仍有效時先量測寫 range，再解除 q-phase）無跳交回 range／sampleY／signed-k。不做捲動淡出／收滿即關閉／blur，不新增 shared-bg、height SDA 或逐幀補償；正式版不動。真機只測：按鈕開／關、半收按關／快反轉、首幀閃爍。</p>
+  <p>基準是真機通過並鎖定的 E5d 純色半收內捲版（<a href="fixture-e5d-solid.html">fixture-e5d-solid.html</a>，commit 1a46d13）：固定 clip-window、8px 裁切、唯一 plane transform SDA、shell range、sampleY 重錨、signed-k 內捲與 prearm 保留 k 全保留，搜尋列與 plane 同色純色。本階段只接回 E5e′ 按鈕約 0.34s 推擠：單一 q 進度同時驅動 plane 可見底邊與 reserve，底邊與同卡同速、不先跳終點；半收按關只拉回尚可見的 D−c（reserve 與底邊同位移、終點暫留 R=c），關閉提交時一次同步回收剩餘 reserve 並 root y 同量減 c（非逐幀 scrollBy；外捲／按住中延後到停穩才回收；停穩後 y 已不足以同量回收、尤其回到 sticky 起點 S 或更上方時，terminal policy 一次清掉剩餘 reserve、不硬改 y、不留永久空白或無進展 timer），不先展回全高，快反轉以當下 q 與 residual 接續、單一 writer，Esc 同路徑；tag-row 純色遮蔽不透卡片；q 完成沿用 E5e′ 防首幀穿透交接（inline 仍有效時先量測寫 range，再解除 q-phase）無跳交回 range／sampleY／signed-k。不做捲動淡出／收滿即關閉／blur，不新增 shared-bg、height SDA 或逐幀補償；正式版不動。真機只測：按鈕開／關、半收按關／快反轉、首幀閃爍。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
@@ -376,17 +376,27 @@ function syncOpenButtons(target){
 }
 function qResidual(){return Math.max(0,qState.R-(qState.bRel-Bc));}
 function scrollStable(){return !fingerDown&&performance.now()-lastScrollAt>=140;}
+/* terminal recycle：停穩後才執行。y>=o 時同量回收、畫面座標不變；
+   y<o 時已無法靠 root y 同量回收剩餘 reserve（快速回頂／跨過 sticky
+   起點 S 時最明顯），一次清掉全部 residual 並確定關閉，不留永久空白，
+   也不再排無進展 timer。y<=S 不硬改 y；S<y<o 只把可回收的 y 一併退到 0，
+   剩餘 o-y 為 terminal 位移。外捲／慣性／按住中不進此函式。 */
+function recyclePlan(o,y){
+  stickyS=sentinel.offsetTop;
+  if(o<=0.5)return{amt:0,terminal:0,remaining:0};
+  if(y>=o)return{amt:o,terminal:0,remaining:0};
+  return{amt:y>stickyS?Math.max(0,y):0,terminal:1,remaining:0};
+}
 function scheduleRecycle(){
   clearTimeout(recycleTimer);
   recycleTimer=setTimeout(function(){
     if(phase!=="closed"||qState.R<=0.5)return;
     if(!scrollStable()){scheduleRecycle();return;}
-    var o=qState.R,y=window.scrollY,amt=Math.min(o,Math.max(0,y));
-    reserveEl.style.height=(o-amt>0.5?(o-amt)+"px":"");
-    if(amt>0)window.scrollTo(0,y-amt);
-    qState={bRel:Bc,R:o-amt,u:0};
-    diagRec("q-recycle",{o:o,amt:amt,yBefore:y,yAfter:window.scrollY});
-    if(qState.R>0.5)scheduleRecycle();
+    var o=qState.R,y=window.scrollY,plan=recyclePlan(o,y);
+    reserveEl.style.height="";
+    if(plan.amt>0)window.scrollTo(0,y-plan.amt);
+    qState={bRel:Bc,R:0,u:0};
+    diagRec("q-recycle",{o:o,amt:plan.amt,terminal:plan.terminal,yBefore:y,yAfter:window.scrollY});
   },80);
 }
 function finishQOpen(){
@@ -394,16 +404,18 @@ function finishQOpen(){
      仍有效時，先量 S/maxY/y/N、算 A 並完整寫 range＋sheet 位移；
      最後同一任務解除 q-phase、清 inline 交回 SDA，避免一幀穿透。
      residual o=R-(b-Bc)（半收關閉途中反轉保留）：停穩時一次回收
-     reserve o＋root y 同量減 o 再交接；外捲／按住中不硬 set y，
-     保留 inline reserve=D+o 到下次關閉提交一併回收，gap 不變。 */
+     reserve o＋root y 同量減 o 再交接；y 不足時 terminal 清掉 o
+     （y<=S 不硬改 y）；外捲／按住中不硬 set y，保留 inline
+     reserve=D+o 到下次關閉提交一併回收，gap 不變。 */
   qAnim=null;phase="open";open=true;
-  var o=qResidual(),amt=0,yBefore=window.scrollY;
+  var o=qResidual(),amt=0,terminal=0,yBefore=window.scrollY;
   if(o>0.5&&scrollStable()){
-    amt=Math.min(o,Math.max(0,yBefore));
-    reserveEl.style.height=(D+o-amt)+"px";
+    var plan=recyclePlan(o,yBefore);amt=plan.amt;terminal=plan.terminal;
+    reserveEl.style.height=D+"px";
     if(amt>0)window.scrollTo(0,yBefore-amt);
+    o=0;
   }
-  var res=o-amt;
+  var res=o;
   qState={bRel:Bo,R:D+res,u:1};
   stickyS=sentinel.offsetTop;
   maxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
@@ -415,32 +427,32 @@ function finishQOpen(){
   clearQInline();
   if(res>0.5)reserveEl.style.height=(D+res)+"px"; /* residual 保留 inline，CSS D 不覆寫 */
   syncUsable();
-  diagRec("q-open-done",{residual:res,recycleAmt:amt,yBefore:yBefore});
+  diagRec("q-open-done",{residual:res,recycleAmt:amt,terminal:terminal,yBefore:yBefore});
   schedulePrearm();
 }
 function finishQClose(){
   /* 半收按關終點 b=Bc、R=o（已滑過的 reserve）：提交時一次同步
      transaction 移除 R 並 root y 同量減 o，同卡 viewport 位置不變。
      外捲／慣性／按住中不硬 set y：保留 inline R=o，停穩後 scheduleRecycle
-     再回收；期間重開則 residual 隨 q 接續。y 不足時只回收 y 能負擔的量，
-     剩餘保留待回收，不 clamp 製造跳動。 */
+     再回收；期間重開則 residual 隨 q 接續。停穩後 y 不足同量回收時
+     terminal 一次清掉剩餘（y<=S 不硬改 y），不留永久 reserve。 */
   qAnim=null;phase="closed";open=false;
-  var o=qState.R,yBefore=window.scrollY,amt=0,deferred=false;
+  var o=qState.R,yBefore=window.scrollY,amt=0,terminal=0,deferred=false;
   resetInner(); /* inline 底邊=Bc 仍有效時先備好，再同一任務釋放 */
   document.body.classList.remove("q-phase","e5b-open");
   clearQInline();
   if(o>0.5){
     if(scrollStable()){
-      amt=Math.min(o,Math.max(0,yBefore));
-      if(o-amt>0.5)reserveEl.style.height=(o-amt)+"px";
+      var plan=recyclePlan(o,yBefore);amt=plan.amt;terminal=plan.terminal;
       if(amt>0)window.scrollTo(0,yBefore-amt);
+      o=0;
     }else{
       deferred=true;
       reserveEl.style.height=o+"px";
     }
   }
-  qState={bRel:Bc,R:o-amt,u:0};syncUsable();
-  diagRec("q-close-done",{residual:o-amt,recycleAmt:amt,deferred:deferred?1:0,yBefore:yBefore});
+  qState={bRel:Bc,R:o,u:0};syncUsable();
+  diagRec("q-close-done",{residual:o,recycleAmt:amt,terminal:terminal,deferred:deferred?1:0,yBefore:yBefore});
   if(qState.R>0.5)scheduleRecycle();
 }
 function startQ(target){
@@ -963,6 +975,30 @@ async function selfTest(){
   var qoGapDev=Math.abs(qoGap-(qoGap0-80));
   lines.push("E5e qOuterHalfClose gap0="+qoGap0.toFixed(1)+" gap="+qoGap.toFixed(1)+
     " recycled="+qoRecycled+" y="+Math.round(window.scrollY));
+  /* terminal recycle：c=199 按關途中快速回 y=0，停穩後清掉剩餘 reserve，
+     不留 199px 空白／無進展 timer；y 不被硬改、標籤到首卡 gap 回 18 */
+  async function terminalClose(targetY){
+    setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
+    window.scrollTo(0,S+199);await frame();
+    toggleOpen();await sleep(60);window.scrollTo(0,targetY);
+    var closed=await waitPhase("closed");
+    var recycled=await waitReserve(0,4000);await frame();
+    return{closed:closed,recycled:recycled,y:window.scrollY,R:reserveEl.getBoundingClientRect().height,
+      gap:document.querySelector(".card").getBoundingClientRect().top-tagRowEl.getBoundingClientRect().bottom,
+      qR:qState.R,phase:phase};
+  }
+  var termTop=await terminalClose(0);
+  var termCrossS=await terminalClose(Math.max(0,S-20));
+  lines.push("E5e terminalTop="+JSON.stringify(termTop)+" termCrossS="+JSON.stringify(termCrossS));
+  /* 中途重開：c=199 按關途中回 y=0 再重開，residual 隨 q 接續，
+     開啟停穩交接 terminal 清掉 residual，reserve 只剩 D、不留 D+199 */
+  setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
+  window.scrollTo(0,S+199);await frame();
+  toggleOpen();await sleep(60);window.scrollTo(0,0);toggleOpen();
+  var termReopenOpen=await waitPhase("open");await frame();
+  var termReopen={open:termReopenOpen,y:window.scrollY,R:reserveEl.getBoundingClientRect().height,
+    qR:qState.R,bottom:plane.getBoundingClientRect().bottom};
+  lines.push("E5e terminalReopen="+JSON.stringify(termReopen));
   var tagBg=getComputedStyle(tagRowEl).backgroundColor;
   /* 快反轉：開途中反轉關、關途中反轉開，單一 writer 到確定終點 */
   setOpen(false);window.scrollTo(0,S);await frame();
@@ -1007,6 +1043,12 @@ async function selfTest(){
       midOpen&&midStats.maxGapDev<=2&&near(midBottom,Bo)&&near(midY,S+300)],
     ["E5e q 中外捲半收按關停穩回收、最終 gap=起始-80、reserve 歸零",
       qoClosed&&qoRecycled&&qoGapDev<=2],
+    ["E5e c=199 按關途中回 y=0 terminal 清 reserve、gap 回 18、不留空白",
+      termTop.closed&&termTop.recycled&&near(termTop.y,0)&&near(termTop.R,0)&&near(termTop.qR,0)&&Math.abs(termTop.gap-18)<=2],
+    ["E5e c=199 按關途中跨 S terminal 清 reserve、不硬改 y、gap 回 18",
+      termCrossS.closed&&termCrossS.recycled&&near(termCrossS.y,Math.max(0,S-20))&&near(termCrossS.R,0)&&near(termCrossS.qR,0)&&Math.abs(termCrossS.gap-18)<=2],
+    ["E5e c=199 按關途中回頂重開 residual terminal 清掉、reserve=D",
+      termReopen.open&&near(termReopen.y,0)&&near(termReopen.R,D)&&near(termReopen.qR,D)&&near(termReopen.bottom,Bo+S)],
     ["E5e tag-row 純色遮蔽（computed bg 與搜尋列同色、非透明）",
       tagBg===searchBg&&tagBg!=="rgba(0, 0, 0, 0)"&&tagBg!=="transparent"],
     ["E5e 快反轉單一 writer 到確定終點（開→關→開）",
