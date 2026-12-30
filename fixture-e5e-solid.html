@@ -376,16 +376,15 @@ function syncOpenButtons(target){
 }
 function qResidual(){return Math.max(0,qState.R-(qState.bRel-Bc));}
 function scrollStable(){return !fingerDown&&performance.now()-lastScrollAt>=140;}
-/* terminal recycle：停穩後才執行。y>=o 時同量回收、畫面座標不變；
-   y<o 時已無法靠 root y 同量回收剩餘 reserve（快速回頂／跨過 sticky
-   起點 S 時最明顯），一次清掉全部 residual 並確定關閉，不留永久空白，
-   也不再排無進展 timer。y<=S 不硬改 y；S<y<o 只把可回收的 y 一併退到 0，
-   剩餘 o-y 為 terminal 位移。外捲／慣性／按住中不進此函式。 */
+/* terminal recycle：停穩後才執行。單一算式 amt=min(o,max(0,y-S))：
+   只回收 S 以上那段 root y，y 永遠不被推到 S 以下（y<=S 不硬改 y，
+   即使 y>=o 亦然）；amt<o 時剩餘 residual 一次清掉並確定關閉，
+   不留永久空白，也不排無進展 timer。外捲／慣性／按住中不進此函式。 */
 function recyclePlan(o,y){
   stickyS=sentinel.offsetTop;
   if(o<=0.5)return{amt:0,terminal:0,remaining:0};
-  if(y>=o)return{amt:o,terminal:0,remaining:0};
-  return{amt:y>stickyS?Math.max(0,y):0,terminal:1,remaining:0};
+  var amt=Math.min(o,Math.max(0,y-stickyS));
+  return{amt:amt,terminal:amt<o?1:0,remaining:0};
 }
 function scheduleRecycle(){
   clearTimeout(recycleTimer);
@@ -989,7 +988,12 @@ async function selfTest(){
   }
   var termTop=await terminalClose(0);
   var termCrossS=await terminalClose(Math.max(0,S-20));
-  lines.push("E5e terminalTop="+JSON.stringify(termTop)+" termCrossS="+JSON.stringify(termCrossS));
+  /* S±7：y=S-7（>=o 亦不硬改 y，amt=0 terminal 清）與
+     y=S+7（最多回收 7 回到 S），兩者 R=0、gap 回 18 */
+  var termSminus7=await terminalClose(Math.max(0,S-7));
+  var termSplus7=await terminalClose(S+7);
+  lines.push("E5e terminalTop="+JSON.stringify(termTop)+" termCrossS="+JSON.stringify(termCrossS)+
+    " termS-7="+JSON.stringify(termSminus7)+" termS+7="+JSON.stringify(termSplus7));
   /* 中途重開：c=199 按關途中回 y=0 再重開，residual 隨 q 接續，
      開啟停穩交接 terminal 清掉 residual，reserve 只剩 D、不留 D+199 */
   setOpen(false);window.scrollTo(0,S);await frame();setOpen(true);await frame();
@@ -1047,6 +1051,10 @@ async function selfTest(){
       termTop.closed&&termTop.recycled&&near(termTop.y,0)&&near(termTop.R,0)&&near(termTop.qR,0)&&Math.abs(termTop.gap-18)<=2],
     ["E5e c=199 按關途中跨 S terminal 清 reserve、不硬改 y、gap 回 18",
       termCrossS.closed&&termCrossS.recycled&&near(termCrossS.y,Math.max(0,S-20))&&near(termCrossS.R,0)&&near(termCrossS.qR,0)&&Math.abs(termCrossS.gap-18)<=2],
+    ["E5e c=199 按關途中停 y=S-7 不硬改 y、terminal 清 reserve、gap 回 18",
+      termSminus7.closed&&termSminus7.recycled&&near(termSminus7.y,Math.max(0,S-7))&&near(termSminus7.R,0)&&near(termSminus7.qR,0)&&Math.abs(termSminus7.gap-18)<=2],
+    ["E5e c=199 按關途中停 y=S+7 最多回收 7 回到 S、reserve 清、gap 回 18",
+      termSplus7.closed&&termSplus7.recycled&&near(termSplus7.y,S)&&near(termSplus7.R,0)&&near(termSplus7.qR,0)&&Math.abs(termSplus7.gap-18)<=2],
     ["E5e c=199 按關途中回頂重開 residual terminal 清掉、reserve=D",
       termReopen.open&&near(termReopen.y,0)&&near(termReopen.R,D)&&near(termReopen.qR,D)&&near(termReopen.bottom,Bo+S)],
     ["E5e tag-row 純色遮蔽（computed bg 與搜尋列同色、非透明）",
