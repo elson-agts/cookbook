@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>篩選面板 fixture E5 A/B 單 transform 共用背景</title>
+<title>篩選面板 fixture E5 A/B 冷啟公平性</title>
 <style>
   :root{--bg:#f7f2e9;--card:#fffdf8;--ink:#2e2a24;--muted:#7a7264;--line:#ddd3c2;--accent:#b4552d;--chip:#efe7d8;
     --search-h:56px;--tag-h:52px}
@@ -81,14 +81,17 @@
 </style>
 </head>
 <body>
+<script>document.body.className=(new URLSearchParams(location.search).get("mode")==="b")?"mode-b":"mode-a";</script>
 <header>
   <h1>E5 A/B 單 transform 共用背景</h1>
-  <p>A＝單一 transform SDA、搜尋列與 plane 分區純色（plane 為卡片色）；B＝同一條 transform SDA，但 plane 向上延伸覆蓋搜尋區、本身就是共用背景（與搜尋列同色純色、無接縫），不加第二條 height SDA。兩模式共用同一 JS／sampleY／range，預設 A、診斷關、純色。真機同起始位置、相同 Safari 工具列狀態，只比半收反向跟手與底邊；不測 blur，正式版 v423 不動。</p>
+  <p>A＝單一 transform SDA、搜尋列與 plane 分區純色（plane 為卡片色）；B＝同一條 transform SDA，但 plane 向上延伸覆蓋搜尋區、本身就是共用背景（與搜尋列同色純色、無接縫），不加第二條 height SDA。兩模式共用同一 JS／sampleY／range，初始模式由 URL ?mode=a／?mode=b 決定（無參數=A），載入即定、不先切換；診斷關、純色。冷啟對照：各用連結重新載入、第一次開啟就慢收反向，再同模式重開一次分冷／暖；切換按鈕只作 A→B→A reset 對照。真機同起始位置、相同 Safari 工具列狀態，只比半收反向跟手與底邊；不測 blur，正式版 v423 不動。</p>
 </header>
 <div class="controls">
   <button id="btn-open" aria-pressed="false">開啟面板</button>
   <button id="btn-selftest">跑閘門自測</button>
   <button id="btn-mode" aria-pressed="false">模式：A（分區純色）</button>
+  <a href="?mode=a">冷啟 A（重新載入）</a>
+  <a href="?mode=b">冷啟 B（重新載入）</a>
   <button id="btn-ref" aria-pressed="true">參考線開</button>
   <button id="btn-diag" aria-pressed="false">事件診斷關</button>
   <button id="btn-copy-diag">複製事件診斷</button>
@@ -126,6 +129,7 @@ var SEARCH_H=56,TAG_H=52,Bc=SEARCH_H+TAG_H,F=265,D=F-TAG_H,Bo=Bc+D;
 var shell=document.getElementById("shell"),sentinel=document.getElementById("sentinel"),
     win=document.getElementById("clip-window"),plane=document.getElementById("plane"),
     log=document.getElementById("log"),open=false,anchorA=null,minEff=null,prevY=null,prevRaw=null,maxY=0,stickyS=0,reanchorCount=0;
+var initialModeB=document.body.classList.contains("mode-b"),modeSwitches=0,openCount=0;
 var diagOn=false,diagRing=[],DIAG_MAX=600,diagSeq=0,diagPaused=false;
 function diagRec(type,extra){
   if(!diagOn||diagPaused)return;
@@ -213,7 +217,7 @@ window.addEventListener("resize",function(){
   diagRec("resize",pre);
 });
 function setOpen(next){
-  open=next;
+  open=next;if(open)openCount++;
   document.body.classList.toggle("e5b-open",open);
   if(open)setupPlane();
   document.getElementById("btn-open").setAttribute("aria-pressed",String(open));
@@ -228,9 +232,10 @@ document.getElementById("btn-ref").addEventListener("click",function(){
   this.setAttribute("aria-pressed",String(!off));
   this.textContent=off?"參考線關":"參考線開";
 });
-function setModeB(on){document.body.classList.toggle("mode-a",!on);document.body.classList.toggle("mode-b",on);var b=document.getElementById("btn-mode");b.setAttribute("aria-pressed",String(on));b.textContent=on?"模式：B（單 transform 共用背景）":"模式：A（分區純色）";}
-document.getElementById("btn-mode").addEventListener("click",function(){setModeB(document.body.classList.contains("mode-a"));});
-setModeB(false);
+function setModeB(on,countSwitch){if(countSwitch)modeSwitches++;document.body.classList.toggle("mode-a",!on);document.body.classList.toggle("mode-b",on);var b=document.getElementById("btn-mode");b.setAttribute("aria-pressed",String(on));b.textContent=on?"模式：B（單 transform 共用背景）":"模式：A（分區純色）";}
+document.getElementById("btn-mode").addEventListener("click",function(){setModeB(document.body.classList.contains("mode-a"),true);});
+setModeB(initialModeB); /* 冷啟：只同步按鈕文字，不切換模式 */
+log.textContent="冷啟初始模式 "+(initialModeB?"B":"A")+"（?mode="+(initialModeB?"b":"a")+"），尚未切換。第一次開啟即慢收反向；跑自測或切模式後即非冷啟。";
 document.getElementById("btn-diag").addEventListener("click",function(){
   diagOn=!diagOn;this.setAttribute("aria-pressed",String(diagOn));
   this.textContent=diagOn?"事件診斷開":"事件診斷關";
@@ -260,6 +265,7 @@ async function selfTest(){
   diagPaused=true;
   var lines=[],S=sentinel.offsetTop;
   var sda=!!(window.CSS&&CSS.supports&&CSS.supports("animation-timeline: scroll()"));
+  lines.push("注意：自測會切模式，結果不代表冷啟；冷 A／冷 B 須各重新載入 ?mode=a／?mode=b 後先手動測，勿先跑自測。");
   lines.push("SDA 支援 animation-timeline:scroll() = "+sda+"（不支援即如實 FAIL，無 JS fallback）");
   setModeB(true);setOpen(false);window.scrollTo(0,0);await frame();
   var closedH=document.documentElement.scrollHeight,closedBg=rects();
@@ -400,7 +406,8 @@ async function selfTest(){
     ["B 只有 plane 一條幾何動畫",bAnimCount===1],
     ["B 搜尋列與 plane 同色純色",bSearchBg===bPlaneBg],
     ["A plane 為分區卡片色（與 B 不同）",aPlaneBg!==bPlaneBg],
-    ["A/B 切換 plane 底邊與 scrollH 不變",near(aAt.planeBottom,bAt.planeBottom)&&aAt.scrollH===bAt.scrollH]
+    ["A/B 切換 plane 底邊與 scrollH 不變",near(aAt.planeBottom,bAt.planeBottom)&&aAt.scrollH===bAt.scrollH],
+    ["冷啟參數解析（mode=b 才 B）",initialModeB===(new URLSearchParams(location.search).get("mode")==="b")]
   ];
   checks.forEach(function(k){lines.push((k[1]?"PASS ":"FAIL ")+k[0]);});
   lines.push(checks.every(function(k){return k[1];})?"閘門：通過":"閘門：不通過（見 FAIL 項）");
