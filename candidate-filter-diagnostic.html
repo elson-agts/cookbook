@@ -49,12 +49,12 @@
   #btn-drawer svg{margin-right:0}
   #candidate-banner{max-width:760px;margin:8px auto 0;padding:6px 16px;color:var(--muted);font-size:12px;text-align:center}
   /* issue #14 分段觀測：控制在版面流內（非 fixed），不新增底部合成層；高度固定避免步驟間版面位移 */
-  #diag-panel{max-width:760px;margin:8px auto 0;padding:10px 16px 12px;border-bottom:1px solid var(--line)}
-  #diag-panel h2{font-size:15px;margin:0 0 4px}
-  #diag-instruction{min-height:66px;margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-  #diag-next{appearance:none;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:11px 18px;font-size:15px;cursor:pointer;margin:6px 0 8px}
+  /* 精簡單行（約 48px）：首卡須留在視窗內，底部穿透才判讀得到；readout 只留 probe/log，不佔版面 */
+  #diag-panel{max-width:760px;height:48px;box-sizing:border-box;margin:0 auto;padding:4px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  #diag-instruction{flex:1;min-width:0;margin:0;color:var(--muted);font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #diag-next{flex:none;appearance:none;border:1px solid transparent;background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
   #diag-next:disabled{opacity:.45;cursor:default}
-  #diag-readout{height:118px;overflow:hidden;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+  #diag-readout{display:none}
   main{overflow-anchor:none;max-width:760px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 168px)}
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
@@ -540,10 +540,9 @@
 </header>
 <div id="pull-sync" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 12 12 18 18 12"/></svg><span>下拉同步</span></div>
 <section id="diag-panel" aria-label="分段觀測">
-  <h2>分段觀測（diagnostic-only）</h2>
-  <p id="diag-instruction">步驟 1／5：冷啟閉合、sheet 為空。先看 Safari 底部工具列是否穿透；也可先開<a href="fixture-preintegration-sharedbg-final.html?mode=c&amp;header=60" target="_blank" rel="noopener">凍結 68% blur fixture 對照</a>確認基準，再回本頁。不要捲動或點其他控制。</p>
-  <button id="diag-next" type="button">下一步：只建立 sheet DOM</button>
-  <pre id="diag-readout">等待初始化…</pre>
+  <p id="diag-instruction">1／6 冷啟閉合、sheet 空：看底部是否穿透（<a href="fixture-preintegration-sharedbg-final.html?mode=c&amp;header=60" target="_blank" rel="noopener">fixture 對照</a>）。勿捲動。</p>
+  <button id="diag-next" type="button">下一步：建 DOM</button>
+  <pre id="diag-readout" aria-hidden="true">等待初始化…</pre>
 </section>
 <main id="app"></main>
 <div id="notify-stack" role="status" aria-live="polite"></div>
@@ -5597,7 +5596,7 @@
   var fpFingerDown=false, fpLastScrollAt=0;
   var fpActiveTouch=false, fpReserveRecycleCount=0;
   var fpPendingPrevY=null, fpPendingGen=0, fpRenderGen=0, fpGeomDirty=false, fpSheetSig="";
-  /* issue #14 分段觀測狀態：1 冷啟空 sheet／2 只建 DOM／3 只量測／4 q 開（prearm 延後）／5 prearm 後關閉 */
+  /* issue #14 分段觀測狀態：1 冷啟空 sheet／2 只建 DOM／3 只量測／4 q 開（prearm 延後）／5 prearm 停住／6 關閉 */
   var diagStep=1, diagBusy=false, diagPrearmDelayed=false, diagSuppressAfterSync=false, diagLog=[];
   function fpEls(){
     if (!_fb) return null;
@@ -6274,7 +6273,20 @@
       bgBottom:p&&p.bgBottom!=null?Math.round(p.bgBottom):null,
       planeBottom:p&&p.planeBottom!=null?Math.round(p.planeBottom):null,
       innerMode:p?p.innerMode:null,maskScrollTop:p?p.maskScrollTop:null,
-      y:Math.round(window.scrollY),innerH:window.innerHeight,
+      S:p&&p.S!=null?Math.round(p.S):null,A:p&&p.A!=null?Math.round(p.A):null,
+      Bc:p?Math.round(p.Bc):null,Bo:p?Math.round(p.Bo):null,SEARCH:p?p.SEARCH:null,
+      c:p?Math.round(p.c):null,f:p?Math.round(p.f*1000)/1000:null,u:p?Math.round(p.u*1000)/1000:null,
+      innerK:p?Math.round(p.innerK):null,pending:p?p.pending:null,recycleCount:p?p.recycleCount:null,
+      clipTop:p&&p.clipTop!=null?Math.round(p.clipTop):null,clipBottom:p&&p.clipBottom!=null?Math.round(p.clipBottom):null,
+      toolsH:p&&p.toolsHeight!=null?Math.round(p.toolsHeight):null,
+      reserveTop:p&&p.reserveTop!=null?Math.round(p.reserveTop):null,
+      reserveBottom:p&&p.reserveBottom!=null?Math.round(p.reserveBottom):null,
+      reserveH:p&&p.reserveHeight!=null?Math.round(p.reserveHeight):null,
+      sheetOp:p?p.sheetComputedOpacity:null,tagOp:p?p.tagComputedOpacity:null,
+      diagPanelH:(function(){var el=document.getElementById("diag-panel");return el?Math.round(el.getBoundingClientRect().height):null;})(),
+      firstCardTop:(function(){var el=document.querySelector(".recipe-card");return el?Math.round(el.getBoundingClientRect().top):null;})(),
+      firstCardBottom:(function(){var el=document.querySelector(".recipe-card");return el?Math.round(el.getBoundingClientRect().bottom):null;})(),
+      y:Math.round(window.scrollY),innerH:window.innerHeight,innerW:window.innerWidth,
       vvH:window.visualViewport?Math.round(window.visualViewport.height):null,
       bodyClass:document.body.className};
   }
@@ -6283,21 +6295,22 @@
         out=document.getElementById("diag-readout");
     if (!btn||!ins||!out) return;
     var texts={
-      1:"步驟 1／5：冷啟閉合、sheet 為空。先看 Safari 底部工具列是否穿透；也可先開凍結 fixture 對照確認基準，再回本頁。不要捲動或點其他控制。",
-      2:"步驟 2／5：已只建立 sheet DOM（未量測、未開啟）。停下看底部工具列是否仍穿透，再按下一步。",
-      3:"步驟 3／5：已在閉合狀態量測並寫入幾何（未開啟）。停下看底部工具列是否仍穿透，再按下一步。",
-      4:"步驟 4／5：已正常 q 開啟，prearm 延後（尚未進內捲）。停下看底部工具列是否仍穿透，再按下一步。",
-      5:"步驟 5／5：已恢復 prearm 進內捲並關閉。看底部工具列是否仍穿透；請回報第一次變不穿透的是哪一步（或全程穿透）。"
+      1:"1／6 冷啟閉合、sheet 空：看底部是否穿透。勿捲動。",
+      2:"2／6 已只建 sheet DOM（未量測）：看底部是否仍穿透。",
+      3:"3／6 已閉合量測幾何（未開啟）：看底部是否仍穿透。",
+      4:"4／6 已 q 開啟、prearm 延後：看底部是否仍穿透。",
+      5:"5／6 已 prearm 進內捲、仍開啟：看底部是否仍穿透。",
+      6:"6／6 已關閉：看底部是否仍穿透；回報首次不穿透的步驟（或全程穿透）。"
     };
-    var labels={1:"下一步：只建立 sheet DOM",2:"下一步：閉合量測幾何",3:"下一步：q 開啟（prearm 延後）",4:"下一步：恢復 prearm 後關閉",5:"觀測完成"};
+    var labels={1:"下一步：建 DOM",2:"下一步：量測",3:"下一步：q 開啟",4:"下一步：prearm",5:"下一步：關閉",6:"觀測完成"};
     if (diagStep>1) ins.textContent=texts[diagStep]; /* 步驟 1 保留 HTML 內的 fixture 對照連結 */
     btn.textContent=diagBusy?"執行中…":labels[diagStep];
-    btn.disabled=diagBusy||diagStep>=5;
+    btn.disabled=diagBusy||diagStep>=6;
     out.textContent=diagLog.concat([JSON.stringify(diagProbe())]).join("\n");
   }
   function diagWait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
   async function diagNext(){
-    if (diagBusy||diagStep>=5||!_fb) return diagProbe();
+    if (diagBusy||diagStep>=6||!_fb) return diagProbe();
     diagBusy=true; diagRender();
     try{
       if (diagStep===1){
@@ -6317,12 +6330,13 @@
         diagStep=4;
       } else if (diagStep===4){
         diagPrearmDelayed=false;
-        fpSchedulePrearm();
+        fpSchedulePrearm(); /* 只恢復 prearm 進內捲，停住不關閉，與關閉分開判讀 */
         await diagWait(650);
-        diagLog.push("prearm-before-close innerMode="+fpInnerMode+" maskScrollTop="+(_fb?_fb._mask.scrollTop:null));
+        diagStep=5;
+      } else if (diagStep===5){
         state.advOpen=false; updateFilterBar(); /* 正常 q 關閉 */
         await diagWait(1000);
-        diagStep=5;
+        diagStep=6;
       }
       diagLog.push("step"+diagStep+" "+JSON.stringify(diagProbe()));
     } finally { diagBusy=false; diagRender(); }
@@ -6465,7 +6479,7 @@
     bar.appendChild(rnd);
     var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選");
     adv.setAttribute("aria-expanded", "false"); adv.innerHTML = filterIcon;
-    adv.addEventListener("click", function(){ if (diagStep<5) return; /* 分段觀測完成前不走正常開關，避免跳段 */ state.advOpen = !state.advOpen; updateFilterBar(); });
+    adv.addEventListener("click", function(){ if (diagStep<6) return; /* 分段觀測完成前不走正常開關，避免跳段 */ state.advOpen = !state.advOpen; updateFilterBar(); });
     bar.appendChild(adv);
     wrap.appendChild(bar);
     // reserve：版面流內推擠量；平面持久掛 body（render 重建列表不卸下）
@@ -8435,8 +8449,9 @@ if (new URLSearchParams(location.search).has("selftest")) {
         check("formal-storage-event-ignored",api.getRecipes().length===60&&document.querySelectorAll(".recipe-card").length>0);
         check("isolation-flags",!!(window.__candidateIsolation&&window.__candidateIsolation.oauthDisabled&&window.__candidateIsolation.syncDisabled&&window.__candidateIsolation.pickerDisabled));
         var v0=vis(); check("computed-closed-cold",near(v0.tags,1)&&near(v0.sheet,0),JSON.stringify(v0));
-        // 分段觀測五檢查點（diagnostic-only）：每段可獨立停下，幾何逐步建立
+        // 分段觀測六檢查點（diagnostic-only）：每段可獨立停下，幾何逐步建立
         var diag=window.__diag, dp=diag.probe();
+        check("diag-panel-compact-first-card-visible",dp.diagPanelH<=52&&dp.firstCardTop!=null&&dp.firstCardTop<dp.innerH,JSON.stringify({panelH:dp.diagPanelH,firstCardTop:dp.firstCardTop,innerH:dp.innerH}));
         check("diag-step1-cold-empty",dp.step===1&&dp.phase==="closed"&&dp.sheetChildren===0,JSON.stringify(dp));
         dp=await diag.next();
         check("diag-step2-build-only",dp.step===2&&dp.phase==="closed"&&dp.sheetChildren>0&&dp.F<50&&dp.clipH<50,JSON.stringify(dp));
@@ -8445,7 +8460,9 @@ if (new URLSearchParams(location.search).has("selftest")) {
         dp=await diag.next();
         check("diag-step4-q-open-no-prearm",dp.step===4&&dp.phase==="open"&&dp.innerMode===false&&Math.abs(dp.bgBottom-dp.planeBottom)<2,JSON.stringify(dp));
         dp=await diag.next();
-        check("diag-step5-prearm-close",dp.step===5&&dp.phase==="closed"&&diag.state().log.some(function(x){return x.indexOf("prearm-before-close innerMode=true")===0;}),JSON.stringify(dp)+" log="+diag.state().log.join(" | "));
+        check("diag-step5-prearm-open",dp.step===5&&dp.phase==="open"&&dp.innerMode===true,JSON.stringify(dp));
+        dp=await diag.next();
+        check("diag-step6-close",dp.step===6&&dp.phase==="closed"&&dp.R===0,JSON.stringify(dp));
 
         // 中段開啟 + q 中途 render
         window.scrollTo(0,900); await wait(80);
