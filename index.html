@@ -1049,7 +1049,7 @@
     state.introPath = "join";
     if (q !== localStorage.getItem(LS.sheetId)) {
       localStorage.setItem(LS.sheetId, q);
-      state.recipes = []; state.editors = {}; state.fromCache = false;
+      state.recipes = []; state.editors = {}; state.contributors = {}; state.fromCache = false;
     }
     var u = new URL(location.href); u.searchParams.delete("sheet");
     history.replaceState(null, "", u.pathname + u.search + u.hash);
@@ -1154,7 +1154,7 @@
   }
   function clearAccountScreen(){
     state.reqSeq++; state.loading = false; // 舊 fetchRecipes 晚到回應以 seq 不符丟棄，不重建快取／畫面
-    state.recipes = []; state.editors = {}; state.fromCache = false; state.currentId = null;
+    state.recipes = []; state.editors = {}; state.contributors = {}; state.fromCache = false; state.currentId = null;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false; state.justLoggedIn = false;
     state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
     _devMarksSim = null; _devCommentsSim = null;
@@ -1285,7 +1285,7 @@
     Object.keys(localStorage).forEach(function(k){
       if (k.indexOf(LS.cache) === 0 || k.indexOf("recipeApp.shopping.") === 0 || k.indexOf("recipeApp.cart.") === 0 || k.indexOf("recipeApp.carts.") === 0 || k.indexOf("recipeApp.history.") === 0 || k.indexOf("recipeApp.menu.") === 0 || k.indexOf("recipeApp.pendingArchive.") === 0 || k.indexOf("recipeApp.marks.") === 0 || k.indexOf("recipeApp.comments.") === 0 || k.indexOf("recipeApp.commentsSeen.") === 0 || k.indexOf("recipeApp.knownRecipes.") === 0 || k.indexOf("recipeApp.inbox.") === 0) localStorage.removeItem(k);
     });
-    state.recipes = []; state.editors = {}; state.fromCache = false;
+    state.recipes = []; state.editors = {}; state.contributors = {}; state.fromCache = false;
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false;
     state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
   }
@@ -1337,19 +1337,47 @@
     return "<span class='avatar-initial' title='" + esc(editor) + "' style='background:" + colors[h % colors.length] + "'>"
       + esc(editor.trim().charAt(0).toUpperCase()) + "</span>";
   }
-  function editorAvatarHtml(editor){
-    var av = validAvatar(state.editors[editor]);
-    if (av) return "<img class='avatar' referrerpolicy='no-referrer' src='" + esc(av) + "' alt='' title='" + esc(editor) + "' data-editor='" + esc(editor) + "'>";
-    return avatarInitialHtml(editor);
+  function contributorIdForEmail(email){
+    var text = String(email || "").toLowerCase(), out = "";
+    [1469598103934665603n,1099511628211n].forEach(function(seed){
+      var h = seed;
+      for (var i=0;i<text.length;i++){ h ^= BigInt(text.charCodeAt(i)); h = (h * 1099511628211n) & 0xffffffffffffffffn; }
+      out += h.toString(16).padStart(16,"0");
+    });
+    return out.slice(0,8)+"-"+out.slice(8,12)+"-4"+out.slice(13,16)+"-a"+out.slice(17,20)+"-"+out.slice(20,32);
   }
-  // 帳號圖網址失效（換頭像／過期／載入失敗）時退回首字圓圈，卡片與詳細頁一致
+  function contributorKeyOf(r){ return r.contributorId ? "id:" + r.contributorId : (r.editor ? "name:" + r.editor : ""); }
+  function contributorLabel(keyOrRecipe){
+    var r = typeof keyOrRecipe === "object" ? keyOrRecipe : null;
+    var key = r ? contributorKeyOf(r) : String(keyOrRecipe || "");
+    if (key.indexOf("id:") === 0) {
+      var c = state.contributors[key.slice(3)];
+      return (c && c.displayName) || (r && r.editor) || "未命名收錄者";
+    }
+    return key.replace(/^name:/,"") || (r && r.editor) || "";
+  }
+  function contributorAvatar(keyOrRecipe){
+    var r = typeof keyOrRecipe === "object" ? keyOrRecipe : null;
+    var key = r ? contributorKeyOf(r) : String(keyOrRecipe || "");
+    if (key.indexOf("id:") === 0) {
+      var c = state.contributors[key.slice(3)];
+      return validAvatar(c && c.avatar) || validAvatar(state.editors[contributorLabel(keyOrRecipe)]);
+    }
+    return validAvatar(state.editors[contributorLabel(keyOrRecipe)]);
+  }
+  function editorAvatarHtml(editor){
+    var label = contributorLabel(editor), av = contributorAvatar(editor);
+    if (av) return "<img class='avatar' referrerpolicy='no-referrer' src='" + esc(av) + "' alt='' title='" + esc(label) + "' data-editor='" + esc(label) + "'>";
+    return avatarInitialHtml(label || "?");
+  }
+  // 帳號圖網址失效時退回首字圓圈，卡片與詳細頁一致
   document.addEventListener("error", function(e){
     var img = e.target;
     if (img && img.tagName === "IMG" && img.classList.contains("avatar") && img.dataset.editor) img.outerHTML = avatarInitialHtml(img.dataset.editor);
   }, true);
   function editorHtml(r){
-    if (!r.editor) return "";
-    return editorAvatarHtml(r.editor) + esc(r.editor);
+    if (!contributorKeyOf(r)) return "";
+    return editorAvatarHtml(r) + esc(contributorLabel(r));
   }
 
   function platformIconHtml(platform){
@@ -1363,17 +1391,9 @@
     if (!paths[key]) return "";
     return "<svg class='platform-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>" + paths[key] + "</svg>";
   }
-  function sourceIconHtml(r){
-    var key = ((r.sourceName || "") + " " + (r.sourceUrl || "")).toLowerCase();
-    var platform = "";
-    if (key.indexOf("threads") !== -1) platform = "threads";
-    else if (key.indexOf("facebook") !== -1 || key.indexOf("fb.com") !== -1) platform = "facebook";
-    else if (key.indexOf("youtube") !== -1 || key.indexOf("youtu.be") !== -1) platform = "youtube";
-    else if (key.indexOf("instagram") !== -1) platform = "instagram";
-    return platformIconHtml(platform);
-  }
+  function sourceIconHtml(r){ return platformIconHtml(platformOf(r)); }
   function sourceAuthor(r){
-    return (r.sourceName || "").replace(/^(Threads|Facebook|YouTube|Instagram)\s*/i, "");
+    return r.sourceAuthorName || (r.sourceName || "").replace(/^(Threads|Facebook|YouTube|Instagram)\s*/i, "");
   }
 
 
@@ -1387,7 +1407,7 @@
         tags: cellText(r[2]).split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
         ingredients: cellText(r[3]), steps: cellText(r[4]), notes: cellText(r[5]),
         sourceName: cellText(r[6]), sourceUrl: cellText(r[7]), addedDate: cellText(r[8]), imageUrl: cellText(r[9]), editor: cellText(r[10]),
-        archived: r[11] === true || /^(true|1|yes)$/i.test(cellText(r[11]).trim()), row: x.row
+        archived: r[11] === true || /^(true|1|yes)$/i.test(cellText(r[11]).trim()), sourcePlatform: cellText(r[12]).trim().toLowerCase(), sourceAuthorId: cellText(r[13]).trim(), sourceAuthorName: cellText(r[14]).trim(), contributorId: cellText(r[15]).trim(), row: x.row
       };
     });
   }
@@ -1448,7 +1468,7 @@
     if (!owner || String(data.owner).toLowerCase() !== owner) return null; // 別人的快取保留但絕不載入（403 亦不可回退）
     return data;
   }
-  function saveCache(id, recipes, editors, owner){
+  function saveCache(id, recipes, editors, owner, contributors){
     var sid = id || sheetId();
     var own = String(owner || boundIdentity() || "").toLowerCase();
     if (!sid || !own) return false;
@@ -1458,7 +1478,7 @@
     var m = readSessionMarker();
     if (m && (m.state !== "active" || m.identity !== own)) return false;
     try {
-      localStorage.setItem(cacheKey(sid), JSON.stringify({ v:2, owner:own, sheetId:sid, recipes:recipes || [], editors:editors || {}, at:new Date().toISOString() }));
+      localStorage.setItem(cacheKey(sid), JSON.stringify({ v:2, owner:own, sheetId:sid, recipes:recipes || [], editors:editors || {}, contributors:contributors || state.contributors || {}, at:new Date().toISOString() }));
       localStorage.removeItem(cacheKey(sid) + ".editors"); localStorage.removeItem(cacheKey(sid) + ".at");
       return true;
     } catch(e){ return false; }
@@ -1470,7 +1490,7 @@
       if (!data) return false;
       state.recipes = data.recipes;
       applyPendingArchive();
-      state.editors = (data.editors && typeof data.editors === "object") ? data.editors : {};
+      state.editors = (data.editors && typeof data.editors === "object") ? data.editors : {}; state.contributors = (data.contributors && typeof data.contributors === "object") ? data.contributors : {};
       state.fromCache = true;
       return state.recipes.length > 0;
     } catch(e){ return false; }
@@ -1747,6 +1767,12 @@
         state.editors = {};
         byTab.editors.forEach(function(row){ if (row[0] && row[1]) state.editors[row[0]] = row[1]; });
       } // editors 分頁缺失是「未讀到」，不是空 editors；不拿 menu 列冒充，也不清既有頭像
+      if (Object.prototype.hasOwnProperty.call(byTab, "contributors")) {
+        state.contributors = {};
+        byTab.contributors.forEach(function(row){
+          if (row[0]) state.contributors[String(row[0])] = { displayName:cellText(row[1]), avatar:cellText(row[2]), updatedAt:cellText(row[3]) };
+        });
+      }
       var remoteMeta = {};
       (byTab.menu || []).forEach(function(row){
         if (!row[0]) return;
@@ -1820,7 +1846,7 @@
       state.noticeDetail = mergedNotices.map(function(n){ return n.detail; }).join("\n");
       var validTags = allTags();
       state.tags = state.tags.filter(function(t){ return validTags.indexOf(t) !== -1; });
-      state.filters.editor = state.filters.editor.filter(function(e){ return state.recipes.some(function(r){ return r.editor === e; }); });
+      state.filters.editor = state.filters.editor.filter(function(e){ return state.recipes.some(function(r){ return contributorKeyOf(r) === e || r.editor === e; }); });
       if (state.filters.channel && !state.recipes.some(function(r){ return channelKeyOf(r) === state.filters.channel; })) {
         state.filters.channel = "";
         if (!state.platformExplicit) state.filters.platform = ""; // 推導平台隨頻道消失
@@ -1873,6 +1899,8 @@
   }
   function tagLabel(t, counts){ return esc(t) + "<span class='tag-count'>(" + (counts[t] || 0) + ")</span>"; }
   function platformOf(r){
+    var map = { threads:"Threads", facebook:"Facebook", youtube:"YouTube", instagram:"Instagram", web:"其他", unknown:"其他" };
+    if (r.sourcePlatform && map[r.sourcePlatform]) return map[r.sourcePlatform];
     var key = ((r.sourceName||"") + " " + (r.sourceUrl||"")).toLowerCase();
     if (key.indexOf("threads") !== -1) return "Threads";
     if (key.indexOf("facebook") !== -1 || key.indexOf("fb.com") !== -1) return "Facebook";
@@ -1880,10 +1908,14 @@
     if (key.indexOf("instagram") !== -1) return "Instagram";
     return "其他";
   }
-  // 頻道身分是平台＋作者：同名作者在不同平台是不同頻道。
-  function channelKeyOf(r){ return platformOf(r) + "\u0001" + sourceAuthor(r); }
+  // 頻道身分優先 platform+author_id；無 ID 才退回顯示名（未確認身分）。
+  function channelKeyOf(r){ return platformOf(r) + "\u0001" + (r.sourceAuthorId ? "id:" + r.sourceAuthorId : "name:" + sourceAuthor(r)); }
   function channelPlatform(key){ return String(key || "").split("\u0001")[0] || ""; }
-  function channelAuthor(key){ return String(key || "").split("\u0001")[1] || ""; }
+  function channelAuthor(key){
+    var found = state.recipes.filter(function(r){ return channelKeyOf(r) === key; })[0];
+    if (found) return sourceAuthor(found);
+    return String(key || "").split("\u0001")[1] || "";
+  }
   var TAG_CATS = [
     ["主食材", ["豬肉","牛肉","雞肉","羊肉","海鮮","蝦","魚","貝類","蔬菜","蛋","豆腐","菇類"]],
     ["烹調方式", ["煎","炒","煮","蒸","烤","炸","滷","涼拌","燉","燙"]],
@@ -2005,7 +2037,7 @@
       if (r.archived) return false;
       if (state.tags.length && !state.tags.every(function(t){ return r.tags.indexOf(t) !== -1; })) return false;
       var f = state.filters;
-      if (f.editor.length && f.editor.indexOf(r.editor) === -1) return false; // 收錄者多選 OR
+      if (f.editor.length && f.editor.indexOf(contributorKeyOf(r)) === -1 && f.editor.indexOf(r.editor) === -1) return false; // 收錄者以穩定 ID 多選 OR，舊 name key 相容
       if (f.platform && platformOf(r) !== f.platform) return false;
       if (f.channel && channelKeyOf(r) !== f.channel) return false;
       if (f.time.length && !f.time.some(function(t){ return timeMatch(r.addedDate, t); })) return false; // 收錄時間多選 OR：任一區間符合
@@ -2863,11 +2895,44 @@
   function syncOwnProfile(sid){
     var me = identity(), prof = ownProfile();
     if (!me || !prof) return;
+    if (loadSchemaInfo(sid).version >= 2) { flushContributorProfile(sid); return; }
     var d = loadMarks(sid), cur = d.people[me];
     if (!cur) return;
     var old = sanitizeProfile(cur.profile);
     if (old && old.name === prof.name && old.picture === prof.picture) return;
     cur.profile = prof; markMarksPending(d, me); saveMarks(d, sid);
+  }
+  var _contributorFlushing = null;
+  function flushContributorProfile(sid){
+    sid = sid || sheetId();
+    var ctx = authContext(sid), prof = ownProfile();
+    if (!ctx.identity || !ctx.token || !prof || navigator.onLine === false || sid !== sheetId() || lockBlocks(_contributorFlushing)) return;
+    _contributorFlushing = ctx;
+    var cid = contributorIdForEmail(ctx.identity);
+    assertSchemaWritable(sid, ctx.token, "contributors", function(){ assertContext(ctx, true); }).then(function(){
+      return ensureSheetTab(sid, ctx.token, "contributors", function(){ assertContext(ctx, true); });
+    }).then(function(){
+      return readSheetRowsPaged(sid, ctx.token, "contributors", "A", "D", { startRow:1, assertFn:function(){ assertContext(ctx, true); } });
+    }).then(function(values){
+      values = values || [];
+      var head = values[0] || [], hasData = values.slice(1).some(function(r){ return r.some(function(c){ return String(c||"").trim(); }); });
+      var chain = Promise.resolve();
+      if (isBlankRow(head) && !hasData) chain = sheetWrite("contributors!A1:D1", [SCHEMA_HEADERS_V2.contributors], ctx);
+      else if (["current","custom-tail"].indexOf(classifySchemaHeader("contributors", head, 2)) === -1) throw new Error("contributors header mismatch");
+      return chain.then(function(){
+        var rowNum = 0, current = null;
+        values.slice(1).forEach(function(r,i){ if (String(r[0]||"") === cid) { rowNum = i+2; current = r; } });
+        if (current && String(current[1]||"") === prof.name && String(current[2]||"") === prof.picture) return;
+        var vals = [[cid, prof.name || "", prof.picture || "", new Date().toISOString()]];
+        return rowNum ? sheetWrite("contributors!A"+rowNum+":D"+rowNum, vals, ctx) : sheetAppend("contributors!A:D", vals, ctx);
+      });
+    }).then(function(){
+      if (_contributorFlushing === ctx) _contributorFlushing = null;
+      state.contributors[cid] = { displayName:prof.name || "", avatar:prof.picture || "", updatedAt:new Date().toISOString() };
+    }).catch(function(err){
+      if (_contributorFlushing === ctx) _contributorFlushing = null;
+      if (!(err && err.staleAuth)) markWriteFailure("收錄者資料寫回失敗（" + (err.message || err) + "），已保留本機資料。", "收錄者資料待同步");
+    });
   }
   function marksKey(sid){ return "recipeApp.marks." + (sid || sheetId()); }
   function emptyPersonMarks(){ return { recipes:{}, saved:{}, profile:null }; }
@@ -3693,7 +3758,7 @@
     var thumb = recipeImage(r);
     var author = sourceAuthor(r);
     var editorLine = "";
-    if (r.editor) editorLine += editorAvatarHtml(r.editor);
+    if (contributorKeyOf(r)) editorLine += editorAvatarHtml(r);
     else if (r.addedDate) editorLine += "<span class='avatar-spacer' aria-hidden='true'></span>";
     if (r.addedDate) editorLine += "<span class='recipe-date'>" + esc(formatAddedDate(r.addedDate)) + "</span>";
     card.innerHTML = "<div class='recipe-card-top'><div class='grow'>"
@@ -5654,7 +5719,7 @@
       if (classifySchemaHeader("recipes", headerRow) === "unknown")
         throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
-      state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
+      state.recipes = []; state.editors = {}; state.contributors = {}; state.tags = []; state.query = "";
       state.filters = { editor:[], platform:"", channel:"", time:[], mark:[] };
       state.platformExplicit = false; state.sourceView = "platform";
       state.advOpen = false; state.fromCache = false; finishRead(readCtx); state.validating = false;
@@ -5770,7 +5835,7 @@
       "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
       "- 每次新增意圖只產生一次 UUID，逾時或重試沿用同一個 UUID 與同一列內容，不可換新 UUID；title 料理名稱；tags 2–4 個逗號分隔",
       "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
-      "- source_name 來源平台與作者；source_url 原文連結；added_date 格式 YYYY-MM-DD HH:mm（加入日期與時間，24 小時制）；editor 填我的名字",
+      "- source_name 來源平台與作者；source_url 原文連結；added_date 用 ISO 8601 帶時區；v2 另填 source_platform/source_author_id/source_author_name/contributor_id；editor 填我的名字",
       "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
       "- 每次寫入前先抓最新 schema.json，讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）就直接補齊並回報，不用先問我；表頭不符合任何已知版本（改名、調序、缺必填欄）就停下來回報，不要自動修改或刪除資料列；不認識的分頁與尾端多出的欄位一律保留",
       "- 查重與冪等：分段讀完整個 recipes 的 id/title/source_url（不要只讀前 1000 列），以 canonical 來源查重（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址，移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數，原始連結仍存 source_url）。canonical 相同就回報既有料理、不再 append；只有標題相同是疑似重複，同名不同版本先請我確認、不要一律拒絕。短網址無法解析到最終來源時不要宣稱已查重。append 逾時或結果不明時，先完整讀回查同一個 UUID、再查 canonical 來源：已存在就回報成功且不重送；完整讀回確定不存在才用同 UUID 重試；讀回不完整就回報待確認、不要再 append。Sheets 沒有唯一索引，多 agent 同時查重後 append 不能保證 exactly-once；寫完再掃一次 canonical 來源，若出現重複列只回報列號與 id，不要自動刪除或合併。不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
@@ -5792,9 +5857,9 @@
       "6. notes：備註、訣竅、份量缺失提醒，沒有就留空",
       "7. source_name：來源平台與作者，例如「Threads @username（作者名）」",
       "8. source_url：原文連結",
-      "9. added_date：加入日期與時間，格式 YYYY-MM-DD HH:mm（24 小時制；舊資料只有日期也可讀）",
+      "9. added_date：ISO 8601 帶時區；舊 naive 視為 Asia/Taipei",
       "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
-      "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
+      "11. editor：顯示名快照；contributor_id 先查 contributors（不存 Google email），同名多人請使用者選",
       "12. archived：網站封存標記，寫入新食譜時留空，不要填",
       "另外 menu、menu_history、marks 與 comments 分頁是網站同步菜單、已存菜單、標記與留言用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取，但停止自動遷移與寫入，需獨立備份處置。舊表沒有 menu_history 時網站需要時會自己建立。comments 表頭為 id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id，一則留言一列；舊表沒有時網站需要時會自己建立。",
       "",
@@ -6553,7 +6618,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v439",
+    var lines=["cookbook filter gap diagnostic v440",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -6652,9 +6717,10 @@
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
     var menus = [];
-    var editors = uniqVals(state.recipes.map(function(r){ return r.editor; }));
-    // 收錄者／收錄時間多選 OR、反應多選 AND：不放「全部」，沒選就是全部（同標籤）
-    if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", multi:true, options:editors.map(function(v){return {label:v,value:v,avatar:state.editors[v]||""};}) });
+    var editorSeen = {}, editors = [];
+    state.recipes.forEach(function(r){ var k = contributorKeyOf(r); if (k && !editorSeen[k]) { editorSeen[k]=true; editors.push(k); } });
+    editors.sort(function(a,b){ return contributorLabel(a) < contributorLabel(b) ? -1 : 1; });
+    if (editors.length > 1) menus.push({ key:"editor", label:"收錄者", multi:true, options:editors.map(function(v){return {label:contributorLabel(v),value:v,avatar:contributorAvatar(v)||""};}) });
     menus.push({ key:"time", label:"收錄時間", multi:true, options:[["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].map(function(pr){ return {label:pr[0],value:pr[1]}; }).concat([{label:"指定日期",value:"date:",datePick:true}]) });
     menus.push({ key:"mark", label:"反應", multi:true, options:MARK_DEFS.map(function(m){ return {label:m.label,value:m.key,icon:m.icon}; }) });
     return menus;
@@ -7716,7 +7782,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v439</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v440</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7781,7 +7847,7 @@
         devBtn("模擬設定頁情境：未授權（無快取）", function(){
           devReset();
           state.devSaved = { recipes: state.recipes, editors: state.editors, fromCache: state.fromCache };
-          state.recipes = []; state.editors = {}; state.fromCache = false;
+          state.recipes = []; state.editors = {}; state.contributors = {}; state.fromCache = false;
           state.devScenario = "needsPick";
           state.view = "settings"; state.syncFailed = true; state.needsPick = true;
           setIssue("CB-SYNC-403", "（模擬）從未授權且無離線快取。");
@@ -8407,7 +8473,8 @@
         cancel: function(){ ff.platform = ""; ff.channel = ""; state.platformExplicit = false; } });
     }
     ff.editor.forEach(function(v){
-      selChips.push({ html: editorAvatarHtml(v) + "<span>" + esc(v) + " 收錄</span>", icon: true, label: "收錄者：" + v,
+      var lab = contributorLabel(v);
+      selChips.push({ html: editorAvatarHtml(v) + "<span>" + esc(lab) + " 收錄</span>", icon: true, label: "收錄者：" + lab,
         cancel: function(){ ff.editor = ff.editor.filter(function(x){ return x !== v; }); } });
     });
     var timeLabelMap = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
