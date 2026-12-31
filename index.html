@@ -6827,7 +6827,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v446",
+    var lines=["cookbook filter gap diagnostic v447",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7991,7 +7991,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v446</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v447</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8269,12 +8269,12 @@
         ccard = recipeCard(cr);
         ccard.classList.add("comments-page-head"); /* 整頁頁首：拿掉卡片底色／邊框／圓角／陰影（CSS 覆寫），資訊與底列不變 */
         // 頁首食譜資訊區可點進詳細頁；底列（標記／留言／加入菜單）維持各自功能，不誤觸。
-        var openRecipeDetail = function(){
+        var onOpenRecipeDetail = function(){
           openRecipeDetail(cr, state.commentFrom || "list");
         };
         var headTop = ccard.querySelector(".recipe-card-top");
         if (headTop) {
-          headTop.addEventListener("click", openRecipeDetail); // 鍵盤入口是卡片標題按鈕，避免巢狀互動元素
+          headTop.addEventListener("click", onOpenRecipeDetail); // 鍵盤入口是卡片標題按鈕，避免巢狀互動元素
         }
         // 捲到看不到頁首食譜時，右側浮出精簡版（縮圖＋名稱），點了同樣進詳細頁；捲回頁首自動收起。
         var miniThumb = recipeImage(cr);
@@ -8282,7 +8282,7 @@
           + (miniThumb ? "<img src='" + esc(miniThumb) + "' alt=''>"
                        : "<span class='thumb-placeholder' aria-hidden='true'>" + esc((cr.title || "食").trim().charAt(0)) + "</span>")
           + "<span class='comments-mini-title'>" + esc(cr.title) + "</span></button>");
-        mini.addEventListener("click", openRecipeDetail);
+        mini.addEventListener("click", onOpenRecipeDetail);
         cwrap.appendChild(mini);
         var syncMini = function(){
           var headBottom = ccard.offsetTop + ccard.offsetHeight;
