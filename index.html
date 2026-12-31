@@ -557,7 +557,7 @@
     session: "recipeApp.session",
     verifiedToken: "recipeApp.verifiedToken"
   };
-  var state = { recipes: [], editors: {}, query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:[], mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
+  var state = { recipes: [], editors: {}, contributors: {}, schemaVersion: 1, schemaReadOnly: "", query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:[], mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -744,12 +744,21 @@
     _routeScrollTimer = setTimeout(function(){ _routeScrollTimer = null; saveRouteScroll(); }, 250);
   }, { passive:true });
 
-  // 資料格式 schema v1（機器可讀規格在 repo 根目錄 schema.json，網站／skill／提示詞共用同一份定義）。
-  // 版本靠表頭指紋辨識：讀各分頁第一列與已知表頭集合比對，不另設版本分頁。
-  // 分類：current＝目前版本；additive＝缺 optional 分頁或只缺尾端欄位（舊版新增型差異，自動補齊）；
-  // legacy＝已知舊表頭（不自動遷移）；unknown＝不符合任何已知版本（異常，不自動修改）。
-  var SCHEMA_VERSION = 1;
-  var SCHEMA_HEADERS = {
+  // 資料契約 v2（決策 A）：_cookbook_meta 明確標版本；無 meta 的既有表視為 v1 安全雙讀，
+  // 不遷移、不切版。meta 損壞或版本較新時整體停寫；未知表頭該分頁停寫，pending 保留。
+  var SCHEMA_SUPPORTED_VERSION = 2;
+  var SCHEMA_CONTRACT_VERSION = "2.0.0";
+  var SCHEMA_HEADERS_V2 = {
+    _cookbook_meta: ["key","value"],
+    recipes: ["id","title","tags","ingredients","steps","notes","source_name","source_url","added_date","image_url","editor","archived","source_platform","source_author_id","source_author_name","contributor_id"],
+    contributors: ["contributor_id","display_name","avatar","updated_at"],
+    editors: ["editor","editor_avatar"],
+    menu: ["recipe_id","added_at","added_by","updated_at","status"],
+    menu_history: ["content_id","recipe_ids","titles","uses","created_at","updated_at","status"],
+    marks: ["person_id","target_type","target_id","reaction","on","updated_at"],
+    comments: ["id","target_type","target_id","parent_id","author_email","author_name","author_avatar","body","created_at","updated_at","deleted_at","status","client_mutation_id"]
+  };
+  var SCHEMA_HEADERS_V1 = {
     recipes: ["id","title","tags","ingredients","steps","notes","source_name","source_url","added_date","image_url","editor","archived"],
     editors: ["editor","editor_avatar"],
     menu: ["recipe_id","added_at","added_by","updated_at","status"],
@@ -757,30 +766,97 @@
     marks: ["person","marks","updated_at"],
     comments: ["id","target_type","target_id","parent_id","author_email","author_name","author_avatar","body","created_at","updated_at","deleted_at","status","client_mutation_id"]
   };
+  var SCHEMA_HEADERS = SCHEMA_HEADERS_V2;
   var SCHEMA_LEGACY_HEADERS = {
     recipes: [["id","title","tags","ingredients","steps","notes","source_name","source_url","added_date","image_url","editor"]],
     menu_history: [["content_id","name","recipe_ids","titles","uses","created_at","updated_at","status"]]
   };
   function isBlankRow(row){ return !(row || []).some(function(c){ return String(c == null ? "" : c).trim(); }); }
+  function normalizeHeader(row){
+    var got = (row || []).map(function(c){ return String(c == null ? "" : c).trim(); });
+    while (got.length && got[got.length - 1] === "") got.pop();
+    return got;
+  }
   function headerCellsEqual(got, want){
-    if (!got || !want || got.length !== want.length) return false;
-    for (var i = 0; i < want.length; i++)
-      if (String(got[i] == null ? "" : got[i]).trim() !== want[i]) return false;
+    got = normalizeHeader(got);
+    if (!want || got.length !== want.length) return false;
+    for (var i = 0; i < want.length; i++) if (got[i] !== want[i]) return false;
     return true;
   }
-  function classifySchemaHeader(tab, headerRow){
-    var want = SCHEMA_HEADERS[tab];
-    if (!want) return "unknown";
-    var got = (headerRow || []).map(function(c){ return String(c == null ? "" : c).trim(); });
-    while (got.length && got[got.length - 1] === "") got.pop();
-    if (!got.length) return tab === "recipes" ? "unknown" : "additive"; // 缺 optional 分頁／空表頭：需要時自動建立
-    // 逐格比對（issue #7）：整串欄名塞在 A1 一格不是合法表頭，不可 join 後誤判。
-    if (headerCellsEqual(got, want)) return "current";
+  function headerPrefixEqual(got, want){
+    got = normalizeHeader(got);
+    if (!want || got.length < want.length) return false;
+    for (var i = 0; i < want.length; i++) if (got[i] !== want[i]) return false;
+    return true;
+  }
+  function classifySchemaHeader(tab, headerRow, version){
+    version = version || state.schemaVersion || 1;
+    var got = normalizeHeader(headerRow);
+    if (!got.length) return tab === "recipes" ? "unknown" : "additive";
+    var want = (version >= 2 ? SCHEMA_HEADERS_V2 : SCHEMA_HEADERS_V1)[tab];
+    var other = (version >= 2 ? SCHEMA_HEADERS_V1 : SCHEMA_HEADERS_V2)[tab];
+    if (want && headerCellsEqual(got, want)) return "current";
+    if (want && got.length > want.length && headerPrefixEqual(got, want)) {
+      var tail = got.slice(want.length);
+      var dup = tail.some(function(x,i){ return !x || want.indexOf(x) !== -1 || tail.indexOf(x) !== i; });
+      return dup ? "unknown" : "custom-tail";
+    }
     var legacy = SCHEMA_LEGACY_HEADERS[tab] || [];
-    for (var i = 0; i < legacy.length; i++) if (headerCellsEqual(got, legacy[i])) return "legacy";
-    var optionalTail = tab === "recipes" ? 1 : 0; // v1 只有 recipes.archived 是選填尾欄；缺更多欄位視為異常
-    if (got.length < want.length && got.length >= want.length - optionalTail && headerCellsEqual(got, want.slice(0, got.length))) return "additive";
+    for (var i = 0; i < legacy.length; i++) if (headerCellsEqual(got, legacy[i]))
+      return (tab === "recipes" && version < 2) ? "additive" : "legacy";
+    if (other && headerCellsEqual(got, other)) return version >= 2 ? "legacy" : "unknown";
+    if (tab === "recipes" && version < 2 && got.length === 11 && headerPrefixEqual(SCHEMA_HEADERS_V1.recipes, got)) return "additive";
     return "unknown";
+  }
+  function parseSchemaMeta(rows, exists){
+    if (!exists) return { version:1, contract:"1.x", readOnly:"" };
+    rows = rows || [];
+    if (!headerCellsEqual(rows[0] || [], SCHEMA_HEADERS_V2._cookbook_meta) &&
+        classifySchemaHeader("_cookbook_meta", rows[0] || [], 2) !== "custom-tail")
+      return { version:0, contract:"", readOnly:"_cookbook_meta 表頭損壞" };
+    var map = {};
+    rows.slice(1).forEach(function(r){ if (r && r[0]) map[String(r[0]).trim()] = String(r[1] == null ? "" : r[1]).trim(); });
+    var version = Number(map.schema_version);
+    if (!Number.isInteger(version) || version < 1)
+      return { version:0, contract:map.contract_version || "", readOnly:"_cookbook_meta 缺少有效 schema_version" };
+    if (version > SCHEMA_SUPPORTED_VERSION)
+      return { version:version, contract:map.contract_version || "", readOnly:"Sheet schema v" + version + " 比 App 支援的 v" + SCHEMA_SUPPORTED_VERSION + " 新" };
+    return { version:version, contract:map.contract_version || "", readOnly:"", meta:map };
+  }
+  function schemaInfoKey(sid){ return "recipeApp.schema." + (sid || sheetId()); }
+  function rememberSchemaInfo(sid, info){
+    state.schemaVersion = info.version || 1; state.schemaReadOnly = info.readOnly || "";
+    try { localStorage.setItem(schemaInfoKey(sid), JSON.stringify(info)); } catch(e){}
+  }
+  function loadSchemaInfo(sid){
+    try { return JSON.parse(localStorage.getItem(schemaInfoKey(sid)) || "null") || { version:1, readOnly:"" }; }
+    catch(e){ return { version:1, readOnly:"" }; }
+  }
+  function schemaStopError(reason){
+    var e = new Error(reason + "；已停止寫入，待同步變更保留在本機"); e.schemaStop = true; return e;
+  }
+  // 寫入前重新確認 meta 與目標分頁表頭；未知／legacy／較新版本一律零寫入。
+  function assertSchemaWritable(sid, tok, tab, assertFn){
+    return fetchSheetMetadata(sid, tok, assertFn).then(function(meta){
+      var metaRead = meta._cookbook_meta
+        ? readSheetRowsPaged(sid, tok, "_cookbook_meta", "A", "B", { startRow:1, metadata:meta, assertFn:assertFn })
+        : Promise.resolve(null);
+      return metaRead.then(function(metaRows){
+        var info = parseSchemaMeta(metaRows, !!meta._cookbook_meta);
+        rememberSchemaInfo(sid, info);
+        if (info.readOnly) throw schemaStopError(info.readOnly);
+        if (!meta[tab]) {
+          if (tab === "recipes" || tab === "_cookbook_meta") throw schemaStopError(tab + " 分頁不存在");
+          return info; // optional 分頁缺失可由 writer 建立（v2 marks/contributors 由各自 writer 把關）
+        }
+        return readSheetRangeRows(sid, tok, tab, "A", "ZZ", 1, 1, assertFn).then(function(rows){
+          var cls = classifySchemaHeader(tab, rows[0] || [], info.version);
+          if (cls === "unknown" || cls === "legacy")
+            throw schemaStopError(tab + " 表頭為 " + cls + " 格式，需要獨立處置");
+          return info;
+        });
+      });
+    });
   }
   // 系統訊息通知列三型態：常駐不能關閉（限一條，只有離線快取狀態）、
   // 可關閉（x＋左右滑，同步失敗等錯誤／資料提醒／寫入失敗，與離線快取並存）、自動消失（成功／延展失敗等一次性，不列入三條上限）。
@@ -1622,16 +1698,19 @@
       if (!meta[tab]) throw httpIssue(400, true, t);
       function optRows(title, lastCol){
         if (!meta[title]) return Promise.resolve(undefined);
-        return readSheetRowsPaged(id, t, title, "A", lastCol, { startRow:2, metadata:meta, assertFn:assertRead });
+        return readSheetRowsPaged(id, t, title, "A", lastCol, { startRow:1, metadata:meta, assertFn:assertRead });
       }
       return Promise.all([
-        readSheetRowsPaged(id, t, tab, "A", "L", { startRow:1, chunkRows:500, metadata:meta, assertFn:assertRead }),
-        optRows("editors", "B"), optRows("menu", "E"), optRows("menu_history", "H")
+        readSheetRowsPaged(id, t, tab, "A", "P", { startRow:1, chunkRows:500, metadata:meta, assertFn:assertRead }),
+        optRows("editors", "B"), optRows("menu", "E"), optRows("menu_history", "H"),
+        optRows("_cookbook_meta", "B"), optRows("contributors", "D")
       ]).then(function(parts){
-        var byTab = { recipes:parts[0] || [] };
-        if (parts[1] !== undefined) byTab.editors = parts[1];
-        if (parts[2] !== undefined) byTab.menu = parts[2];
-        if (parts[3] !== undefined) byTab.history = parts[3];
+        var byTab = { recipes:parts[0] || [], metaExists:!!meta._cookbook_meta };
+        if (parts[1] !== undefined) { byTab.editorsHeader = parts[1][0] || []; byTab.editors = parts[1].slice(1); }
+        if (parts[2] !== undefined) { byTab.menuHeader = parts[2][0] || []; byTab.menu = parts[2].slice(1); }
+        if (parts[3] !== undefined) { byTab.historyHeader = parts[3][0] || []; byTab.history = parts[3].slice(1); }
+        if (parts[4] !== undefined) byTab.metaRows = parts[4];
+        if (parts[5] !== undefined) { byTab.contributorsHeader = parts[5][0] || []; byTab.contributors = parts[5].slice(1); }
         return byTab;
       });
     }).then(function(byTab){
@@ -1641,8 +1720,16 @@
       var headerRow = allRows[0] || [];
       var header = headerRow.join(",");
       var notices = [];
-      if (classifySchemaHeader("recipes", headerRow) === "unknown")
-        notices.push({ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
+      var schemaInfo = parseSchemaMeta(byTab.metaRows, byTab.metaExists);
+      rememberSchemaInfo(id, schemaInfo);
+      if (schemaInfo.readOnly)
+        notices.push({ code:"CB-DATA-001", short:"Sheet 版本無法安全寫入，已切換唯讀", detail:schemaInfo.readOnly + "；待同步變更保留在本機，不會寫入。" });
+      [["recipes",headerRow],["editors",byTab.editorsHeader],["menu",byTab.menuHeader],["menu_history",byTab.historyHeader],["contributors",byTab.contributorsHeader]].forEach(function(pair){
+        if (!pair[1]) return;
+        var cls = classifySchemaHeader(pair[0], pair[1], schemaInfo.version || 1);
+        if (cls === "unknown" || cls === "legacy")
+          notices.push({ code:"CB-DATA-001", short:pair[0] + " 格式需獨立處置，該分頁已停寫", detail:pair[0] + " 表頭分類為 " + cls + "；顯示採相容讀取，待同步變更保留，不自動遷移或覆寫。" });
+      });
       var beforeKnownIds = loadKnownRecipeIds(id, cacheOwner);
       var beforeArchived = {};
       state.recipes.forEach(function(r){ beforeArchived[r.id || ("__row" + r.row)] = !!r.archived; });
@@ -1862,17 +1949,30 @@
       return b.score - a.score || recipeNewestFirst(a.recipe, b.recipe);
     }).slice(0, limit || 4);
   }
+  function parseAddedDate(v){
+    var text = String(v || "").trim(); if (!text) return NaN;
+    var m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/);
+    if (!m) { var fallback = Date.parse(text); return isNaN(fallback) ? NaN : fallback; }
+    if (m[7]) return Date.parse(text.replace(" ", "T"));
+    // 舊 naive 日期時間視為 Asia/Taipei（UTC+8）；只有日期視為台北午夜。
+    return Date.UTC(+m[1], +m[2]-1, +m[3], +(m[4]||0)-8, +(m[5]||0), +(m[6]||0));
+  }
+  function localDateKey(ms){
+    var d = new Date(ms); if (isNaN(d)) return "";
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
   function formatAddedDate(v){
-    var m = String(v || "").trim().match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2})(?::\d{2})?)?/);
-    if (m) return m[1] + (m[2] ? " " + (m[2].length === 4 ? "0" : "") + m[2] : "");
-    return String(v || "").trim();
+    var text = String(v || "").trim(), ms = parseAddedDate(text);
+    if (isNaN(ms)) return text;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text; // 舊資料只有日期，不假裝有精確時間
+    var d = new Date(ms);
+    return localDateKey(ms) + " " + String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
   }
   function timeMatch(dateStr, range){
     if (!range) return true;
-    if (range.indexOf("date:") === 0) return String(dateStr || "").slice(0,10) === range.slice(5); // 指定日期：使用日期剛好是那一天
-    var dm = String(dateStr || "").match(/^\d{4}-\d{2}-\d{2}/);
-    var d = dm ? new Date(dm[0] + "T00:00:00") : new Date(dateStr);
-    if (isNaN(d)) return false;
+    var ms = parseAddedDate(dateStr); if (isNaN(ms)) return false;
+    if (range.indexOf("date:") === 0) return localDateKey(ms) === range.slice(5);
+    var d = new Date(localDateKey(ms) + "T00:00:00");
     var now = new Date(); now.setHours(0,0,0,0);
     var day = 86400000;
     if (range === "today") return d.getTime() === now.getTime();
@@ -1894,8 +1994,9 @@
   // 新增排上方：依加入日期時間倒序；同時間（或舊資料只有日期）以 Sheet 列號倒序，
   // 後寫入的列在下方，所以列號大的較新。沒有加入日期的排最後。
   function recipeNewestFirst(a, b){
-    var da = a.addedDate || "", db = b.addedDate || "";
-    if (da !== db) return da < db ? 1 : -1;
+    var ma = parseAddedDate(a.addedDate), mb = parseAddedDate(b.addedDate);
+    if (isNaN(ma) !== isNaN(mb)) return isNaN(ma) ? 1 : -1;
+    if (!isNaN(ma) && ma !== mb) return mb - ma;
     return (b.row || 0) - (a.row || 0);
   }
   function filtered(){
@@ -3462,7 +3563,7 @@
     var counts = {};
     state.recipes.forEach(function(r){
       if (r.archived) return;
-      var d = String(r.addedDate || "").slice(0,10);
+      var d = localDateKey(parseAddedDate(r.addedDate));
       if (/^\d{4}-\d{2}-\d{2}$/.test(d)) counts[d] = (counts[d] || 0) + 1;
     });
     var cur = state.filters.time.filter(function(t){ return t.indexOf("date:") === 0; })[0];
@@ -3839,11 +3940,13 @@
   function ensureCommentsTab(sid, ctx){
     ctx = ctx || authContext(sid);
     var t = ctx.token; if (!t) return Promise.reject(new Error("no token"));
-    return ensureSheetTab(sid, t, "comments", function(){ assertContext(ctx, true); }).then(function(){
-      return readSheetRangeRows(sid, t, "comments", "A", "M", 1, 1, function(){ assertContext(ctx, true); });
+    return assertSchemaWritable(sid, t, "comments", function(){ assertContext(ctx, true); }).then(function(){
+      return ensureSheetTab(sid, t, "comments", function(){ assertContext(ctx, true); });
+    }).then(function(){
+      return readSheetRangeRows(sid, t, "comments", "A", "ZZ", 1, 1, function(){ assertContext(ctx, true); });
     }).then(function(rows){
       var headRow = rows[0] || [];
-      if (headerCellsEqual(headRow, COMMENTS_HEADER)) return;
+      if (["current","custom-tail"].indexOf(classifySchemaHeader("comments", headRow, loadSchemaInfo(sid).version)) !== -1) return;
       if (isBlankRow(headRow)) { assertContext(ctx, true); return sheetWrite("comments!A1:M1", [COMMENTS_HEADER], ctx); } // 整列空白才補寫，不完整／未知表頭不覆寫、pending 保留
       throw new Error("comments header mismatch");
     });
@@ -4437,7 +4540,9 @@
     var me = ctx.identity;
     function readRows(){
       assertContext(ctx, true);
-      return ensureSheetTab(sid, ctx.token, "marks", function(){ assertContext(ctx, true); }).then(function(){
+      return assertSchemaWritable(sid, ctx.token, "marks", function(){ assertContext(ctx, true); }).then(function(){
+        return ensureSheetTab(sid, ctx.token, "marks", function(){ assertContext(ctx, true); });
+      }).then(function(){
         return readSheetRowsPaged(sid, ctx.token, "marks", "A", "C", {
           startRow:1, assertFn:function(){ assertContext(ctx, true); }
         });
@@ -4449,7 +4554,7 @@
       var headRow = values[0] || [];
       var hasData = values.slice(1).some(function(row){ return row.some(function(c){ return String(c || "").trim(); }); });
       if (isBlankRow(headRow) && !hasData) return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx).then(function(){ return { values:[MARKS_HEADER] }; });
-      if (!headerCellsEqual(headRow, MARKS_HEADER)) throw new Error("marks header mismatch");
+      if (["current","custom-tail"].indexOf(classifySchemaHeader("marks", headRow, loadSchemaInfo(sid).version)) === -1) throw new Error("marks header mismatch");
       return data;
     }).then(function(data){
       assertContext(ctx, true);
@@ -4533,7 +4638,7 @@
       return fetchSheetMetadata(sid, ctx.token, assertCtx).then(function(meta){
         if (!meta[tab]) throw new Error("recipes tab missing");
         return Promise.all([
-          readSheetRangeRows(sid, ctx.token, tab, "A", "L", 1, 1, assertCtx),
+          readSheetRangeRows(sid, ctx.token, tab, "A", "P", 1, 1, assertCtx),
           readSheetRowsPaged(sid, ctx.token, tab, "A", "A", { startRow:2, metadata:meta, assertFn:assertCtx }),
           readSheetRowsPaged(sid, ctx.token, tab, "L", "L", { startRow:2, metadata:meta, assertFn:assertCtx })
         ]);
@@ -4563,14 +4668,14 @@
       var keys = Object.keys(q).filter(function(k){ return attempted[k] !== q[k].t; });
       if (!keys.length) return Promise.resolve();
       keys.forEach(function(k){ attempted[k] = q[k].t; });
-      return readArchiveIndex().then(function(index){
+      return assertSchemaWritable(sid, ctx.token, CFG.SHEET_TAB || "recipes", assertCtx).then(readArchiveIndex).then(function(index){
         assertCtx();
         var cls = classifySchemaHeader("recipes", index.header);
         var updates = [], verify = [], blocked = [];
-        if (cls === "unknown" || index.incomplete) {
+        if (cls === "unknown" || cls === "legacy" || index.incomplete) {
           keys.forEach(function(k){ blocked.push({ id:k, t:q[k].t, reason:index.incomplete ? "incomplete" : "header" }); });
         } else {
-          if (cls === "legacy" || cls === "additive") updates.push({ range:(CFG.SHEET_TAB || "recipes") + "!L1", values:[["archived"]] });
+          if (cls === "additive") updates.push({ range:(CFG.SHEET_TAB || "recipes") + "!L1", values:[["archived"]] });
           keys.forEach(function(k){
             var e = q[k];
             if (!k || k.indexOf("__row") === 0) { blocked.push({ id:k, t:e.t, reason:"no-id" }); return; }
@@ -4680,7 +4785,9 @@
     var menuLock = { ctx:ctx, attempted:pending, again:false };
     _menuFlushingBySheet[sid] = menuLock;
     function readMenuRows(){
-      return ensureSheetTab(sid, t, "menu", function(){ if (!contextCurrent(ctx, !!ctx.identity)) throw staleAuthError(); }).then(function(){
+      return assertSchemaWritable(sid, t, "menu", function(){ if (!contextCurrent(ctx, !!ctx.identity)) throw staleAuthError(); }).then(function(){
+        return ensureSheetTab(sid, t, "menu", function(){ if (!contextCurrent(ctx, !!ctx.identity)) throw staleAuthError(); });
+      }).then(function(){
         return readSheetRowsPaged(sid, t, "menu", "A", "E", {
           startRow:1, assertFn:function(){ if (!contextCurrent(ctx, !!ctx.identity)) throw staleAuthError(); }
         });
@@ -4693,7 +4800,7 @@
       if (isBlankRow(headRow) && !menuHasData) {
         return sheetWrite("menu!A1:E1", [MENU_HEADER], ctx).then(function(){ return [MENU_HEADER]; });
       }
-      if (!headerCellsEqual(headRow, MENU_HEADER)) throw new Error("menu header mismatch"); // 表頭不明不覆寫
+      if (["current","custom-tail"].indexOf(classifySchemaHeader("menu", headRow, loadSchemaInfo(sid).version)) === -1) throw new Error("menu header mismatch"); // 表頭不明不覆寫
       return values;
     }).then(function(values){
       if (!contextCurrent(ctx, !!ctx.identity)) throw new Error("sheet changed");
@@ -4886,12 +4993,14 @@
     ctx = ctx || authContext(sheetId());
     var t = ctx.token; if (!t) return Promise.reject(new Error("no token"));
     function assertHist(){ assertContext(ctx, !!ctx.identity); }
-    return ensureSheetTab(ctx.sheetId, t, "menu_history", assertHist).then(function(){
+    return assertSchemaWritable(ctx.sheetId, t, "menu_history", assertHist).then(function(){
+      return ensureSheetTab(ctx.sheetId, t, "menu_history", assertHist);
+    }).then(function(){
       return readSheetRowsPaged(ctx.sheetId, t, "menu_history", "A", "H", { startRow:1, assertFn:assertHist });
     }).then(function(values){
       values = values || [];
       var headRow = values[0] || [];
-      if (headerCellsEqual(headRow, HISTORY_HEADER)) return;
+      if (["current","custom-tail"].indexOf(classifySchemaHeader("menu_history", headRow, loadSchemaInfo(ctx.sheetId).version)) !== -1) return;
       if (headerCellsEqual(headRow, HISTORY_HEADER_OLD)) {
         // 舊 8 欄格式停用自動遷移：分批 PUT 中途失敗會留下新表頭＋舊格式尾段。
         // 保留 pending、不發任何寫入，舊表需獨立備份處置後再切換。
@@ -6444,7 +6553,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v438",
+    var lines=["cookbook filter gap diagnostic v439",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7607,7 +7716,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v438</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v439</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
