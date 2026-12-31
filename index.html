@@ -747,7 +747,7 @@
   // 資料格式 schema v1（機器可讀規格在 repo 根目錄 schema.json，網站／skill／提示詞共用同一份定義）。
   // 版本靠表頭指紋辨識：讀各分頁第一列與已知表頭集合比對，不另設版本分頁。
   // 分類：current＝目前版本；additive＝缺 optional 分頁或只缺尾端欄位（舊版新增型差異，自動補齊）；
-  // legacy＝已知舊表頭（網站寫入時遷移）；unknown＝不符合任何已知版本（異常，不自動修改）。
+  // legacy＝已知舊表頭（不自動遷移）；unknown＝不符合任何已知版本（異常，不自動修改）。
   var SCHEMA_VERSION = 1;
   var SCHEMA_HEADERS = {
     recipes: ["id","title","tags","ingredients","steps","notes","source_name","source_url","added_date","image_url","editor","archived"],
@@ -792,7 +792,7 @@
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方常駐列的「同步」重試（錯誤通知列本身不能點）。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
     { code:"CB-SYNC-500", title:"Google 服務暫時異常", body:"Google 那邊暫時出問題，或回了無法分類的錯誤。已同步過的食譜可以離線看。", action:"稍後再下拉同步；一直失敗時，把下方「你的狀況詳情」截圖或複製給維護者看。", task:"依「你的狀況詳情」判斷是暫時性服務問題還是 Sheet 本身的問題；暫時性問題引導使用者稍後重試，不要改動 Sheet 內容。" },
-    { code:"CB-DATA-001", prompt:true, title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"先抓最新 schema.json（https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json，目前 schema v1），讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）可直接補齊；表頭不符合任何已知版本時先回報實際表頭、不要自動改資料列；不認識的分頁與尾端多出的欄位一律保留。檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。editors 分頁表頭 editor,editor_avatar（一人一列存收錄者頭像）；menu 分頁表頭 recipe_id,added_at,added_by,updated_at,status（網站同步目前菜單用，不要手動改或刪列）。marks 是網站存標記用的分頁（一人一列，表頭 person,marks,updated_at，舊表沒有時網站需要時建立，不要手動改）；comments 是網站存留言用的分頁（一則一列，表頭 id,target_type,target_id,parent_id,author_email,author_name,author_avatar,body,created_at,updated_at,deleted_at,status,client_mutation_id，舊表沒有時網站需要時建立，不要手動改或刪列）；menu_history 是網站存已存菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取並在需要寫入時遷移／建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
+    { code:"CB-DATA-001", prompt:true, title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"先抓最新 schema.json（https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json，目前 schema v1），讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）可直接補齊；表頭不符合任何已知版本時先回報實際表頭、不要自動改資料列；不認識的分頁與尾端多出的欄位一律保留。檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。editors 分頁表頭 editor,editor_avatar（一人一列存收錄者頭像）；menu 分頁表頭 recipe_id,added_at,added_by,updated_at,status（網站同步目前菜單用，不要手動改或刪列）。marks 是網站存標記用的分頁（一人一列，表頭 person,marks,updated_at，舊表沒有時網站需要時建立，不要手動改）；comments 是網站存留言用的分頁（一則一列，表頭 id,target_type,target_id,parent_id,author_email,author_name,author_avatar,body,created_at,updated_at,deleted_at,status,client_mutation_id，舊表沒有時網站需要時建立，不要手動改或刪列）；menu_history 是網站存已存菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取；舊 8 欄格式停止自動遷移與寫入，需獨立備份處置；沒有分頁時才建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
     { code:"CB-DATA-002", prompt:true, title:"資料提醒（重複 id／來源）", body:"表裡有重複的食譜 id，或不同 id 指向同一 canonical 來源。", action:"把下面提示詞複製給你的 agent，請它盤點重複 id 並回報。", task:"分段讀完整個 recipes 分頁（不要只讀前 1000 列），盤點重複 id、總列數與 canonical 來源重複（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址並移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數），列出料理名稱、列號、id 與來源給使用者確認；標題相同只算疑似。未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
     { code:"CB-DATA-003", title:"離線快取存不了", body:"這台裝置的瀏覽器空間不足，這次同步的食譜沒能存成離線快取；資料照常顯示，但離線時可能看不到最新版。", action:"清理瀏覽器空間後再同步；或在設定清除離線快取後再同步一次——注意清除會一併清掉本機菜單、採買勾選、訊息中心與待同步變更，Sheet 已同步資料不受影響。", task:"協助使用者釋放瀏覽器儲存空間（例如清除其他網站資料），或引導他在網站設定清除離線快取後重新同步；不要刪除 Sheet 裡的食譜。" },
     { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單、已存菜單、標記或留言的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history、marks、comments 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
@@ -4893,20 +4893,9 @@
       var headRow = values[0] || [];
       if (headerCellsEqual(headRow, HISTORY_HEADER)) return;
       if (headerCellsEqual(headRow, HISTORY_HEADER_OLD)) {
-        // 舊表遷移：完整分段讀完後逐列去掉 name 欄，分批改寫新 7 欄並清空舊 H 欄；資料列不刪除。
-        var rows = [HISTORY_HEADER.concat([""])];
-        values.slice(1).forEach(function(row){
-          var e = rowToHistory(row);
-          rows.push(e ? historyRowValues(e).concat([""]) : ["","","","","","","",""]);
-        });
-        var idx = 0;
-        function writeChunk(){
-          if (idx >= rows.length) return Promise.resolve();
-          var part = rows.slice(idx, idx + 500), a = idx + 1; idx += part.length;
-          assertHist();
-          return sheetWrite("menu_history!A" + a + ":H" + (a + part.length - 1), part, ctx).then(writeChunk);
-        }
-        return writeChunk();
+        // 舊 8 欄格式停用自動遷移：分批 PUT 中途失敗會留下新表頭＋舊格式尾段。
+        // 保留 pending、不發任何寫入，舊表需獨立備份處置後再切換。
+        throw new Error("menu_history 是舊 8 欄格式，已停止自動遷移與寫入；待同步變更保留在本機，請先備份並獨立處置舊表");
       }
       var hasData = values.slice(1).some(function(row){ return row.some(function(c){ return String(c || "").trim(); }); });
       if (isBlankRow(headRow) && !hasData) return sheetWrite("menu_history!A1:G1", [HISTORY_HEADER], ctx);
@@ -5698,13 +5687,13 @@
       "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
       "11. editor：編輯者名稱，也就是請你寫入這道食譜的人的名字",
       "12. archived：網站封存標記，寫入新食譜時留空，不要填",
-      "另外 menu、menu_history、marks 與 comments 分頁是網站同步菜單、已存菜單、標記與留言用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取並在寫入時遷移。舊表沒有 menu_history 時網站需要時會自己建立。comments 表頭為 id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id，一則留言一列；舊表沒有時網站需要時會自己建立。",
+      "另外 menu、menu_history、marks 與 comments 分頁是網站同步菜單、已存菜單、標記與留言用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取，但停止自動遷移與寫入，需獨立備份處置。舊表沒有 menu_history 時網站需要時會自己建立。comments 表頭為 id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id，一則留言一列；舊表沒有時網站需要時會自己建立。",
       "",
       "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
       "",
       "工作流程：",
       "- 先打開連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜",
-      "- 每次寫入前先抓最新 schema.json（schema v1），讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）就直接補齊並回報，不用先問我；舊版 menu_history 有 name 欄不要手動改，網站會遷移；表頭不符合任何已知版本（改名、調序、缺必填欄）就停下來回報，不要自動修改或刪除資料列；不認識的分頁與尾端多出的欄位一律保留",
+      "- 每次寫入前先抓最新 schema.json（schema v1），讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）就直接補齊並回報，不用先問我；舊版 menu_history 有 name 欄不要手動改，網站已停止自動遷移與寫入，需獨立備份處置；表頭不符合任何已知版本（改名、調序、缺必填欄）就停下來回報，不要自動修改或刪除資料列；不認識的分頁與尾端多出的欄位一律保留",
       "- 查重與冪等：分段讀完整個 recipes 的 id/title/source_url（不要只讀前 1000 列），以 canonical 來源查重（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址，移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數，原始連結仍存 source_url）。canonical 相同就告訴我既有料理、不再 append；只有標題相同是疑似重複，同名不同版本先請我確認、不要一律拒絕。短網址無法解析到最終來源時不要宣稱已查重",
       "- 用新增一列（append）的方式寫入，不要覆蓋或刪除既有資料。append 逾時或結果不明時，先完整讀回查同一個 UUID、再查 canonical 來源：已存在就回報成功且不重送；完整讀回確定不存在才用同 UUID 重試；讀回不完整就回報待確認、不要再 append。Sheets 沒有唯一索引，多 agent 同時查重後 append 不能保證 exactly-once；寫完再掃一次 canonical 來源，若出現重複列只回報列號與 id，不要自動刪除或合併",
       "- 寫完後回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
@@ -6455,7 +6444,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v437",
+    var lines=["cookbook filter gap diagnostic v438",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7618,7 +7607,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v437</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v438</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
