@@ -759,18 +759,24 @@
     recipes: [["id","title","tags","ingredients","steps","notes","source_name","source_url","added_date","image_url","editor"]],
     menu_history: [["content_id","name","recipe_ids","titles","uses","created_at","updated_at","status"]]
   };
+  function headerCellsEqual(got, want){
+    if (!got || !want || got.length !== want.length) return false;
+    for (var i = 0; i < want.length; i++)
+      if (String(got[i] == null ? "" : got[i]).trim() !== want[i]) return false;
+    return true;
+  }
   function classifySchemaHeader(tab, headerRow){
     var want = SCHEMA_HEADERS[tab];
     if (!want) return "unknown";
     var got = (headerRow || []).map(function(c){ return String(c == null ? "" : c).trim(); });
     while (got.length && got[got.length - 1] === "") got.pop();
     if (!got.length) return tab === "recipes" ? "unknown" : "additive"; // 缺 optional 分頁／空表頭：需要時自動建立
-    var joined = got.join(",");
-    if (joined === want.join(",")) return "current";
+    // 逐格比對（issue #7）：整串欄名塞在 A1 一格不是合法表頭，不可 join 後誤判。
+    if (headerCellsEqual(got, want)) return "current";
     var legacy = SCHEMA_LEGACY_HEADERS[tab] || [];
-    for (var i = 0; i < legacy.length; i++) if (joined === legacy[i].join(",")) return "legacy";
+    for (var i = 0; i < legacy.length; i++) if (headerCellsEqual(got, legacy[i])) return "legacy";
     var optionalTail = tab === "recipes" ? 1 : 0; // v1 只有 recipes.archived 是選填尾欄；缺更多欄位視為異常
-    if (got.length < want.length && got.length >= want.length - optionalTail && want.slice(0, got.length).join(",") === joined) return "additive";
+    if (got.length < want.length && got.length >= want.length - optionalTail && headerCellsEqual(got, want.slice(0, got.length))) return "additive";
     return "unknown";
   }
   // 系統訊息通知列三型態：常駐不能關閉（限一條，只有離線快取狀態）、
@@ -1292,14 +1298,17 @@
   }
 
 
+  function cellText(v){ return v == null ? "" : String(v); }
   function rowsToRecipes(values){
     // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor（頭像存在 editors 分頁）
-    return (values||[]).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r && x.r[1]; }).map(function(x){ var r=x.r;
+    // 讀端型別防禦（issue #8）：Sheets 可能回數字／布林，一筆異常不可讓整批解析拋錯。
+    return (values||[]).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r && cellText(x.r[1]).trim(); }).map(function(x){ var r=x.r;
       return {
-        id: r[0]||"", title: r[1]||"",
-        tags: (r[2]||"").split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
-        ingredients: r[3]||"", steps: r[4]||"", notes: r[5]||"",
-        sourceName: r[6]||"", sourceUrl: r[7]||"", addedDate: r[8]||"", imageUrl: r[9]||"", editor: r[10]||"", archived: /^(true|1|yes)$/i.test((r[11]||"").trim()), row: x.row
+        id: cellText(r[0]), title: cellText(r[1]),
+        tags: cellText(r[2]).split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
+        ingredients: cellText(r[3]), steps: cellText(r[4]), notes: cellText(r[5]),
+        sourceName: cellText(r[6]), sourceUrl: cellText(r[7]), addedDate: cellText(r[8]), imageUrl: cellText(r[9]), editor: cellText(r[10]),
+        archived: r[11] === true || /^(true|1|yes)$/i.test(cellText(r[11]).trim()), row: x.row
       };
     });
   }
@@ -1507,9 +1516,10 @@
       var cacheOwner = readCtx.identity; // 只認讀取交易捕獲的已驗證身分，不回退舊 session
       var byTab = mapBatchRanges(data._rangeSet, data.valueRanges || []);
       var allRows = byTab.recipes || [];
-      var header = (allRows[0] || []).join(",");
+      var headerRow = allRows[0] || [];
+      var header = headerRow.join(",");
       var notices = [];
-      if (classifySchemaHeader("recipes", (header ? header.split(",") : [])) === "unknown")
+      if (classifySchemaHeader("recipes", headerRow) === "unknown")
         notices.push({ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）") });
       if (allRows.length > 1001)
         notices.push({ code:"CB-DATA-002", short:"食譜超過 1000 道，目前只顯示前 1000 道", detail:"食譜超過 1000 道，目前只顯示前 1000 道（共 " + (allRows.length - 1) + " 列）。" });
@@ -3532,9 +3542,9 @@
         if (!data) return null;
         var values = data.values || [];
         if (start === 1) {
-          var head = (values[0] || []).join(",");
-          if (!head && values.length <= 1) return [];
-          if (head !== COMMENTS_HEADER.join(",")) throw new Error("comments header mismatch");
+          var headRow = values[0] || [];
+          if ((!headRow.length || !String(headRow[0] || "").trim()) && values.length <= 1) return [];
+          if (!headerCellsEqual(headRow, COMMENTS_HEADER)) throw new Error("comments header mismatch");
           values = values.slice(1);
         }
         values.forEach(function(row, i){
@@ -3601,9 +3611,9 @@
       encodeURIComponent("comments!A1:M1"), { headers:{ "Authorization":"Bearer " + t } })
     .then(function(res){
       if (res.ok) return res.json().then(function(d){
-        var head = ((d.values || [])[0] || []).join(",");
-        if (head === COMMENTS_HEADER.join(",")) return;
-        if (!head) { assertContext(ctx, true); return sheetWrite("comments!A1:M1", [COMMENTS_HEADER], ctx); }
+        var headRow = ((d.values || [])[0]) || [];
+        if (headerCellsEqual(headRow, COMMENTS_HEADER)) return;
+        if (!headRow.length || !String(headRow[0] || "").trim()) { assertContext(ctx, true); return sheetWrite("comments!A1:M1", [COMMENTS_HEADER], ctx); }
         throw new Error("comments header mismatch");
       });
       if (res.status !== 400) throw new Error("HTTP " + res.status);
@@ -4220,9 +4230,9 @@
     }).then(function(data){
       assertContext(ctx, true);
       var values = data.values || [];
-      var head = (values[0] || []).join(",");
-      if (!head && values.length <= 1) return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx).then(function(){ return { values:[MARKS_HEADER] }; });
-      if (head !== MARKS_HEADER.join(",")) throw new Error("marks header mismatch");
+      var headRow = values[0] || [];
+      if ((!headRow.length || !String(headRow[0] || "").trim()) && values.length <= 1) return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx).then(function(){ return { values:[MARKS_HEADER] }; });
+      if (!headerCellsEqual(headRow, MARKS_HEADER)) throw new Error("marks header mismatch");
       return data;
     }).then(function(data){
       assertContext(ctx, true);
@@ -4412,17 +4422,21 @@
     archiveLock.promise = promise;
     return promise;
   }
+  var _archiveToastSeq = {};
   function setArchived(r, val, labelOverride){
     r.archived = val; render();
     if (sheetId() && identity()) saveCache(sheetId(), state.recipes, state.editors, identity());
     var label = labelOverride || (val ? "已封存" : "已取消封存");
     var queuedSid = sheetId();
+    var toastKey = queuedSid + "|" + archiveQueueId(r);
+    var toastSeq = (_archiveToastSeq[toastKey] = (_archiveToastSeq[toastKey] || 0) + 1);
     var queuedAt = queueArchive(r, val); // 先進佇列，所有入口共用 per-Sheet writer
     if (!token() || navigator.onLine === false) {
       toast(label + "但離線中，請同步資料");
       return;
     }
     flushPendingArchive(queuedSid, { quietSuccess:true }).then(function(result){
+      if (_archiveToastSeq[toastKey] !== toastSeq) return; // 已有更新封存意圖，舊 callback 不提示舊標籤（issue #15）
       if (queuedSid !== sheetId()) return; // 完成提示綁原 Sheet，切表後不以新表 queue 誤報
       var q = loadPendingArchive(queuedSid), e = q[archiveQueueId(r)];
       if (e && e.t !== queuedAt) return; // 已有更新意圖，writer 已接著處理並會回報結果
@@ -4470,11 +4484,11 @@
     }
     readMenuRows().then(function(values){
       if (!contextCurrent(ctx, !!ctx.identity)) throw new Error("sheet changed");
-      var head = (values[0] || []).join(",");
-      if (!head && values.length <= 1) {
+      var headRow = values[0] || [];
+      if ((!headRow.length || !String(headRow[0] || "").trim()) && values.length <= 1) {
         return sheetWrite("menu!A1:E1", [MENU_HEADER], ctx).then(function(){ return [MENU_HEADER]; });
       }
-      if (head !== MENU_HEADER.join(",")) throw new Error("menu header mismatch"); // 表頭不明不覆寫
+      if (!headerCellsEqual(headRow, MENU_HEADER)) throw new Error("menu header mismatch"); // 表頭不明不覆寫
       return values;
     }).then(function(values){
       if (!contextCurrent(ctx, !!ctx.identity)) throw new Error("sheet changed");
@@ -4519,7 +4533,13 @@
         }).then(function(res){ if (!res.ok) throw new Error("HTTP " + res.status); }));
       }
       if (appends.length) jobs.push(sheetAppend("menu!A:E", appends, ctx));
-      return Promise.all(jobs).then(function(){ return { doneIds: doneIds, blockedIds: blockedIds, meta: meta, adopted: adopted }; });
+      // issue #5：batchUpdate 與 append 是同一交易的 sibling jobs；任一先失敗也必須等全部 settle
+      // 才進 catch 釋放 per-Sheet 鎖，否則新版寫入會與仍在飛的舊 job 競爭、舊值後到覆蓋。
+      return Promise.allSettled(jobs).then(function(results){
+        var failed = results.filter(function(x){ return x.status === "rejected"; })[0];
+        if (failed) throw failed.reason;
+        return { doneIds: doneIds, blockedIds: blockedIds, meta: meta, adopted: adopted };
+      });
     }).then(function(result){
       if (_menuFlushingBySheet[sid] === menuLock) delete _menuFlushingBySheet[sid];
       if (!contextCurrent(ctx, !!ctx.identity)) {
@@ -4664,9 +4684,9 @@
     .then(function(res){
       if (res.ok) return res.json().then(function(d){
         var values = d.values || [];
-        var head = (values[0]||[]).join(",");
-        if (head === HISTORY_HEADER.join(",")) return;
-        if (head === HISTORY_HEADER_OLD.join(",")) {
+        var headRow = values[0] || [];
+        if (headerCellsEqual(headRow, HISTORY_HEADER)) return;
+        if (headerCellsEqual(headRow, HISTORY_HEADER_OLD)) {
           // 舊表遷移：逐列去掉 name 欄改寫成新 7 欄，並清空舊 H 欄；資料列不刪除。
           var rows = [HISTORY_HEADER.concat([""])];
           values.slice(1).forEach(function(row){
@@ -4675,7 +4695,7 @@
           });
           return sheetWrite("menu_history!A1:H" + rows.length, rows);
         }
-        if (!head && values.length <= 1) return sheetWrite("menu_history!A1:G1", [HISTORY_HEADER]);
+        if ((!headRow.length || !String(headRow[0] || "").trim()) && values.length <= 1) return sheetWrite("menu_history!A1:G1", [HISTORY_HEADER]);
         // 表頭不明時不覆寫資料，避免把既有歷史寫壞；交給寫入失敗通知處理。
         throw new Error("menu_history header mismatch");
       });
@@ -4723,7 +4743,10 @@
         });
         e.uses = mergedUses;
       });
-      return Promise.all(jobs);
+      return Promise.allSettled(jobs).then(function(results){
+        var failed = results.filter(function(x){ return x.status === "rejected"; })[0];
+        if (failed) throw failed.reason;
+      });
     }).then(function(){
       _historyFlushing = false;
       var list = loadHistory();
@@ -5325,8 +5348,9 @@
       return res.json();
     }).then(function(data){
       if (!data || !readContextCurrent(readCtx)) { state.validating = false; reconcileStaleRead(readCtx); return; }
-      var header = (((data.values || [])[0]) || []).join(",");
-      if (classifySchemaHeader("recipes", (header ? header.split(",") : [])) === "unknown")
+      var headerRow = ((data.values || [])[0]) || [];
+      var header = headerRow.join(",");
+      if (classifySchemaHeader("recipes", headerRow) === "unknown")
         throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
       state.recipes = []; state.editors = {}; state.tags = []; state.query = "";
@@ -6228,7 +6252,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v435",
+    var lines=["cookbook filter gap diagnostic v436",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7391,7 +7415,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v435</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v436</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
