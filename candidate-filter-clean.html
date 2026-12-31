@@ -5844,6 +5844,9 @@
     } else {
       fpEnterInner("render-restore");
     }
+    /* 新 baseline 同步退出還原值：否則 s 未變時 fpExitInner 還原舊
+       fpInnerEntryK，面板內容跳回頂部（issue #14 交接回歸）。 */
+    fpInnerEntryK=fpInnerK;
     fpPrevY=eff; fpPrevRaw=y; fpMinEff=Math.min(eff,fpAnchorA);
     fpRenderScrollGuardUntil=performance.now()+160;
     fpDiag("render-restore-inner",{cg:Math.round(cg),s:Math.round(s),y:Math.round(y)});
@@ -6321,6 +6324,7 @@
       /* touchcancel 不算放手：不 arm settle */
     },{passive:true});
     document.addEventListener("pointerdown",function(e){
+      fpRenderScrollGuardUntil=0; /* 新手勢開始：解除 render guard，不吞使用者捲動 */
       var isPrimaryTouch=e.pointerType==="touch"&&e.isPrimary===true;
       var isNewPrimaryTouch=isPrimaryTouch&&!fpActiveTouch;
       if (isNewPrimaryTouch) fpActiveTouch=true;
@@ -6346,6 +6350,7 @@
       fpSchedulePrearm();
     },{passive:true});
     window.addEventListener("wheel",function(e){
+      fpRenderScrollGuardUntil=0; /* 新手勢開始：解除 render guard */
       if (_fp.phase!=="open") return;
       if (fpSettleAnim) fpCancelSettle(true);
       fpSettleArmed=true; fpScheduleSettleCheck();
@@ -6358,6 +6363,7 @@
       var scrollKey=["ArrowDown","ArrowUp","PageDown","PageUp"," ","Home","End"].indexOf(e.key)>=0;
       var editable=e.target&&e.target.closest&&e.target.closest("button,input,textarea,select,[contenteditable]");
       if (!scrollKey||editable) return;
+      fpRenderScrollGuardUntil=0; /* 新手勢開始：解除 render guard */
       if (fpSettleAnim) fpCancelSettle(true);
       fpSettleArmed=true; fpScheduleSettleCheck();
       if (fpInnerMode) fpExitInner(null,"keydown");
@@ -8491,6 +8497,18 @@ if (new URLSearchParams(location.search).has("selftest")) {
         taiChip.click(); await wait(250);
         check("inner-midpage-preserved-cancel",st().innerMode===true&&Math.abs(mask.scrollTop-113)<2&&getComputedStyle(mask).overflowY==="auto"&&Math.abs(window.scrollY-yMid)<2&&!taiChip.classList.contains("on"),
           "mask="+mask.scrollTop+" overflow="+getComputedStyle(mask).overflowY+" y="+window.scrollY);
+
+        // 交接回歸（issue #14）：非零內捲選取／取消後點面板外，
+        // 內容位置不跳回頂部；再回內捲仍在原位移
+        var kBeforeExit=st().innerK;
+        document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
+        await wait(80);
+        check("inner-exit-after-render-no-jump",st().innerMode===false&&Math.abs(st().innerK-kBeforeExit)<2,
+          "innerK="+st().innerK+" kBefore="+kBeforeExit+" transform="+sheet.style.transform);
+        mask.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
+        await wait(80);
+        check("inner-reenter-after-render-same-offset",st().innerMode===true&&Math.abs(mask.scrollTop-113)<2&&getComputedStyle(mask).overflowY==="auto",
+          "mask="+mask.scrollTop+" overflow="+getComputedStyle(mask).overflowY);
 
         // settle 中途 render：淡出半程後放手，render 不應卡住
         document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
