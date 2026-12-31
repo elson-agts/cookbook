@@ -925,7 +925,7 @@
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
     { code:"CB-SYNC-500", title:"Google 服務暫時異常", body:"Google 那邊暫時出問題，或回了無法分類的錯誤。已同步過的食譜可以離線看。", action:"稍後再下拉同步；一直失敗時，把下方「你的狀況詳情」截圖或複製給維護者看。", task:"依「你的狀況詳情」判斷是暫時性服務問題還是 Sheet 本身的問題；暫時性問題引導使用者稍後重試，不要改動 Sheet 內容。" },
     { code:"CB-DATA-001", prompt:true, title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"先抓最新 schema.json（https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json，schema v2 / contract 2.0.0）與導入文件 https://github.com/elson-agts/cookbook/blob/main/docs/agent-onboarding.md，先讀 _cookbook_meta 再逐格比對各分頁表頭。meta 缺失或 v1：不要自行遷移或切版，先回報需備份遷移；meta 損壞、契約不支援或版本較新：整體停寫。v2 表頭：_cookbook_meta=key,value；recipes=id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived,source_platform,source_author_id,source_author_name,contributor_id；contributors=contributor_id,display_name,avatar,updated_at；menu=recipe_id,added_at,added_by,updated_at,status；menu_history=content_id,recipe_ids,titles,uses,created_at,updated_at,status（舊 8 欄停止自動遷移與寫入，需獨立備份處置）；marks=person_id,target_type,target_id,reaction,on,updated_at（一列一反應）；comments=id,target_type,target_id,parent_id,author_email,author_name,author_avatar,body,created_at,updated_at,deleted_at,status,client_mutation_id；editors 為 v1 legacy 備份。已知欄位完整加自訂尾欄只寫已知範圍並保留尾欄；缺必填、重排、重名、legacy 或新表頭混入舊格式列就停寫並回報實際表頭，不要自動改資料列；不認識的分頁與尾欄一律保留。只在使用者同意下修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完讀回驗證並回報改了什麼。" },
-    { code:"CB-DATA-002", prompt:true, title:"資料提醒（重複 id／來源）", body:"表裡有重複的食譜 id，或不同 id 指向同一 canonical 來源。", action:"把下面提示詞複製給你的 agent，請它盤點重複 id 並回報。", task:"分段讀完整個 recipes 分頁（不要只讀前 1000 列），盤點重複 id、總列數與 canonical 來源重複（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址並移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數），列出料理名稱、列號、id 與來源給使用者確認；標題相同只算疑似。未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
+    { code:"CB-DATA-002", prompt:true, title:"資料提醒（缺 id／重複 id／來源）", body:"表裡有食譜缺 id、重複的食譜 id，或不同 id 指向同一 canonical 來源。缺 id 的食譜只能查看，無法加入菜單、封存、標記或留言。", action:"把下面提示詞複製給你的 agent，請它盤點缺 id 與重複 id 並回報。", task:"分段讀完整個 recipes 分頁（不要只讀前 1000 列），盤點缺 id（有標題但 id 空白）、重複 id、總列數與 canonical 來源重複（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址並移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數），列出料理名稱、列號、id 與來源給使用者確認；標題相同只算疑似。未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
     { code:"CB-DATA-003", title:"離線快取存不了", body:"這台裝置的瀏覽器空間不足，這次同步的食譜沒能存成離線快取；資料照常顯示，但離線時可能看不到最新版。", action:"清理瀏覽器空間後再同步；或在設定清除離線快取後再同步一次——注意清除會一併清掉本機菜單、採買勾選、訊息中心與待同步變更，Sheet 已同步資料不受影響。", task:"協助使用者釋放瀏覽器儲存空間（例如清除其他網站資料），或引導他在網站設定清除離線快取後重新同步；不要刪除 Sheet 裡的食譜。" },
     { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單、已存菜單、標記或留言的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history、marks、comments 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
     { code:"CB-CONFIG-001", maintainerPrompt:true, title:"網站設定未完成", body:"這個網站的登入或檔案選擇器設定不完整（例如缺少 Client ID 或 API 金鑰），不是你的食譜資料有問題。", action:"這不是你能處理的問題，也不是你的 agent 能修的。請聯絡分享這個網站給你的人，把代碼 CB-CONFIG-001 告訴他，請他轉交網站維護者。", task:"檢查 cookbook 網站 config.js 的 GOOGLE_CLIENT_ID、GOOGLE_API_KEY、GOOGLE_PROJECT_NUMBER 是否齊全且與 Google Cloud 專案一致；不要把任何密鑰寫進公開 repo。" }
@@ -1459,12 +1459,15 @@
 
 
   function cellText(v){ return v == null ? "" : String(v); }
+  // 缺 id 列（issue #8）：保留顯示供查看，但不得成為任何寫入對象；不自動補 id、不刪列。
+  function hasUsableId(id){ return !!String(id == null ? "" : id).trim(); }
+  function missingIdToast(){ toast("這道食譜缺 id，只能查看；請在 Sheet 補上唯一 id 後重新同步"); }
   function rowsToRecipes(values){
     // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor（頭像存在 editors 分頁）
     // 讀端型別防禦（issue #8）：Sheets 可能回數字／布林，一筆異常不可讓整批解析拋錯。
     return (values||[]).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r && cellText(x.r[1]).trim(); }).map(function(x){ var r=x.r;
       return {
-        id: cellText(r[0]), title: cellText(r[1]),
+        id: cellText(r[0]).trim(), title: cellText(r[1]),
         tags: cellText(r[2]).split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
         ingredients: cellText(r[3]), steps: cellText(r[4]), notes: cellText(r[5]),
         sourceName: cellText(r[6]), sourceUrl: cellText(r[7]), addedDate: cellText(r[8]), imageUrl: cellText(r[9]), editor: cellText(r[10]),
@@ -1825,9 +1828,13 @@
       state.recipes.forEach(function(r){
         if (r.id && seenIds[r.id]) dup = true; seenIds[r.id] = true;
         var sk = canonicalSourceKey(r.sourceUrl);
-        if (sk && seenSources[sk] && seenSources[sk] !== r.id) dupSource = true;
-        if (sk && !seenSources[sk]) seenSources[sk] = r.id;
+        if (sk && r.id && seenSources[sk] && seenSources[sk] !== r.id) dupSource = true;
+        if (sk && r.id && !seenSources[sk]) seenSources[sk] = r.id;
       });
+      var missingId = state.recipes.filter(function(r){ return !hasUsableId(r.id); });
+      if (missingId.length) notices.push({ code:"CB-DATA-002",
+        short:"有 " + missingId.length + " 道食譜缺 id，只能查看",
+        detail:"recipes 第 " + missingId.slice(0, 10).map(function(r){ return r.row + " 列〈" + r.title + "〉"; }).join("、") + (missingId.length > 10 ? " 等共 " + missingId.length + " 道" : "") + "缺 id：只能查看，無法加入菜單、封存、標記或留言，其他食譜不受影響。網站不會自動補 id 或刪列；請在 Sheet 的 recipes 分頁為這些列補上唯一 id 後重新同步，或用協助頁提示詞請 agent 盤點後經你同意再補。" });
       if (dup) notices.push({ code:"CB-DATA-002", short:"有重複的食譜，詳情可能開到另一道", detail:"有重複的食譜 id，詳情可能開到另一道。" });
       if (dupSource) notices.push({ code:"CB-DATA-002", short:"有疑似重複來源的食譜", detail:"有不同 id 的食譜指向同一 canonical 來源（平台貼文／影片 ID 相同，或規格化網址相同）；未自動刪除或合併，請確認是否為重複收錄。" });
       if (Object.prototype.hasOwnProperty.call(byTab, "editors")) {
@@ -1865,7 +1872,7 @@
         }
       });
       if (pendingChanged) savePendingMenu(pendingBeforeWrite, id);
-      var mergedMenu = Object.keys(meta).filter(function(mid){ return meta[mid].status !== "removed"; })
+      var mergedMenu = Object.keys(meta).filter(function(mid){ return hasUsableId(mid) && meta[mid].status !== "removed"; })
         .sort(function(a,b){ return (meta[a].t||"") < (meta[b].t||"") ? 1 : -1; }); // 加入菜單倒序：最新加入排最上方
       var beforeMenu = loadMenu();
       if (beforeMenu.length !== mergedMenu.length || beforeMenu.some(function(mid){ return mergedMenu.indexOf(mid) === -1; })) clearMenuUndo();
@@ -2638,7 +2645,7 @@
     if (!sheetId()) return;
     meta = meta || loadMenuMeta();
     var q = loadPendingMenu();
-    ids.forEach(function(id){ if (meta[id]) q[id] = { t: meta[id].t || "", status: meta[id].status || "active" }; });
+    ids.forEach(function(id){ if (hasUsableId(id) && meta[id]) q[id] = { t: meta[id].t || "", status: meta[id].status || "active" }; });
     savePendingMenu(q);
   }
   // 菜單復原：只存記憶體、不設時限。菜單頁刪料理／清空前把當下菜單快照推入堆疊，
@@ -2657,7 +2664,7 @@
     var current = loadMenu(), meta = loadMenuMeta(), base = Date.now();
     // 復原的菜依原順序給遞減時間戳（菜單倒序、最新在上）：同步合併以時間倒序排，
     // 順序才不會被打亂，且比刪除的時間新，遠端合併時復原結果勝出。
-    target.forEach(function(id, i){ meta[id] = { t: new Date(base + target.length - i).toISOString(), status: "active" }; });
+    target.forEach(function(id, i){ if (!hasUsableId(id)) return; meta[id] = { t: new Date(base + target.length - i).toISOString(), status: "active" }; });
     current.forEach(function(id, i){
       if (target.indexOf(id) === -1) meta[id] = { t: new Date(base + target.length + i).toISOString(), status: "removed" };
     });
@@ -2688,7 +2695,7 @@
   function hasArchiveUndo(){ return archiveUndoStack.length > 0 && archiveUndoSheet === sheetId(); }
   function pushArchiveUndo(r){
     if (archiveUndoSheet !== sheetId()) { archiveUndoStack = []; archiveUndoSheet = sheetId(); }
-    archiveUndoStack.push(r.id || ("__row" + r.row));
+    if (hasUsableId(r.id)) archiveUndoStack.push(r.id);
   }
   function undoArchive(){
     if (!hasArchiveUndo()) return false;
@@ -2704,7 +2711,7 @@
   function hasUnarchiveUndo(){ return unarchiveUndoStack.length > 0 && unarchiveUndoSheet === sheetId(); }
   function pushUnarchiveUndo(r){
     if (unarchiveUndoSheet !== sheetId()) { unarchiveUndoStack = []; unarchiveUndoSheet = sheetId(); }
-    unarchiveUndoStack.push(r.id || ("__row" + r.row));
+    if (hasUsableId(r.id)) unarchiveUndoStack.push(r.id);
   }
   function undoUnarchive(){
     if (!hasUnarchiveUndo()) return false;
@@ -2739,6 +2746,15 @@
   var MENU_BOOK_ICON = btnIcon('<path d="M4 4v16"/><path d="M8 4h9a3 3 0 0 1 3 3v13H8z"/><line x1="12" y1="10" x2="16" y2="10"/><line x1="12" y1="14" x2="16" y2="14"/>');
   var LOGOUT_ICON = btnIcon('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>');
   function setMenuItem(id, active, keepUndo){
+    if (!hasUsableId(id)) {
+      if (!active) { // 舊版誤入菜單的空 id：只清本機，不寫 menu 分頁
+        var m0 = loadMenu().filter(function(x){ return hasUsableId(x); });
+        var meta0 = loadMenuMeta(); Object.keys(meta0).forEach(function(k){ if (!hasUsableId(k)) delete meta0[k]; });
+        var q0 = loadPendingMenu(); Object.keys(q0).forEach(function(k){ if (!hasUsableId(k)) delete q0[k]; });
+        saveMenuMeta(meta0); savePendingMenu(q0); saveMenu(m0); return m0;
+      }
+      missingIdToast(); return loadMenu();
+    }
     if (!keepUndo) { clearMenuUndo(); clearHistoryUndo(); clearArchiveUndo(); clearUnarchiveUndo(); }
     var meta = loadMenuMeta();
     meta[id] = { t: new Date().toISOString(), status: active ? "active" : "removed" };
@@ -3008,6 +3024,7 @@
     var out = emptyPersonMarks();
     if (!v || typeof v !== "object") return out;
     Object.keys(v.recipes || {}).forEach(function(id){
+      if (!hasUsableId(id)) return; // 缺 id 的舊標記不保留、不寫回
       var src = v.recipes[id] || {}, dst = {};
       MARK_DEFS.forEach(function(m){ var e = src[m.key]; if (e && e.t) dst[m.key] = { on: !!e.on, t: String(e.t) }; });
       if (Object.keys(dst).length) out.recipes[id] = dst;
@@ -3084,6 +3101,7 @@
     return false;
   }
   function toggleRecipeMark(recipeId, key){
+    if (!hasUsableId(recipeId)) { missingIdToast(); return; }
     if (!requireIdentity()) return;
     var me = identity(), d = loadMarks();
     d.people[me] = d.people[me] || emptyPersonMarks(); if (ownProfile()) d.people[me].profile = ownProfile();
@@ -3860,6 +3878,7 @@
       e.stopPropagation();
       if (card._swipeSuppress) { card._swipeSuppress = false; return; }
       if (card._swipeOpen) { card._swipeClose(); return; }
+      if (!hasUsableId(r.id)) { missingIdToast(); return; }
       if (loadMenu().indexOf(r.id) === -1) {
         if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; }
         var menu = setMenuItem(r.id, true);
@@ -4259,6 +4278,7 @@
     function submit(){
       var body = input.value.trim();
       if (!body) return;
+      if (!hasUsableId(targetId)) { missingIdToast(); return; }
       var me = identity(), prof = ownProfile() || {};
       if (!me) {
         if (token()) { var gen0 = authGeneration; fetchIdentity().then(function(ok){ if (ok && gen0 === authGeneration && identity()) submit(); else toast("還沒取得登入身分，請稍後再試"); }); }
@@ -4620,6 +4640,7 @@
     }, true);
   }
   function openCommentsPage(targetType, targetId, title){
+    if (!hasUsableId(targetId)) { missingIdToast(); return; }
     if (state.view === "comments" && state.commentTargetType === targetType && state.commentTargetId === targetId) return;
     state.commentFrom = state.view === "comments" ? (state.commentFrom || "list") : state.view;
     state.commentTargetType = targetType; state.commentTargetId = targetId; state.commentTitle = title || "";
@@ -4693,7 +4714,7 @@
       if (!rows.length) { appends.push(vals); return; }
       rows.forEach(function(r){ if (r.on !== !!e.on || r.t !== e.t) updates.push({ range:"marks!A"+r.rowNum+":F"+r.rowNum, values:[vals] }); });
     }
-    Object.keys(person.recipes || {}).forEach(function(id){
+    Object.keys(person.recipes || {}).forEach(function(id){ if (!hasUsableId(id)) return;
       MARK_DEFS.forEach(function(m){ var e = person.recipes[id][m.key]; if (e && e.t) plan("recipe",id,m.key,e); });
     });
     Object.keys(person.saved || {}).forEach(function(id){ var e = person.saved[id]; if (e && e.t) plan("saved_menu",id,"like",e); });
@@ -4814,6 +4835,7 @@
   }
   function archiveQueueId(r){ return r.id || ("__row" + r.row); }
   function queueArchive(r, val){
+    if (!hasUsableId(r.id)) return "";
     var q = loadPendingArchive();
     var t = new Date().toISOString();
     // row 只保留舊資料相容資訊，遠端定位永遠不使用它（issue #15）；無 stable id 的項目會被 writer 阻擋保留。
@@ -4957,6 +4979,7 @@
   }
   var _archiveToastSeq = {};
   function setArchived(r, val, labelOverride){
+    if (!hasUsableId(r.id)) { missingIdToast(); return; }
     r.archived = val; render();
     if (sheetId() && identity()) saveCache(sheetId(), state.recipes, state.editors, identity());
     var label = labelOverride || (val ? "已封存" : "已取消封存");
@@ -4993,6 +5016,8 @@
       return;
     }
     var pending = loadPendingMenu(sid);
+    Object.keys(pending).forEach(function(id){ if (!hasUsableId(id)) delete pending[id]; }); // 空 id 待寫不進 menu 分頁
+    savePendingMenu(pending, sid);
     if (!Object.keys(pending).length) return;
     var t = token(); if (!t || navigator.onLine === false) return; // 待寫佇列保留，下次同步再沖
     var ctx = authContext(sid); // 後續建表、表頭與 append 全部綁 captured sid/token，不重新讀目前 Sheet
@@ -5352,7 +5377,7 @@
   }
   function openSaveMenuDialog(){
     var ids = loadMenu();
-    var recipes = ids.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
+    var recipes = ids.filter(hasUsableId).map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0]; }).filter(Boolean);
     if (!recipes.length) { toast("菜單是空的"); return; }
     var contentId = menuContentId(recipes.map(function(r){ return r.id; }));
     var existing = activeHistory().filter(function(e){ return e.id === contentId; })[0] || null;
@@ -6780,7 +6805,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v444",
+    var lines=["cookbook filter gap diagnostic v445",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7944,7 +7969,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v444</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v445</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8301,6 +8326,7 @@
       function refreshMenuBtn(){ var inMenu = loadMenu().indexOf(r.id) !== -1; menuBtn.innerHTML = (inMenu ? (r.archived ? MINUS_ICON + "移出菜單" : CHECK_ICON + "已在菜單") : PLUS_ICON + "加入菜單"); }
       refreshMenuBtn();
       menuBtn.addEventListener("click", function(){
+        if (!hasUsableId(r.id)) { missingIdToast(); return; }
         var menu = loadMenu(), i = menu.indexOf(r.id);
         if (i === -1) { if (r.archived) { toast("這道料理已封存，無法加入菜單"); return; } menu = setMenuItem(r.id, true); toast("已加入菜單（共 " + menu.length + " 道）" + menuPendingNote(), { inboxTarget:{ type:"menu", id:r.id } }); }
         else { setMenuItem(r.id, false); toast("已從菜單移除" + menuPendingNote()); }
