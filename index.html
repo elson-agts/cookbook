@@ -872,7 +872,9 @@
       var cell = function(n){ return String((row || [])[n] == null ? "" : row[n]).trim(); };
       var mixed = false;
       if (tab === "menu_history")
-        mixed = /^(active|deleted)$/i.test(cell(7)) && jsonCellKind(cell(1)) !== "array" && jsonCellKind(cell(2)) === "array";
+        // 舊 8 欄：C recipe_ids 逗號字串、D titles／E uses 兩格 JSON 陣列（同 rowToHistory）；
+        // H status 可空白（預設 active），不強制。正常新列 D uses 陣列、E created_at 非陣列，不誤擋。
+        mixed = isJsonArrCell(cell(3)) && isJsonArrCell(cell(4));
       else if (tab === "marks" && (version || 1) >= 2)
         mixed = jsonCellKind(cell(1)) === "object" || (/^[^@\s]+@[^@\s]+$/.test(cell(0)) && !cell(3) && !!cell(2));
       else if (tab === "marks")
@@ -6773,7 +6775,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v442",
+    var lines=["cookbook filter gap diagnostic v443",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7937,7 +7939,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v442</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v443</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
