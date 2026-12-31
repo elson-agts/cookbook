@@ -557,7 +557,7 @@
     session: "recipeApp.session",
     verifiedToken: "recipeApp.verifiedToken"
   };
-  var state = { recipes: [], editors: {}, contributors: {}, schemaVersion: 1, schemaReadOnly: "", query: "", tags: [], view: "list", currentId: null, error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:[], mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
+  var state = { recipes: [], editors: {}, contributors: {}, schemaVersion: 1, schemaReadOnly: "", query: "", tags: [], view: "list", currentId: null, currentLocalKey: "", error: "", loading: false, fromCache: false, needsPick: false, justLoggedIn: false, introPath: "personal", showCount: 30, syncFailed: false, issueCode: "", issueDetail: "", issueShort: "", noticeCode: "", noticeDetail: "", notices: [], writeFailed: false, dismissedNotify: {}, helpCode: "", helpFrom: "list", devSaved: null, reqSeq: 0, filters: { editor:[], platform:"", channel:"", time:[], mark:[] }, advOpen: false, sourceView: "platform", platformExplicit: false, randomId: "", randomTag: "", devUnlocked: false, devTaps: 0, devScenario: "", devEditableNotify: false, devLongText: "", pickFail: "", pickFailCode: "", pickFailDetail: "", validating: false, historyFilter: "", historyLikedOnly: false, commentTargetType: "", commentTargetId: "", commentTitle: "", commentFrom: "list" };
 
   function $(html){ var t=document.createElement("template"); t.innerHTML=html.trim(); return t.content.firstElementChild; }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -567,13 +567,13 @@
   var BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>';
   var _navStack = [], _lastNav = null, _navBack = false;
   function navSnapshot(){
-    return { view: state.view, currentId: state.currentId, detailFrom: state.detailFrom || "",
+    return { view: state.view, currentId: state.currentId, currentLocalKey: state.currentLocalKey || "", detailFrom: state.detailFrom || "",
       commentTargetType: state.commentTargetType, commentTargetId: state.commentTargetId,
       commentTitle: state.commentTitle, commentFrom: state.commentFrom,
       helpFrom: state.helpFrom, helpCode: state.helpCode,
       randomId: state.randomId, randomTag: state.randomTag, scrollY: window.scrollY || 0 };
   }
-  function navKey(x){ return x.view + "|" + (x.currentId || "") + "|" + (x.commentTargetType || "") + "|" + (x.commentTargetId || ""); }
+  function navKey(x){ return x.view + "|" + (x.currentId || "") + "|" + (x.currentLocalKey || "") + "|" + (x.commentTargetType || "") + "|" + (x.commentTargetId || ""); }
   function trackNav(){
     var cur = navSnapshot();
     if (!_lastNav) { _lastNav = cur; return; }
@@ -598,6 +598,7 @@
     _navBack = true;
     state.view = target.view; state.error = "";
     if (target.currentId !== undefined) state.currentId = target.currentId;
+    state.currentLocalKey = target.currentLocalKey || "";
     state.detailFrom = target.detailFrom || "";
     if (target.commentTargetType !== undefined) {
       state.commentTargetType = target.commentTargetType; state.commentTargetId = target.commentTargetId;
@@ -615,6 +616,18 @@
     return b;
   }
 
+  // 缺 id 詳情只用本機列識別：不進網址、不分享、不作 Sheet 寫入鍵。
+  function recipeLocalKey(r){ return r && !hasUsableId(r.id) ? "__missing_row_" + r.row : ""; }
+  function findDetailRecipe(){
+    if (state.currentLocalKey) return state.recipes.filter(function(x){ return recipeLocalKey(x) === state.currentLocalKey; })[0];
+    return state.recipes.filter(function(x){ return x.id === state.currentId; })[0];
+  }
+  function openRecipeDetail(r, from){
+    if (!r) return;
+    state.currentId = r.id; state.currentLocalKey = recipeLocalKey(r);
+    state.detailFrom = from || "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+  }
+
   // Hash 路由：每一頁有獨立網址（#/、#/recipe/<id>、#/recipe/<id>/comments、#/saved/<id>/comments、
   // #/menu、#/saved、#/archived、#/random、#/inbox、#/settings、#/about、#/help、#/login）。
   // 支援瀏覽器上下頁、重新整理停在原頁、分享連結打開指定頁（帶 ?sheet= 時登入選表後停在該頁）。
@@ -622,7 +635,7 @@
   var _applyingRoute = false, _routeReady = false, _pendingRoute = null, _routeDepth = 0, _routeReplaceNext = false;
   function routeForState(){
     switch (state.view) {
-      case "detail": return "#/recipe/" + encodeURIComponent(state.currentId || "");
+      case "detail": return state.currentLocalKey ? "#/recipe/" : "#/recipe/" + encodeURIComponent(state.currentId || "");
       case "comments": return state.commentTargetType === "saved_menu"
         ? "#/saved/" + encodeURIComponent(state.commentTargetId || "") + "/comments"
         : "#/recipe/" + encodeURIComponent(state.commentTargetId || "") + "/comments";
@@ -650,7 +663,8 @@
       if (seg[0] === "random") return { view:"random", randomId:"", randomTag:"" }; // 舊版帶 id/tag 的連結相容開啟，網址正規化為 #/random
       if (seg[0] === "help") return { view:"help", helpCode:params.get("code") || "" };
     }
-    if (seg[0] === "recipe" && seg[1] && seg.length === 2) return { view:"detail", currentId:seg[1] };
+    if (seg[0] === "recipe" && seg.length === 1) return { view:"detail", currentId:"", currentLocalKey:"" };
+    if (seg[0] === "recipe" && seg[1] && seg.length === 2) return { view:"detail", currentId:seg[1], currentLocalKey:"" };
     if (seg[0] === "recipe" && seg[1] && seg[2] === "comments" && seg.length === 3)
       return { view:"comments", commentTargetType:"recipe", commentTargetId:seg[1] };
     if (seg[0] === "saved" && seg[1] && seg[2] === "comments" && seg.length === 3)
@@ -660,7 +674,7 @@
   function applyRoute(r){
     if (!r) r = { view:"list" };
     state.view = r.view; state.error = "";
-    if (r.view === "detail") { state.currentId = r.currentId; if (!state.detailFrom) state.detailFrom = "list"; }
+    if (r.view === "detail") { state.currentId = r.currentId; state.currentLocalKey = r.currentLocalKey || ""; if (!state.detailFrom) state.detailFrom = "list"; }
     if (r.view === "comments") {
       state.commentTargetType = r.commentTargetType; state.commentTargetId = r.commentTargetId;
       var rec = state.recipes.filter(function(x){ return x.id === r.commentTargetId; })[0];
@@ -674,7 +688,7 @@
     var labels = { menu:"菜單", history:"已存菜單", archived:"封存", random:"隨機推薦", inbox:"訊息中心", settings:"設定", about:"關於", help:"協助", login:"登入" };
     if (state.view === "detail" || (state.view === "comments" && state.commentTargetType === "recipe")) {
       var id = state.view === "detail" ? state.currentId : state.commentTargetId;
-      var rec = state.recipes.filter(function(x){ return x.id === id; })[0];
+      var rec = state.view === "detail" ? findDetailRecipe() : state.recipes.filter(function(x){ return x.id === id; })[0];
       var name = rec ? rec.title : state.commentTitle;
       if (name) return name + (state.view === "comments" ? "・留言" : "") + "｜我的食譜";
     }
@@ -686,6 +700,7 @@
     // 隨機頁網址固定 #/random，當下抽到的料理／標籤只存歷史狀態：
     // 再抽不建新網址，從詳細頁返回仍回到剛才那一則。
     if (state.view === "random") { st.randomId = state.randomId; st.randomTag = state.randomTag; }
+    if (state.view === "detail" && state.currentLocalKey) st.currentLocalKey = state.currentLocalKey;
     return st;
   }
   function saveRouteScroll(){
@@ -696,6 +711,12 @@
     if (!_routeReady || _applyingRoute) return;
     if (_pendingRoute) return; // 深連結等登入／選表／同步完成：網址保留目標頁，不被中途頁面蓋掉 // 深連結等登入／選表：網址保留目標頁，不被登入頁蓋掉
     var r = routeForState();
+    if (state.view === "detail" && state.currentLocalKey && r === location.hash &&
+        (!history.state || history.state.currentLocalKey !== state.currentLocalKey)) {
+      saveRouteScroll();
+      try { _routeDepth++; history.pushState(routeHistoryState(r, 0), "", r); } catch(e){}
+      return;
+    }
     if (r === location.hash) {
       _routeReplaceNext = false;
       if (state.view === "random") saveRouteScroll(); // 更新歷史狀態裡的抽選結果，不新增歷史項目
@@ -728,6 +749,7 @@
     _pendingRoute = null;
     _applyingRoute = true; _navBack = true; // 瀏覽器上下頁：不另外堆 _navStack
     applyRoute(r);
+    if (r && r.view === "detail" && typeof st.currentLocalKey === "string") state.currentLocalKey = st.currentLocalKey;
     if (r && r.view === "random" && typeof st.randomId === "string") { state.randomId = st.randomId; state.randomTag = st.randomTag || ""; }
     if (r && r.view === "comments" && forward) state._commentsEnter = true;
     render();
@@ -1042,7 +1064,7 @@
     if (t.type === "recipe") {
       var r = state.recipes.filter(function(x){ return x.id === t.id; })[0];
       if (!r) { toast("這道食譜目前不在列表裡"); return; }
-      state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+      openRecipeDetail(r, "list");
     } else if (t.type === "comments") {
       openCommentsPage(t.targetType, t.targetId, t.title || "");
     } else if (t.type === "help") {
@@ -1210,7 +1232,7 @@
   }
   function clearAccountScreen(){
     state.reqSeq++; state.loading = false; // 舊 fetchRecipes 晚到回應以 seq 不符丟棄，不重建快取／畫面
-    state.recipes = []; state.editors = {}; state.contributors = {}; state.fromCache = false; state.currentId = null;
+    state.recipes = []; state.editors = {}; state.contributors = {}; state.fromCache = false; state.currentId = null; state.currentLocalKey = "";
     state.syncFailed = false; state.needsPick = false; state.writeFailed = false; state.justLoggedIn = false;
     state.noticeCode = ""; state.noticeDetail = ""; state.notices = []; state.dismissedNotify = {}; clearIssue();
     _devMarksSim = null; _devCommentsSim = null;
@@ -1460,14 +1482,14 @@
 
   function cellText(v){ return v == null ? "" : String(v); }
   // 缺 id 列（issue #8）：保留顯示供查看，但不得成為任何寫入對象；不自動補 id、不刪列。
-  function hasUsableId(id){ return !!String(id == null ? "" : id).trim(); }
+  function hasUsableId(id){ var v = String(id == null ? "" : id); return !!v.trim() && !/^__missing_row_\d+$/.test(v); }
   function missingIdToast(){ toast("這道食譜缺 id，只能查看；請在 Sheet 補上唯一 id 後重新同步"); }
   function rowsToRecipes(values){
     // 欄位：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor（頭像存在 editors 分頁）
     // 讀端型別防禦（issue #8）：Sheets 可能回數字／布林，一筆異常不可讓整批解析拋錯。
     return (values||[]).map(function(r,i){ return {r:r,row:i+2}; }).filter(function(x){ return x.r && cellText(x.r[1]).trim(); }).map(function(x){ var r=x.r;
       return {
-        id: cellText(r[0]).trim(), title: cellText(r[1]),
+        id: cellText(r[0]), title: cellText(r[1]),
         tags: cellText(r[2]).split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean),
         ingredients: cellText(r[3]), steps: cellText(r[4]), notes: cellText(r[5]),
         sourceName: cellText(r[6]), sourceUrl: cellText(r[7]), addedDate: cellText(r[8]), imageUrl: cellText(r[9]), editor: cellText(r[10]),
@@ -1658,7 +1680,7 @@
       if (id !== sheetId()) return;
       var r = state.recipes.filter(function(x){ return recipeKnownId(x) === recipeKnownId(first); })[0];
       if (!r) return;
-      state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+      openRecipeDetail(r, "list");
     }});
   }
   // 完整分段讀取（issue #10）：先以 metadata 確認分頁是否存在，再依 grid rowCount
@@ -1826,10 +1848,10 @@
       state.recipes = rowsToRecipes(allRows.slice(1));
       var seenIds = {}, dup = false, seenSources = {}, dupSource = false;
       state.recipes.forEach(function(r){
-        if (r.id && seenIds[r.id]) dup = true; seenIds[r.id] = true;
+        if (hasUsableId(r.id) && seenIds[r.id]) dup = true; if (hasUsableId(r.id)) seenIds[r.id] = true;
         var sk = canonicalSourceKey(r.sourceUrl);
-        if (sk && r.id && seenSources[sk] && seenSources[sk] !== r.id) dupSource = true;
-        if (sk && r.id && !seenSources[sk]) seenSources[sk] = r.id;
+        if (sk && hasUsableId(r.id) && seenSources[sk] && seenSources[sk] !== r.id) dupSource = true;
+        if (sk && hasUsableId(r.id) && !seenSources[sk]) seenSources[sk] = r.id;
       });
       var missingId = state.recipes.filter(function(r){ return !hasUsableId(r.id); });
       if (missingId.length) notices.push({ code:"CB-DATA-002",
@@ -2046,7 +2068,7 @@
   }
   function similarRecipes(current, limit){
     return state.recipes.filter(function(r){
-      return r.id !== current.id && !r.archived;
+      return r !== current && !(hasUsableId(r.id) && r.id === current.id) && !r.archived;
     }).map(function(r){
       return { recipe:r, score:similarRecipeScore(current, r) };
     }).filter(function(x){
@@ -3839,7 +3861,7 @@
     if (r.ingredients) parts.push("\n食材\n" + r.ingredients);
     if (r.steps) parts.push("\n做法\n" + r.steps);
     if (r.notes) parts.push("\n備註\n" + r.notes);
-    parts.push("\n在食譜本開啟（需有這張 Sheet 的權限）：\n" + deepLink("#/recipe/" + encodeURIComponent(r.id)));
+    if (hasUsableId(r.id)) parts.push("\n在食譜本開啟（需有這張 Sheet 的權限）：\n" + deepLink("#/recipe/" + encodeURIComponent(r.id)));
     var text = parts.join("\n");
     if (navigator.share) navigator.share({ title: r.title, text: text }).catch(function(){});
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ toast("已複製食譜文字"); });
@@ -3855,7 +3877,7 @@
     else if (r.addedDate) editorLine += "<span class='avatar-spacer' aria-hidden='true'></span>";
     if (r.addedDate) editorLine += "<span class='recipe-date'>" + esc(formatAddedDate(r.addedDate)) + "</span>";
     card.innerHTML = "<div class='recipe-card-top'><div class='grow'>"
-      + "<h2 class='recipe-title' title='" + esc(r.title) + "'><button type='button' class='recipe-title-btn' data-recipe-open='" + esc(r.id) + "' aria-label='查看〈" + esc(r.title) + "〉詳細頁'><span class='recipe-title-viewport'><span class='recipe-title-inner' data-title='" + esc(r.title) + "'>" + esc(r.title) + "</span></span></button>"
+      + "<h2 class='recipe-title' title='" + esc(r.title) + "'><button type='button' class='recipe-title-btn' data-recipe-open='" + esc(hasUsableId(r.id) ? r.id : recipeLocalKey(r)) + "' aria-label='查看〈" + esc(r.title) + "〉詳細頁'><span class='recipe-title-viewport'><span class='recipe-title-inner' data-title='" + esc(r.title) + "'>" + esc(r.title) + "</span></span></button>"
       + (opts.suffix && r.archived ? "<span class='recipe-title-suffix'>（已封存）</span>" : "") + "</h2>"
       + "<div class='recipe-source'>" + (r.sourceName ? sourceIconHtml(r) + "<span class='recipe-author'>" + esc(author) + "</span>" : "") + "</div>"
       + "<div class='recipe-editor'>" + editorLine + "</div>"
@@ -4914,7 +4936,7 @@
           if (cls === "additive") updates.push({ range:(CFG.SHEET_TAB || "recipes") + "!L1", values:[["archived"]] });
           keys.forEach(function(k){
             var e = q[k];
-            if (!k || k.indexOf("__row") === 0) { blocked.push({ id:k, t:e.t, reason:"no-id" }); return; }
+            if (!hasUsableId(k) || k.indexOf("__row") === 0) { blocked.push({ id:k, t:e.t, reason:"no-id" }); return; }
             var rows = locate(index, k);
             if (rows.length !== 1) { blocked.push({ id:k, t:e.t, reason:rows.length ? "duplicate" : "missing" }); return; }
             verify.push({ id:k, t:e.t, archived:!!e.archived });
@@ -6805,7 +6827,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v445",
+    var lines=["cookbook filter gap diagnostic v446",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7969,7 +7991,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v445</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v446</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8178,7 +8200,7 @@
           state.view = "list"; render(); window.scrollTo(0,0);
           var r0 = pool[0];
           toast("新食譜：〈" + r0.title + "〉", { key:"dev-new-recipes", actionLabel:"查看", duration:9000, inboxTarget:{ type:"recipe", id:r0.id }, onAction:function(){
-            state.currentId = r0.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0);
+            openRecipeDetail(r0, "list");
           }});
           toast("測試甲 在〈" + r0.title + "〉留言", { key:"dev-new-comments", actionLabel:"查看", duration:9000, inboxTarget:{ type:"comments", targetType:"recipe", targetId:r0.id, title:r0.title }, onAction:function(){
             openCommentsPage("recipe", r0.id, r0.title);
@@ -8227,7 +8249,7 @@
             var dishBtn = $('<button type="button" class="hist-dish' + (st === "archived" ? " archived" : "") + '"></button>');
             dishBtn.innerHTML = "<span class='hist-dish-inner'>" + esc(t) + (lab ? "<span class='hist-dish-state'>" + lab + "</span>" : "") + "</span>";
             dishBtn.addEventListener("click", function(){
-              state.currentId = id; state.detailFrom = state.commentFrom || "history";
+              state.currentId = id; state.currentLocalKey = ""; state.detailFrom = state.commentFrom || "history";
               state.view = "detail"; render(); window.scrollTo(0,0);
             });
             dBox.appendChild(dishBtn);
@@ -8248,8 +8270,7 @@
         ccard.classList.add("comments-page-head"); /* 整頁頁首：拿掉卡片底色／邊框／圓角／陰影（CSS 覆寫），資訊與底列不變 */
         // 頁首食譜資訊區可點進詳細頁；底列（標記／留言／加入菜單）維持各自功能，不誤觸。
         var openRecipeDetail = function(){
-          state.currentId = cr.id; state.detailFrom = state.commentFrom || "list";
-          state.view = "detail"; render(); window.scrollTo(0,0);
+          openRecipeDetail(cr, state.commentFrom || "list");
         };
         var headTop = ccard.querySelector(".recipe-card-top");
         if (headTop) {
@@ -8285,7 +8306,7 @@
     }
 
     if (state.view === "detail") {
-      var r = state.recipes.filter(function(x){ return x.id === state.currentId; })[0];
+      var r = findDetailRecipe();
       if (!r) {
         if (state.loading || (!state.recipes.length && token() && sheetId())) { app.appendChild($('<div class="empty">載入中…</div>')); return; }
         _routeReplaceNext = true; state.view = "list"; render(); return;
@@ -8351,8 +8372,7 @@
             + (sr.tags.length ? "<span class='similar-meta'>" + esc(sr.tags.slice(0,4).join("・")) + "</span>" : "")
             + "</span><span class='similar-arrow' aria-hidden='true'>›</span>";
           simBtn.addEventListener("click", function(){
-            state.currentId = sr.id; state.detailFrom = "detail";
-            state.view = "detail"; render(); window.scrollTo(0,0);
+            openRecipeDetail(sr, "detail");
           });
           similarList.appendChild(simBtn);
         });
@@ -8392,7 +8412,7 @@
       }
       app.appendChild($('<div class="hint" style="margin-bottom:4px">' + (state.randomTag ? "標籤「" + esc(state.randomTag) + "」中隨機" : "全部食譜中隨機") + "，共 " + pool.length + " 道</div>"));
       var rcard = recipeCard(cur);
-      rcard.addEventListener("click", function(){ state.currentId = cur.id; state.detailFrom = "random"; state.view = "detail"; render(); window.scrollTo(0,0); });
+      rcard.addEventListener("click", function(){ openRecipeDetail(cur, "random"); });
       app.appendChild(rcard);
       var againRow = $('<div style="display:flex;gap:10px;margin-top:6px"></div>');
       var again = $('<button class="primary" style="flex:1;margin-top:0">' + SHUFFLE_ICON + '再隨機一則</button>');
@@ -8447,7 +8467,7 @@
         var un = $('<button aria-label="取消封存" style="position:absolute;right:0;top:1px;bottom:1px;width:88px;border:0;background:#5a7d4f;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M12 17v-5"/><path d="m9.5 14.5 2.5-2.5 2.5 2.5"/></svg><span>取消封存</span></button>');
         un.addEventListener("click", function(){ pushUnarchiveUndo(r); setArchived(r, false); });
         card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
-        attachSwipe(card, true, false, function(){ state.currentId=r.id; state.detailFrom="archived"; state.view="detail"; render(); window.scrollTo(0,0); });
+        attachSwipe(card, true, false, function(){ openRecipeDetail(r, "archived"); });
         registerSwipeActions(card, [{ el:un, side:-72 }]);
         wrap.appendChild(un); wrap.appendChild(card); app.appendChild(wrap);
       });
@@ -8516,7 +8536,7 @@
               e.stopPropagation();
               if (card._swipeSuppress) { card._swipeSuppress = false; return; }
               if (card._swipeOpen) { card._swipeClose(); return; }
-              state.currentId = id; state.detailFrom = "history"; state.view = "detail"; render(); window.scrollTo(0,0);
+              state.currentId = id; state.currentLocalKey = ""; state.detailFrom = "history"; state.view = "detail"; render(); window.scrollTo(0,0);
             });
             dishBox.appendChild(dishBtn);
           }
@@ -8613,7 +8633,7 @@
         });
         card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0";
         attachSwipe(card, true, false, function(){
-          state.currentId = r.id; state.detailFrom = "menu"; state.view = "detail"; render(); window.scrollTo(0,0);
+          openRecipeDetail(r, "menu");
         });
         registerSwipeActions(card, [{ el:del, side:-72 }]);
         applyJumpFlash(card, "menu", r.id);
@@ -8762,7 +8782,7 @@
         shareRecipe(r);
       });
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
-      attachSwipe(card, true, true, function(){ state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0); });
+      attachSwipe(card, true, true, function(){ openRecipeDetail(r, "list"); });
       registerSwipeActions(card, [{ el:addBtn, side:72 }, { el:archBtn, side:-72 }]);
       wrap.appendChild(addBtn); wrap.appendChild(archBtn); wrap.appendChild(card);
       resultsFrag.appendChild(wrap);
