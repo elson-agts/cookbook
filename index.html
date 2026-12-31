@@ -3219,7 +3219,7 @@
     var d = loadMarks(), me = identity(), out = [];
     Object.keys(d.people).forEach(function(p){
       var e = d.people[p].saved[cid];
-      if (e && e.on) out.push({ person:p, profile:sanitizeProfile(d.people[p].profile), isMe: !!me && p === me });
+      if (e && e.on) out.push({ person:p, profile:sanitizeProfile(d.people[p].profile), isMe: isOwnPerson(p) });
     });
     out.sort(function(a,b){
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
@@ -3229,15 +3229,22 @@
     });
     return out;
   }
+  function isOwnPerson(person){
+    var me = identity();
+    return !!me && (person === me || person === contributorIdForEmail(me));
+  }
   function personDisplayName(x){
     if (x.profile && x.profile.name) return x.profile.name;
-    if (x.person && x.person === identity() && ownProfile() && ownProfile().name) return ownProfile().name; // 自己那列先用本機名字，不等同步補上
-    return String(x.person || "").split("@")[0] || "未命名";
+    var c = state.contributors[x.person];
+    if (c && c.displayName) return c.displayName;
+    if (isOwnPerson(x.person) && ownProfile() && ownProfile().name) return ownProfile().name;
+    return String(x.person || "").indexOf("@") !== -1 ? String(x.person).split("@")[0] : "未命名";
   }
   function personAvatarHtml(x){
     var name = personDisplayName(x);
     var pic = x.profile && validAvatar(x.profile.picture);
-    if (!pic && x.person && x.person === identity() && ownProfile()) pic = validAvatar(ownProfile().picture);
+    if (!pic && state.contributors[x.person]) pic = validAvatar(state.contributors[x.person].avatar);
+    if (!pic && isOwnPerson(x.person) && ownProfile()) pic = validAvatar(ownProfile().picture);
     if (pic) return "<img class='avatar' referrerpolicy='no-referrer' src='" + esc(pic) + "' alt='' data-editor='" + esc(name) + "'>";
     if (state.editors[name]) return editorAvatarHtml(name);
     return avatarInitialHtml(name);
@@ -3311,7 +3318,7 @@
     Object.keys(d.people).forEach(function(p){
       var rec = d.people[p].recipes[recipeId] || {}, mask = 0;
       MARK_DEFS.forEach(function(m){ var e = rec[m.key]; if (e && e.on) mask |= m.bit; });
-      if (mask) out.push({ person:p, profile:sanitizeProfile(d.people[p].profile), mask:mask, isMe: !!me && p === me });
+      if (mask) out.push({ person:p, profile:sanitizeProfile(d.people[p].profile), mask:mask, isMe: isOwnPerson(p) });
     });
     out.sort(function(a, b){
       if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
@@ -4567,35 +4574,93 @@
   }
 
   var MARKS_HEADER = ["person","marks","updated_at"];
+  var MARKS_HEADER_V2 = ["person_id","target_type","target_id","reaction","on","updated_at"];
+  function readSchemaInfo(sid, tok, assertFn){
+    return fetchSheetMetadata(sid, tok, assertFn).then(function(meta){
+      if (!meta._cookbook_meta) { var v1 = { version:1, contract:"1.x", readOnly:"" }; rememberSchemaInfo(sid, v1); return v1; }
+      return readSheetRowsPaged(sid, tok, "_cookbook_meta", "A", "B", { startRow:1, metadata:meta, assertFn:assertFn })
+        .then(function(rows){ var info = parseSchemaMeta(rows, true); rememberSchemaInfo(sid, info); return info; });
+    });
+  }
+  function marksRowsToPeople(values, me){
+    var people = {}, seen = {};
+    var head = (values || [])[0] || [];
+    var isV2 = ["current","custom-tail"].indexOf(classifySchemaHeader("marks", head, 2)) !== -1;
+    (values || []).slice(1).forEach(function(row){
+      if (!row[0]) return;
+      if (!isV2) {
+        var person = String(row[0]).toLowerCase(); seen[person] = true;
+        var parsed = {}; try { parsed = JSON.parse(row[1] || "{}"); } catch(e){}
+        people[person] = mergePersonMarks(people[person], parsed);
+        return;
+      }
+      var pid = String(row[0]), key = (me && pid === contributorIdForEmail(me)) ? me : pid;
+      seen[key] = true;
+      people[key] = people[key] || emptyPersonMarks();
+      var c = state.contributors[pid];
+      if (c) people[key].profile = sanitizeProfile({ name:c.displayName, picture:c.avatar, t:c.updatedAt });
+      var targetType = String(row[1] || ""), targetId = String(row[2] || ""), reaction = String(row[3] || "");
+      var entry = { on:/^(true|1|yes)$/i.test(String(row[4] == null ? "" : row[4]).trim()), t:String(row[5] || "") };
+      if (!targetId || !entry.t) return;
+      if (targetType === "saved_menu" && reaction === "like") {
+        if (!people[key].saved[targetId] || entry.t > people[key].saved[targetId].t) people[key].saved[targetId] = entry;
+      } else if (targetType === "recipe" && MARK_DEFS.some(function(m){ return m.key === reaction; })) {
+        people[key].recipes[targetId] = people[key].recipes[targetId] || {};
+        var cur = people[key].recipes[targetId][reaction];
+        if (!cur || entry.t > cur.t) people[key].recipes[targetId][reaction] = entry;
+      } // 未知 reaction 只保留在遠端，不顯示、不刪除
+    });
+    return { people:people, seen:seen, isV2:isV2 };
+  }
+  function planMarksV2Writes(person, remoteRows, personId){
+    var remote = {}, updates = [], appends = [];
+    (remoteRows || []).slice(1).forEach(function(row,i){
+      if (String(row[0]||"") !== personId) return;
+      var k = [row[1],row[2],row[3]].join("\u0001");
+      (remote[k] = remote[k] || []).push({ rowNum:i+2, on:/^(true|1|yes)$/i.test(String(row[4]==null?"":row[4]).trim()), t:String(row[5]||"") });
+    });
+    function plan(targetType,targetId,reaction,e){
+      var vals = [personId,targetType,targetId,reaction,e.on ? "TRUE" : "FALSE",e.t];
+      var rows = remote[[targetType,targetId,reaction].join("\u0001")] || [];
+      if (!rows.length) { appends.push(vals); return; }
+      rows.forEach(function(r){ if (r.on !== !!e.on || r.t !== e.t) updates.push({ range:"marks!A"+r.rowNum+":F"+r.rowNum, values:[vals] }); });
+    }
+    Object.keys(person.recipes || {}).forEach(function(id){
+      MARK_DEFS.forEach(function(m){ var e = person.recipes[id][m.key]; if (e && e.t) plan("recipe",id,m.key,e); });
+    });
+    Object.keys(person.saved || {}).forEach(function(id){ var e = person.saved[id]; if (e && e.t) plan("saved_menu",id,"like",e); });
+    return { updates:updates, appends:appends };
+  }
   function fetchMarks(sid){
-    if (_devMarksSim) return; // 模擬中不讀遠端覆蓋記憶體副本
+    if (_devMarksSim) return;
     sid = sid || sheetId();
     if (!token() || !sid) return;
     var ctx = authContext(sid);
-    readSheetRowsPaged(sid, ctx.token, "marks", "A", "C", {
-      startRow:2, assertFn:function(){ assertContext(ctx); }
+    readSchemaInfo(sid, ctx.token, function(){ assertContext(ctx); }).then(function(info){
+      if (info.readOnly) return null;
+      return readSheetRowsPaged(sid, ctx.token, "marks", "A", "F", { startRow:1, assertFn:function(){ assertContext(ctx); } });
     }).then(function(values){
-      if (values === null || !contextCurrent(ctx)) return; // metadata 明確缺 marks 分頁才略過
-      var data = { values:values };
-      var d = loadMarks(sid), me = identity(), seen = {};
-      var preserve = {}; // 有待同步標記的帳號（含未驗證時的舊帳號）本機列不能被遠端覆蓋或刪除
+      if (values === null || !contextCurrent(ctx)) return;
+      var head = values[0] || [];
+      var cls = classifySchemaHeader("marks", head, loadSchemaInfo(sid).version);
+      if (cls === "unknown" || cls === "legacy") return; // 格式不明不覆蓋本機
+      var d = loadMarks(sid), me = identity();
+      var parsed = marksRowsToPeople(values, me);
+      var preserve = {};
       Object.keys(d.pendingByOwner || {}).forEach(function(p){ preserve[p] = true; });
       if (me) preserve[me] = true;
-      (data.values || []).forEach(function(row){
-        if (!row[0]) return;
-        var person = String(row[0]).toLowerCase(); seen[person] = true;
-        var parsed = {}; try { parsed = JSON.parse(row[1] || "{}"); } catch(e){}
-        if (preserve[person]) d.people[person] = mergePersonMarks(d.people[person], parsed);
-        else d.people[person] = sanitizePersonMarks(parsed);
+      Object.keys(parsed.people).forEach(function(person){
+        if (preserve[person]) d.people[person] = mergePersonMarks(d.people[person], parsed.people[person]);
+        else d.people[person] = parsed.people[person];
       });
-      Object.keys(d.people).forEach(function(p){ if (!preserve[p] && !seen[p]) delete d.people[p]; });
+      Object.keys(d.people).forEach(function(p){ if (!preserve[p] && !parsed.seen[p]) delete d.people[p]; });
       saveMarks(d, sid);
       if (me) { syncOwnProfile(sid); render(); if ((loadMarks(sid).pendingByOwner || {})[me]) flushMarks(sid); }
     }).catch(function(){});
   }
-  var _marksFlushing = null; // 鎖綁定交易 context
+  var _marksFlushing = null;
   function flushMarks(sid){
-    if (_devMarksSim) return; // 模擬中絕不寫回 Sheet
+    if (_devMarksSim) return;
     sid = sid || sheetId();
     var ctx = authContext(sid);
     var d0 = loadMarks(sid);
@@ -4603,27 +4668,40 @@
     if (lockBlocks(_marksFlushing) || !pendingAt || !ctx.identity || !ctx.token || navigator.onLine === false || sid !== sheetId()) return;
     _marksFlushing = ctx;
     var me = ctx.identity;
-    function readRows(){
-      assertContext(ctx, true);
-      return assertSchemaWritable(sid, ctx.token, "marks", function(){ assertContext(ctx, true); }).then(function(){
-        return ensureSheetTab(sid, ctx.token, "marks", function(){ assertContext(ctx, true); });
-      }).then(function(){
-        return readSheetRowsPaged(sid, ctx.token, "marks", "A", "C", {
-          startRow:1, assertFn:function(){ assertContext(ctx, true); }
-        });
-      }).then(function(values){ return { values:values || [] }; });
-    }
-    readRows().then(function(data){
-      assertContext(ctx, true);
-      var values = data.values || [];
-      var headRow = values[0] || [];
-      var hasData = values.slice(1).some(function(row){ return row.some(function(c){ return String(c || "").trim(); }); });
-      if (isBlankRow(headRow) && !hasData) return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx).then(function(){ return { values:[MARKS_HEADER] }; });
-      if (["current","custom-tail"].indexOf(classifySchemaHeader("marks", headRow, loadSchemaInfo(sid).version)) === -1) throw new Error("marks header mismatch");
-      return data;
+    assertSchemaWritable(sid, ctx.token, "marks", function(){ assertContext(ctx, true); }).then(function(info){
+      return ensureSheetTab(sid, ctx.token, "marks", function(){ assertContext(ctx, true); }).then(function(){
+        return readSheetRowsPaged(sid, ctx.token, "marks", "A", "F", { startRow:1, assertFn:function(){ assertContext(ctx, true); } });
+      }).then(function(values){ return { info:info, values:values || [] }; });
     }).then(function(data){
       assertContext(ctx, true);
-      var values = data.values || [], rowNum = 0, remote = null;
+      var values = data.values || [], headRow = values[0] || [];
+      var hasData = values.slice(1).some(function(row){ return row.some(function(c){ return String(c || "").trim(); }); });
+      if (data.info.version >= 2) {
+        var create = Promise.resolve();
+        if (isBlankRow(headRow) && !hasData) create = sheetWrite("marks!A1:F1", [MARKS_HEADER_V2], ctx);
+        else if (["current","custom-tail"].indexOf(classifySchemaHeader("marks", headRow, 2)) === -1) throw new Error("marks v2 header mismatch");
+        return create.then(function(){
+          var parsed = marksRowsToPeople(values, me);
+          var d = loadMarks(sid);
+          if (parsed.people[me]) d.people[me] = mergePersonMarks(d.people[me], parsed.people[me]);
+          saveMarks(d, sid);
+          var plan = planMarksV2Writes(d.people[me] || emptyPersonMarks(), values, contributorIdForEmail(me));
+          var jobs = [];
+          if (plan.updates.length) jobs.push(fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) + "/values:batchUpdate", {
+            method:"POST", headers:{ "Authorization":"Bearer " + ctx.token, "Content-Type":"application/json" },
+            body:JSON.stringify({ valueInputOption:"RAW", data:plan.updates })
+          }).then(function(res){ assertContext(ctx, true); if (!res.ok) throw new Error("HTTP " + res.status); }));
+          if (plan.appends.length) jobs.push(sheetAppend("marks!A:F", plan.appends, ctx));
+          return Promise.allSettled(jobs).then(function(results){
+            var failed = results.filter(function(x){ return x.status === "rejected"; })[0];
+            if (failed) throw failed.reason;
+          });
+        });
+      }
+      // v1 未切版：維持一人一列 JSON 寫法，不提前改格式。
+      if (isBlankRow(headRow) && !hasData) return sheetWrite("marks!A1:C1", [MARKS_HEADER], ctx).then(function(){ return { values:[MARKS_HEADER] }; });
+      if (["current","custom-tail"].indexOf(classifySchemaHeader("marks", headRow, 1)) === -1) throw new Error("marks header mismatch");
+      var rowNum = 0, remote = null;
       values.slice(1).forEach(function(row, i){
         if (String(row[0] || "").toLowerCase() === me) { rowNum = i + 2; try { remote = JSON.parse(row[1] || "{}"); } catch(e){} }
       });
@@ -4634,14 +4712,15 @@
       return rowNum ? sheetWrite("marks!A" + rowNum + ":C" + rowNum, vals, ctx) : sheetAppend("marks!A:C", vals, ctx);
     }).then(function(){
       if (_marksFlushing === ctx) _marksFlushing = null;
-      if (!contextCurrent(ctx, true)) { flushMarks(sid); return; } // 舊回應不清新帳號 pending，結束後重試新帳號
+      if (!contextCurrent(ctx, true)) { flushMarks(sid); return; }
       var d = loadMarks(sid);
       if ((d.pendingByOwner || {})[me] === pendingAt) {
         delete d.pendingByOwner[me];
         var rest = Object.keys(d.pendingByOwner).map(function(k){ return d.pendingByOwner[k]; }).sort();
         d.pendingAt = rest.length ? rest[rest.length - 1] : "";
         saveMarks(d, sid); clearWriteFailure();
-      } else flushMarks(sid); // 寫入期間又有新標記，接著寫
+        if (loadSchemaInfo(sid).version >= 2) flushContributorProfile(sid);
+      } else flushMarks(sid);
     }).catch(function(err){
       if (_marksFlushing === ctx) _marksFlushing = null;
       if ((err && err.staleAuth) || !contextCurrent(ctx, true)) { flushMarks(sid); return; }
@@ -6618,7 +6697,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v440",
+    var lines=["cookbook filter gap diagnostic v441",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7568,7 +7647,7 @@
       aboutSection("菜單與採買",
         "在列表底列按「加入菜單」（往右滑是分享這道食譜），或在食譜頁按「加入菜單」，先決定要煮什麼；到菜單頁按「採買清單」，同樣的食材會合併加總、依分類排好，可以勾選、複製，或傳到 LINE。菜單頁刪掉料理或清空後，標題列會出現「復原」，連續刪可以一層層復原回原位置；進料理頁看內容再返回復原還在，離開菜單頁去其他頁、或加入新菜之後復原就失效。已存菜單刪掉一份、食譜列表封存一道、封存頁取消封存一道之後，標題列也會有「復原」，規則相同。加入菜單的料理最新加入的排最上方。搭配不錯的菜單按「儲存」存進已存菜單，最新儲存的排最上方，選的日期和餐別是記錄哪一餐使用、不是命名；下次在已存菜單右滑可產生採買清單或分享菜單（料理名與原始連結列表）、左滑「編輯」可匯入菜單重新編輯；菜單頁下方也可分享菜單，點菜名可看該料理。同一份搭配只存一份，再次儲存會加上這次的使用日期，已存列表標題直接列出使用日期與餐別。菜單與已存菜單都會同步到 Sheet，同一份 Sheet 的人共有，換裝置也看得到。採買清單的勾選只存在這台裝置、不會同步。目前菜單與已存菜單產生的採買清單共用本機同一格、只保留一份，但建立新清單不會立刻取代舊的，要等新清單有項目被勾選才取代，未勾選就離開舊清單還在；個別料理的購買清單則依食譜分開存。按「重置清單」會取消全部勾選並留在清單裡。");
       aboutSection("標記",
-        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列有反應與留言圖示（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「反應」可多選，篩出每種反應都有人給過的料理（不保證同一人）；「收錄者」也可多選，任一位收錄的都算；「收錄時間」也可多選，任一區間符合都算（例如今天＋昨天），「指定日期」可打開行事曆選某一天（有收錄食譜的日期會標記），與其他區間一起算，再點一次取消。進階篩選的「來源」可在平台與頻道之間切換：先選平台，頻道只剩該平台的；先選頻道，平台會跟著顯示，頻道清單維持全部，點「重置」清除來源篩選。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖會跟標記一起同步到 Sheet 的 marks 分頁（一人一列）；離線標記會先存在這台裝置，下次同步寫回。");
+        "料理卡片底列左邊是微笑圖示，點它或長按滑選可加上六種標記（喜歡、不喜歡、成功、再挑戰、太難了、下次煮），可以同時標多種。已加上的反應會包在微笑右邊的一個藥丸裡、不加數字逐顆列出（兩個人給讚就顯示兩個讚），依數量排序、最多六顆，超過時去掉重複；點藥丸會打開置底介面，上面是料理名稱與六顆反應按鈕（點按增減），下面列出點過反應的人（Google 帳號圖加一人一條描述，自己排前面）。留言圖示在反應右邊、會被反應往右推，旁邊數字是留言總數，加入菜單固定在最右邊；分享在列表往右滑露出。菜單頁卡片底列有反應與留言圖示（移出菜單用左滑刪除），封存頁卡片沒有底列，料理頁同樣是微笑加反應藥丸。列表、隨機推薦、料理頁和菜單卡片都能標，進階篩選的「反應」可多選，篩出每種反應都有人給過的料理（不保證同一人）；「收錄者」也可多選，任一位收錄的都算；「收錄時間」也可多選，任一區間符合都算（例如今天＋昨天），「指定日期」可打開行事曆選某一天（有收錄食譜的日期會標記），與其他區間一起算，再點一次取消。進階篩選的「來源」可在平台與頻道之間切換：先選平台，頻道只剩該平台的；先選頻道，平台會跟著顯示，頻道清單維持全部，點「重置」清除來源篩選。已存菜單另外有「喜歡」標記，讚旁邊會放按讚的人的帳號圖，點一次加一或減一、長按或點頭像看誰喜歡，上方篩選第一項「喜歡」（與日期區間可同時選）可只看被喜歡的已存菜單；日期篩選看儲存時選的使用日期，「指定日期」會打開行事曆，有已存菜單的日期會標記出來，點該日只看那一天、並自動取消「喜歡」篩選，在日期上左右滑可以切換月份（左滑下個月、右滑上個月）；行事曆下方「回到今天」只在目前看到的月份不含今天時出現。標記依登入的 Google 帳號區分是誰標的，名字與帳號圖同步到 contributors；v2 反應一列一反應，v1 雙讀；離線標記會先存在這台裝置，下次同步寫回。");
       aboutSection("相似料理",
         "料理頁下方、留言區上方會列出相似料理，點了直接進該料理頁。相似程度即時計算：料理名稱有共同詞組（例如多種雞湯）權重最高，主食材相同其次，再加烹調方式與其他標籤；只共享「家常」這類一般標籤的不會硬湊進來。已封存的料理不列入。");
       aboutSection("留言",
@@ -7782,7 +7861,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v440</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v441</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
