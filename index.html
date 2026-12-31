@@ -4255,12 +4255,19 @@
       if (e) r.archived = !!e.archived;
     });
   }
-  var _archiveFlushing = null;
+  var _archiveFlushingBySheet = {}; // per-Sheet 物理 in-flight 鎖（#5/#15）：切表不覆蓋舊交易，回原表須等舊寫入落地
   function flushPendingArchive(sid, opts){
     sid = sid || sheetId();
     var initial = loadPendingArchive(sid);
     if (!Object.keys(initial).length || !token() || sid !== sheetId()) return Promise.resolve({ done:[], blocked:[], skipped:true });
-    if (lockBlocks(_archiveFlushing)) return _archiveFlushing.promise;
+    var existingArchive = _archiveFlushingBySheet[sid];
+    if (existingArchive) {
+      // 同表已有物理交易未落地（即使曾切到 B 又回 A、context 看似恢復）：不開第二筆。
+      // 新版本只標記 again；舊交易完成後若仍有未嘗試版本，以新 context 重讀再寫。
+      var curQ = loadPendingArchive(sid);
+      if (Object.keys(curQ).some(function(k){ return existingArchive.attempted[k] !== curQ[k].t; })) existingArchive.again = true;
+      return existingArchive.promise;
+    }
     var ctx = authContext(sid);
     var attempted = {}, allDone = [], allBlocked = [];
     function assertCtx(){ if (!contextCurrent(ctx, !!ctx.identity)) throw staleAuthError(); }
@@ -4346,9 +4353,14 @@
         });
       });
     }
+    var archiveLock = { ctx:ctx, attempted:attempted, again:false, promise:null };
+    _archiveFlushingBySheet[sid] = archiveLock;
     var promise = step().then(function(){
-      if (_archiveFlushing && _archiveFlushing.ctx === ctx) _archiveFlushing = null;
-      if (!contextCurrent(ctx, !!ctx.identity)) return flushPendingArchive(sheetId());
+      if (_archiveFlushingBySheet[sid] === archiveLock) delete _archiveFlushingBySheet[sid];
+      var remainQ = loadPendingArchive(sid);
+      var hasUntried = Object.keys(remainQ).some(function(k){ return attempted[k] !== remainQ[k].t; });
+      if (archiveLock.again && hasUntried && sid === sheetId() && token()) return flushPendingArchive(sid, opts);
+      if (!contextCurrent(ctx, !!ctx.identity)) return sid === sheetId() ? { done:allDone, blocked:allBlocked } : flushPendingArchive(sheetId());
       if (allBlocked.length) {
         markWriteFailure("待同步封存無法安全定位料理（料理已被刪除、id 重複／缺失、表頭不符或讀取不完整），佇列保留且未寫入其他料理；請檢查 Sheet 後重新同步。", "封存待同步，無法安全定位");
       } else if (allDone.length) {
@@ -4356,31 +4368,34 @@
       }
       return { done:allDone, blocked:allBlocked };
     }).catch(function(err){
-      if (_archiveFlushing && _archiveFlushing.ctx === ctx) _archiveFlushing = null;
-      if ((err && err.staleAuth) || !contextCurrent(ctx, !!ctx.identity)) return flushPendingArchive(sheetId());
+      if (_archiveFlushingBySheet[sid] === archiveLock) delete _archiveFlushingBySheet[sid];
+      var remainQ2 = loadPendingArchive(sid);
+      var hasUntried2 = Object.keys(remainQ2).some(function(k){ return attempted[k] !== remainQ2[k].t; });
+      // 舊交易失敗但期間已有新意圖且已回原表：以新 context 接著寫，不讓舊失敗吞掉 t2。
+      if (archiveLock.again && hasUntried2 && sid === sheetId() && token()) return flushPendingArchive(sid, opts);
+      if ((err && err.staleAuth) || !contextCurrent(ctx, !!ctx.identity)) return sid === sheetId() ? { done:allDone, blocked:allBlocked, error:err } : flushPendingArchive(sheetId());
       if (/HTTP (401|403)/.test(String(err && err.message || "")))
         markWriteFailure("封存寫入被拒（" + err.message + "），已先本機標記待同步。", "寫入失敗，已本機待同步");
       else
         markWriteFailure("待同步封存寫回 Sheet 失敗（" + (err.message || err) + "），佇列保留，下次同步再試。", "封存寫入失敗，待同步");
       return { done:allDone, blocked:allBlocked, error:err };
     });
-    _archiveFlushing = { ctx:ctx, promise:promise };
-    // lockBlocks 以 context 判斷；把 ctx 欄位攤到 lock 物件供共用判斷。
-    _archiveFlushing.generation = ctx.generation; _archiveFlushing.token = ctx.token;
-    _archiveFlushing.sheetId = ctx.sheetId; _archiveFlushing.identity = ctx.identity;
+    archiveLock.promise = promise;
     return promise;
   }
   function setArchived(r, val, labelOverride){
     r.archived = val; render();
     if (sheetId() && identity()) saveCache(sheetId(), state.recipes, state.editors, identity());
     var label = labelOverride || (val ? "已封存" : "已取消封存");
+    var queuedSid = sheetId();
     var queuedAt = queueArchive(r, val); // 先進佇列，所有入口共用 per-Sheet writer
     if (!token() || navigator.onLine === false) {
       toast(label + "但離線中，請同步資料");
       return;
     }
-    flushPendingArchive(sheetId(), { quietSuccess:true }).then(function(result){
-      var q = loadPendingArchive(), e = q[archiveQueueId(r)];
+    flushPendingArchive(queuedSid, { quietSuccess:true }).then(function(result){
+      if (queuedSid !== sheetId()) return; // 完成提示綁原 Sheet，切表後不以新表 queue 誤報
+      var q = loadPendingArchive(queuedSid), e = q[archiveQueueId(r)];
       if (e && e.t !== queuedAt) return; // 已有更新意圖，writer 已接著處理並會回報結果
       if (!e && result && !result.error) { clearWriteFailure(); toast(label); }
       // blocked／error 已由 writer 顯示待同步原因，不誤報成功
@@ -4390,16 +4405,23 @@
   // 寫前重讀 menu 分頁定位列號並比對時間戳：遠端較新就不覆寫（採用遠端收斂），
   // 已有列只改該 id 的列（重複列一併改成同一值）、沒有才 append。
   // 不同料理互不覆寫；同裝置快速操作由佇列序列化，舊請求不會後到退回。
-  var _menuFlushing = null;
+  var _menuFlushingBySheet = {}; // per-Sheet 物理 in-flight 鎖（#5/#15 共用設計）
   var MENU_HEADER = ["recipe_id","added_at","added_by","updated_at","status"];
   function writeMenu(){
-    if (lockBlocks(_menuFlushing)) return; // 目前 context 已有寫入：新變更留在佇列，該次完成後接著沖；舊 Sheet 交易不擋新 Sheet
     var sid = sheetId();
+    var existingMenu = _menuFlushingBySheet[sid];
+    if (existingMenu) {
+      // 同表舊交易未落地（A→B→A 亦然）：不開第二筆，新版本標記 again，落地後重讀再寫。
+      var curPending = loadPendingMenu(sid);
+      if (Object.keys(curPending).some(function(id){ return !existingMenu.attempted[id] || (existingMenu.attempted[id].t || "") !== (curPending[id].t || ""); })) existingMenu.again = true;
+      return;
+    }
     var pending = loadPendingMenu(sid);
     if (!Object.keys(pending).length) return;
     var t = token(); if (!t || navigator.onLine === false) return; // 待寫佇列保留，下次同步再沖
     var ctx = authContext(sid); // 後續建表、表頭與 append 全部綁 captured sid/token，不重新讀目前 Sheet
-    _menuFlushing = ctx;
+    var menuLock = { ctx:ctx, attempted:pending, again:false };
+    _menuFlushingBySheet[sid] = menuLock;
     function readMenuRows(){
       return fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(sid) +
         "/values/" + encodeURIComponent("menu!A1:E1000"), { headers: { "Authorization": "Bearer " + t } })
@@ -4470,8 +4492,13 @@
       if (appends.length) jobs.push(sheetAppend("menu!A:E", appends, ctx));
       return Promise.all(jobs).then(function(){ return { doneIds: doneIds, blockedIds: blockedIds, meta: meta, adopted: adopted }; });
     }).then(function(result){
-      if (_menuFlushing === ctx) _menuFlushing = null;
-      if (!contextCurrent(ctx, !!ctx.identity)) { writeMenu(); return; } // 舊交易結束後沖目前 Sheet，不處理舊佇列回呼
+      if (_menuFlushingBySheet[sid] === menuLock) delete _menuFlushingBySheet[sid];
+      if (!contextCurrent(ctx, !!ctx.identity)) {
+        // 已回原表且期間有新版本：舊 POST 已落地，現在才以新 context 重讀寫 t2；仍在別表則沖目前表。
+        if (sid === sheetId() && menuLock.again) writeMenu();
+        else if (sid !== sheetId()) writeMenu();
+        return;
+      }
       if (result.blockedIds.length) markWriteFailure("菜單待同步版本不一致，已保留待寫資料並停止本輪重試；請重新同步，若仍出現請檢查 Sheet 的 menu 分頁。", "菜單待同步版本不一致");
       // 只清這次已確認寫入（或被遠端較新取代）的待寫項；期間新進的保留。
       var q = loadPendingMenu(sid);
@@ -4492,8 +4519,14 @@
       var hasNewerPending = Object.keys(q).some(function(id){ return !pending[id] || (q[id].t || "") !== (pending[id].t || ""); });
       if (hasNewerPending) writeMenu();
     }).catch(function(err){
-      if (_menuFlushing === ctx) _menuFlushing = null;
-      if (String(err && err.message) === "sheet changed" || (err && err.staleAuth)) { writeMenu(); return; }
+      if (_menuFlushingBySheet[sid] === menuLock) delete _menuFlushingBySheet[sid];
+      if (String(err && err.message) === "sheet changed" || (err && err.staleAuth)) {
+        if (sid === sheetId() && menuLock.again) writeMenu(); // 舊交易失敗不吞期間新意圖
+        else if (sid !== sheetId()) writeMenu();
+        return;
+      }
+      // 一般失敗（POST 已送出但回錯）期間若有新版本且仍在原表，接著以新 context 重讀；無新版才報失敗。
+      if (sid === sheetId() && menuLock.again) { writeMenu(); return; }
       if (/HTTP (401|403)/.test(String(err && err.message || "")))
         markWriteFailure("菜單寫入被拒（" + err.message + "），Sheet 上原菜單未變更，本機菜單待同步。", "菜單同步失敗，原菜單未變更");
       else
@@ -5511,7 +5544,7 @@
       n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
       mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
     } : { n: 0 };
-    return "cookbook filter gap diagnostic v433\n"
+    return "cookbook filter gap diagnostic v434\n"
       + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
       + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
       + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
@@ -7064,7 +7097,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v433</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v434</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
