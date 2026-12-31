@@ -5581,6 +5581,8 @@
   var fpFadeResidual=false, fpFadeCloseCount=0;
   var fpInnerMode=false, fpInnerK=0, fpInnerEntryK=0, fpInnerEntryS=null, fpPrearmTimer=0;
   var fpFingerDown=false, fpLastScrollAt=0;
+  var fpRenderScrollGuardUntil=0; /* render 塌陷/clamp 產生的 scroll 事件不退出內捲 */
+  var _listResultsEl=null; /* 常駐結果容器：render 只換其子節點，文件高度不瞬間塌陷 */
   var fpActiveTouch=false, fpReserveRecycleCount=0;
   var fpPendingPrevY=null, fpPendingGen=0, fpRenderGen=0, fpGeomDirty=false, fpSheetSig="";
   function fpEls(){
@@ -5819,6 +5821,32 @@
     fpDiag("exit-inner",{why:reason||"",cg:Math.round(cg),s:Math.round(sNow)});
     fpInnerEntryS=null;
     return true;
+  }
+  /* render 完整布局後一次量測/補償：保留 innerMode、native scrollTop 與 cg。
+     結果變短使 scrollY 被 clamp 時，錨點跟著當下 y 重錨，內捲不退出、
+     不等下一手勢（prearm）才恢復。 */
+  function fpRestoreInnerAfterRender(keep){
+    if (!keep||_fp.phase!=="open"||state.view!=="list") return;
+    var e=fpEls(); if (!e) return;
+    fpMeasure();
+    var y=window.scrollY, eff=fpEffY(y);
+    var cg=Math.max(0,Math.min(keep.cg,fpD));
+    if (fpAnchorA==null||eff-fpAnchorA<0||eff-fpAnchorA>fpD){
+      fpAnchorA=eff-cg; fpWriteRange("render-restore");
+    }
+    var g=fpInnerGeom(cg);
+    if (g.V<=0||g.maxS<=0) return;
+    var s=Math.max(0,Math.min(g.maxS,keep.s));
+    fpInnerK=s-cg;
+    if (fpInnerMode){
+      e.mask.style.top=cg+"px"; e.mask.style.height=g.V+"px";
+      e.mask.scrollTop=s; fpInnerEntryS=e.mask.scrollTop;
+    } else {
+      fpEnterInner("render-restore");
+    }
+    fpPrevY=eff; fpPrevRaw=y; fpMinEff=Math.min(eff,fpAnchorA);
+    fpRenderScrollGuardUntil=performance.now()+160;
+    fpDiag("render-restore-inner",{cg:Math.round(cg),s:Math.round(s),y:Math.round(y)});
   }
   function fpCanPrearm(){
     return _fp.phase==="open"&&!fpInnerMode&&!fpFingerDown&&fpEffY(window.scrollY)-fpAnchorA<=fpD;
@@ -6179,6 +6207,11 @@
         if (!fpSafetyRecycle(fpPendingPrevY,raw)) fpScheduleRecycle();
       }
       return;
+    }
+    if (_fp.phase==="open"&&performance.now()<fpRenderScrollGuardUntil){
+      /* render 期間文件高度變化造成的 clamp/還原 scroll 不是使用者外捲：
+         只同步基準，不退出內捲、不觸發淡出收尾。 */
+      fpPrevY=fpEffY(raw); fpPrevRaw=raw; return;
     }
     if (_fp.phase!=="open"||fpAnchorA==null||fpQAnim) return;
     if (fpSettleAnim&&fpSettleY!=null&&Math.abs(raw-fpSettleY)>1) fpCancelSettle(true);
@@ -6994,9 +7027,20 @@
        只移除 app 的其他子節點。搬到 display:none holder 再掛回會丟失
        mask 內捲狀態（scrollTop 歸零），是內捲重置的根因之一。 */
     var keepToolsMounted = state.view === "list" && _toolsEl && app.contains(_toolsEl);
+    /* 頁面中段內捲時點選項：先捕捉 innerMode/scrollTop/cg 並開啟 scroll
+       guard，結果換完、完整布局後由 fpRestoreInnerAfterRender 一次補償。 */
+    var keepInnerRender = (keepToolsMounted && _fp.phase === "open" && fpInnerMode && _fb)
+      ? { s:_fb._mask.scrollTop, cg:fpCNow(), k:fpInnerK } : null;
+    if (keepInnerRender) fpRenderScrollGuardUntil = performance.now() + 160;
+    /* render 是內容同步、不是放手手勢：半淡停放時 render 不得讓先前
+       scrollend 排程的 settle 在重繪後把面板收掉，淡出狀態原樣保留，
+       下一次使用者捲動的 scrollend 會重新 arm。 */
+    if (keepToolsMounted && _fp.phase === "open" && !fpSettleAnim) {
+      clearTimeout(fpSettleTimer); fpSettleTimer = 0; fpSettleArmed = false;
+    }
     if (keepToolsMounted) {
       Array.prototype.slice.call(app.childNodes).forEach(function(n){
-        if (n !== _toolsEl && n !== _sentinel) n.remove();
+        if (n !== _toolsEl && n !== _sentinel && n !== _listResultsEl) n.remove();
       });
     } else {
       if (_toolsEl && _toolsEl.parentNode) {
@@ -8132,7 +8176,11 @@
     } else { var prevTagH0 = _tagFullH; _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); fpSyncTagGeometry(prevTagH0, 0); fpAfterContentSync(); } // v421: 清除後標籤列 52→0，背景高同步更新不延伸
 
     var list = filtered();
-    if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
+    /* 結果先在 detached fragment 建好，再一次換入常駐 results 容器：
+       文件高度不經歷「只剩工具列」的塌陷，scrollY 不被 clamp，
+       頁面中段內捲不會被 render 產生的 scroll 事件退出。 */
+    var resultsFrag = document.createDocumentFragment();
+    if (state.loading && !state.recipes.length) resultsFrag.appendChild($('<div class="empty">載入中…</div>'));
     var activeCount = state.recipes.filter(function(r){ return !r.archived; }).length;
     // 有篩選條件（進階／標籤／搜尋字）時只寫符合數，後面放清除按鈕；
     // 清除一併清搜尋字，否則按了列表還回不去全部。無篩選維持「共 n 道」。
@@ -8159,16 +8207,16 @@
     metaRight.appendChild(archUndoBtn); // 常駐佔位：復原出現時不推移頁面
     if (hasFilter) { archUndoBtn.style.marginRight = "0"; metaRight.appendChild(clearCondBtn); } // 清除靠右（v398）
     metaRow.appendChild(metaRight);
-    app.appendChild(metaRow);
+    resultsFrag.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && state.needsPick)
-        app.appendChild($('<div class="empty">尚未授權讀取這張 Sheet。</div>'));
+        resultsFrag.appendChild($('<div class="empty">尚未授權讀取這張 Sheet。</div>'));
       else if (!state.recipes.length && token())
-        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再下拉同步。</div>'));
+        resultsFrag.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再下拉同步。</div>'));
       else if (!state.recipes.length)
-        app.appendChild($('<div class="empty">還沒有食譜。</div>'));
+        resultsFrag.appendChild($('<div class="empty">還沒有食譜。</div>'));
       else
-        app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
+        resultsFrag.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
     }
     list.slice(0, state.showCount).forEach(function(r){
       var card = recipeCard(r);
@@ -8183,14 +8231,18 @@
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
       attachSwipe(card, true, true, function(){ state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0); });
       wrap.appendChild(addBtn); wrap.appendChild(archBtn); wrap.appendChild(card);
-      app.appendChild(wrap);
+      resultsFrag.appendChild(wrap);
     });
     if (list.length > state.showCount) {
       var moreBtn = $('<button class="secondary" style="display:block;width:100%;margin:6px 0 20px">' + CHEVRON_DOWN_ICON + '載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
       moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
-      app.appendChild(moreBtn);
+      resultsFrag.appendChild(moreBtn);
     }
+    if (!_listResultsEl) _listResultsEl = document.createElement("div");
+    if (_listResultsEl.parentNode !== app) app.appendChild(_listResultsEl);
+    _listResultsEl.replaceChildren(resultsFrag);
     if (keepListY!=null&&Math.abs(window.scrollY-keepListY)>0.5) window.scrollTo(0,keepListY);
+    fpRestoreInnerAfterRender(keepInnerRender);
     restoreFilterScroll(keepFilterScroll);
     if (keepToolsFocus && keepToolsFocus.el.isConnected && document.activeElement !== keepToolsFocus.el) {
       try { keepToolsFocus.el.focus({preventScroll:true});
@@ -8422,6 +8474,23 @@ if (new URLSearchParams(location.search).has("selftest")) {
         mask.scrollTop=0; await wait(60);
         check("inner-scroll-top-bottom",innerBottom>112&&mask.scrollTop===0,"bottom="+innerBottom);
         mask.scrollTop=112; await wait(60);
+
+        // 頁面中段內捲保留（issue #14 回歸）：y>1000 開面板、內捲非零後
+        // 點選／取消，render 不得退出內捲，不等下一手勢即維持 auto
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(650);
+        window.scrollTo(0,1501); await wait(120);
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(800);
+        mask.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
+        await wait(80); mask.scrollTop=113; await wait(80);
+        var yMid=window.scrollY;
+        check("inner-midpage-setup",yMid>1000&&st().innerMode===true&&Math.abs(mask.scrollTop-113)<2&&!!taiChip,
+          "y="+yMid+" mask="+mask.scrollTop);
+        taiChip.click(); await wait(250);
+        check("inner-midpage-preserved-select",st().innerMode===true&&Math.abs(mask.scrollTop-113)<2&&getComputedStyle(mask).overflowY==="auto"&&Math.abs(window.scrollY-yMid)<2&&taiChip.classList.contains("on"),
+          "mask="+mask.scrollTop+" overflow="+getComputedStyle(mask).overflowY+" y="+window.scrollY+" yMid="+yMid);
+        taiChip.click(); await wait(250);
+        check("inner-midpage-preserved-cancel",st().innerMode===true&&Math.abs(mask.scrollTop-113)<2&&getComputedStyle(mask).overflowY==="auto"&&Math.abs(window.scrollY-yMid)<2&&!taiChip.classList.contains("on"),
+          "mask="+mask.scrollTop+" overflow="+getComputedStyle(mask).overflowY+" y="+window.scrollY);
 
         // settle 中途 render：淡出半程後放手，render 不應卡住
         document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
