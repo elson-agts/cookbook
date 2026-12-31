@@ -52,7 +52,7 @@
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;transition:opacity .34s cubic-bezier(.32,.72,.24,1)}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}.tag-count{font-size:.78em;opacity:.62;margin-left:3px;font-weight:400}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -416,27 +416,54 @@
   .rnd-tags{display:flex;flex-wrap:wrap;gap:8px 6px;align-items:center;margin-top:10px}
   .rnd-sep{flex:none;width:1px;height:20px;background:var(--line);margin:0 4px}
   .fb-tags-flow{margin-top:0}
-  /* v417 正式整合 fixture 選定路徑（issue #14）：單一持久平面＋原生 sticky
-     雙 inset clamp。reserve 只負責推擠，平面底邊與內容同一元素；
-     背景為平面上單一 68% 半透明模糊層，向上延伸覆蓋搜尋列，
-     關閉／收滿 lock 當幀交還工具列常駐層。內容裁切上緣貼搜尋列底邊。 */
+  /* 整合候選（issue #14）：固定 clip-window＋單一 transform SDA carrier；
+     共用 68% blur 背景 bg-window/bg-wrap/bg-plane，q 期間 wrapper neutral、
+     child 與 plane 同源 inline 位移；刪除 sticky 雙 inset、plane surface
+     clip-path、body 背景交接。搜尋／標籤／plane 透明，唯一底線在 bg-plane。 */
   .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,52px)}
-  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0}
+  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0;opacity:1}
+  body.fp-open .tag-slot>.tags{opacity:0;pointer-events:none}
   .fb-expand{position:relative;z-index:2;height:0;pointer-events:none;overflow-anchor:none}
-  .fb-plane-track{position:absolute;top:0;bottom:0;left:0;right:0;margin:0 auto;max-width:760px;z-index:8;display:none;overflow:clip;pointer-events:none}
-  .fb-plane{position:sticky;overflow:visible;display:flow-root;background:transparent;border-bottom:1px solid var(--line);will-change:transform;pointer-events:none}
-  body.fp-owns-bg .fb-plane{pointer-events:auto}
-  .fb-plane-surface{position:absolute;left:0;right:0;top:calc(-1 * var(--fp-search-zone,62px));bottom:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);clip-path:inset(var(--fp-clip-top,0px) 0 0 0);pointer-events:none}
-  .fb-content-mask{position:relative;clip-path:inset(var(--fp-clip-top,0px) 0 max(0px,calc(100% - var(--fp-plane-f,9999px))) 0)}
-  .fb-content-mask.inner{clip-path:none;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
+  body.fp-open .fb-expand{height:var(--fp-d,0px)}
+  .fb-bg-window{position:absolute;left:0;right:0;top:0;z-index:0;overflow:clip;pointer-events:none;
+    height:calc(var(--fp-search-zone,70px) + max(var(--fp-panel-h,265px),var(--fp-tag-zone,58px)))}
+  .fb-bg-wrap{position:absolute;left:0;right:0;top:0;height:100%;pointer-events:none}
+  body.fp-open .fb-bg-wrap{animation:fp-move linear both;animation-timeline:scroll(root block);
+    animation-range:var(--a,0px) var(--a-end,1px)}
+  .fb-bg-plane{position:absolute;left:0;right:0;top:calc(-1 * var(--fp-d,0px));pointer-events:none;
+    height:calc(var(--fp-d,0px) + var(--fp-search-zone,70px) + max(var(--fp-panel-h,265px),var(--fp-tag-zone,58px)));
+    background:color-mix(in srgb,var(--bg) 68%,transparent);
+    -webkit-backdrop-filter:blur(10px) saturate(1.15);backdrop-filter:blur(10px) saturate(1.15);
+    border-bottom:1px solid var(--line);transform:translateY(calc(-1 * var(--fp-d,0px)))}
+  body.fp-open .fb-bg-plane{transform:translateY(0)}
+  @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+    .fb-bg-plane{background:var(--bg)}
+  }
+  .fb-clip-window{position:absolute;left:0;right:0;top:var(--fp-search-zone,70px);z-index:2;
+    height:var(--fp-panel-h,265px);
+    overflow:clip;display:flow-root;visibility:hidden;pointer-events:none}
+  body.fp-open .fb-clip-window{visibility:visible}
+  .fb-plane{position:absolute;left:0;right:0;top:0;height:var(--fp-panel-h,265px);
+    background:transparent;border-bottom:1px solid transparent;overflow:hidden;pointer-events:auto}
+  body:not(.fp-open) .fb-plane{pointer-events:none}
+  body.fp-open .fb-plane{animation:fp-move linear both;animation-timeline:scroll(root block);
+    animation-range:var(--a,0px) var(--a-end,1px)}
+  @keyframes fp-move{from{transform:translateY(0)}to{transform:translateY(calc(-1 * var(--fp-d,0px)))}}
+  .fb-content-mask{position:absolute;left:0;right:0;top:0;height:var(--fp-panel-h,265px);overflow:hidden;touch-action:pan-y}
+  .fb-content-mask.inner{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
   .fb-content-mask.inner::-webkit-scrollbar{display:none}
-  .fb-sheet{margin:0;padding:2px 16px 10px;background:transparent;will-change:opacity,transform}
-  .fb-probe{position:absolute;visibility:hidden;pointer-events:none;height:min(36vh,350px);height:min(36svh,350px);width:1px}
-  body.fp-owns-bg .list-tools-inner::before{visibility:hidden}
-  body.fp-owns-bg .tag-slot{pointer-events:none}
-  /* v420: 工具列外層（含 reserve 透明區）不得攔截面板 chip；只有搜尋列控制可點 */
-  body.fp-owns-bg .list-tools{pointer-events:none}
-  body.fp-owns-bg .fb-wrap,body.fp-owns-bg .fb-wrap *{pointer-events:auto}
+  .fb-sheet{margin:0;padding:2px 16px 10px;background:transparent;will-change:transform;opacity:0}
+  body.fp-open .fb-sheet{opacity:1}
+  body.fp-open .fb-sheet.sheet-sda{animation:fp-sheet-move linear both;animation-timeline:scroll(root block);
+    animation-range:var(--sa,0px) var(--sa-end,1px)}
+  @keyframes fp-sheet-move{from{transform:translateY(0)}to{transform:translateY(var(--fp-sheet-t-end,0px))}}
+  body.q-phase .fb-plane,body.q-phase .fb-sheet.sheet-sda{animation:none}
+  body.q-phase .fb-bg-wrap{animation:none;transform:translateY(0)}
+  /* probe 只量 cap 高：必須錨在文件頂，否則 absolute 無 top 以 static
+     position 落在 body 尾端、把 scrollHeight 撐高一個 cap，短清單／零結果
+     時 scrollY clamp 到假 maxY，sticky 工具列被 containing block 推到
+     header 下、面板遮住空狀態（issue #14；正式版 probe 在 track 內無此問題） */
+  .fb-probe{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;height:min(36vh,350px);height:min(36svh,350px);width:1px}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
   .fb-sec-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
@@ -479,7 +506,7 @@
   .clear-cond-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 11px;margin:-4px 0;min-height:30px;font-size:13px;line-height:1.2;color:var(--muted);cursor:pointer;white-space:nowrap}
   .clear-cond-btn svg{width:14px;height:14px;flex:none}
   .clear-cond-btn:active{opacity:.7}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   /* 搜尋工具列與篩選面板同一半透明模糊（v391）：整條工具列一層
      --bg 68%＋blur，搜尋列、面板間隙、面板透出程度一致；
@@ -488,7 +515,7 @@
   .list-tools-inner{position:relative;pointer-events:none;padding:14px 16px 6px}
   /* v411 搜尋區常駐背景層：搜尋列下緣（--panel-top）再往下 12px 到
      面板消失邊際，開關面板都不切換；標籤區與面板背景見上方兩層。 */
-  .list-tools-inner::before{content:"";position:absolute;left:0;right:0;top:0;height:var(--tools-bg-h,100%);z-index:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);pointer-events:none}
+  .list-tools-inner::before{display:none;content:"";position:absolute;left:0;right:0;top:0;height:var(--tools-bg-h,100%);z-index:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);pointer-events:none}
   .list-tools:has(.list-tools-inner.panel-open){z-index:35}
   /* v403：標籤列絕對定位錨底淡出淡入，槽高明確歸零，
      padding 不殘留間隙（v402 grid 列殘留約 20px）。
@@ -509,6 +536,7 @@
 <div id="pull-sync" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 12 12 18 18 12"/></svg><span>下拉同步</span></div>
 <main id="app"></main>
 <div id="notify-stack" role="status" aria-live="polite"></div>
+
 
 <script src="config.js"></script>
 <script src="images.js"></script>
@@ -1179,7 +1207,8 @@
 
   function onStorageAuthChange(e){
     if (!e) return;
-    if (e.key === LS.session) {
+    var storageKey = String(e.key || "");
+    if (storageKey === LS.session) {
       var m = null;
       try { m = JSON.parse(e.newValue || "null"); } catch(err){}
       if (!m || (m.state !== "active" && m.state !== "logout")) return;
@@ -1204,7 +1233,7 @@
       }
       return;
     }
-    if (e.key !== LS.token) return;
+    if (storageKey !== LS.token) return;
     if ((e.newValue || "") === _verifiedToken && e.newValue) return;
     authGeneration++; _loginSeq++; _pendingLoginSeq = 0; clearVerifiedIdentity(); // 其他分頁換 token：本分頁遠端身分失效
     if (!e.newValue) {
@@ -3190,7 +3219,7 @@
       onPick: function(ds){
         state.filters.time = state.filters.time.filter(function(t){ return t.indexOf("date:") !== 0; });
         state.filters.time.push("date:" + ds);
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
       }
     });
   }
@@ -5459,7 +5488,7 @@
   var _fb = null;
   // 搜尋＋標籤列：工具列為重用節點，sticky 固定不隨捲動收起（v400，
   // Yeh 真機回報捲動收放不穩定，取消該設計；面板開啟也不需鎖定）。
-  var _toolsEl = null, _toolsInner = null, _tagSlot = null, _sentinel = null;
+  var _toolsEl = null, _toolsInner = null, _tagSlot = null, _sentinel = null, _toolsHolderEl = null;
   var _headerH = 0;
   function syncHeaderHeight(){
     var h = document.querySelector("header");
@@ -5475,6 +5504,8 @@
     _tagSlot = document.createElement("div"); _tagSlot.className = "tag-slot";
     _toolsInner.appendChild(_tagSlot); // 標籤槽保留全高，面板開啟時淡出不並存
     if (_fb && _fb._expand) _toolsInner.appendChild(_fb._expand); // reserve 在標籤槽下方，長出時推擠列表
+    if (_fb && _fb._bgWindow) _toolsInner.appendChild(_fb._bgWindow);
+    if (_fb && _fb._clip) _toolsInner.appendChild(_fb._clip);
     _sentinel = document.createElement("div"); _sentinel.setAttribute("aria-hidden", "true");
     _sentinel.style.height = "0"; _sentinel.style.overflowAnchor = "none";
     _toolsEl.appendChild(_toolsInner);
@@ -5493,580 +5524,805 @@
   // settle 意圖 6px 遲滯＋放手 latch＋單一入口；收滿 lock 交還背景、
   // reserve 安全界線回收；半收合原生內捲 signed k 交接＋停穩 prearm；
   // 單層 68% 半透明模糊背景（搜尋列＋面板同一元素）。
+  /* ===== 整合候選篩選 controller（issue #14）=====
+     移植 fixture-preintegration-sharedbg-final（6dabbe4）已凍結主線：
+     固定 clip-window＋單一 transform SDA、單一 q、signed-k 內捲、
+     B 淡出＋收滿即關、共用 68% blur 背景（wrapper neutral／child 同源）、
+     冷啟 range 初始化、reserve 安全界線回收。
+     刪除正式版 sticky 雙 inset、plane surface clip-path、body 背景交接、
+     saturated/tracking/prearm 舊幾何與 gap 逐捲診斷（僅開發者介面取樣）。
+     render 邊界：同列表頁更新工具列／面板／mask 保持掛載（見 render），離開列表才 rescue；
+     內容/標籤幾何改變走 fpAfterContentSync 單一重錨，mask.scrollTop
+     唯一來源為 signed-k 內捲，不與舊 capture/restore 疊加。 */
   var _tagFullH = 0;
-  var _fp = {
-    phase: "closed", q: 0, target: 0, c: 0, D: 0, F: 0, Bc: 0,
-    searchZone: 70, tagZone: 58, S: 0, A: 0, driver: "none",
-    saturated: false, minEff: 0, lastEff: 0, maxScroll: 0,
-    fadeF: null, fadeAnchorY: 0, fadeAnchorF: 0,
-    settleTimer: 0, settleRaf: 0, settleGen: 0, settleActive: false,
-    intentDir: 1, intentAccum: 0, latchedDir: 0,
-    innerMode: false, innerK: 0, innerN: 0, innerV: 0, lastInnerT: 0,
-    prearmTimer: 0, fingerDown: false, lastScrollAt: 0,
-    lockedPending: false, pendingR: 0, pendingPrevY: 0, pendingGen: 0, recycleTimer: 0,
-    rafId: 0, generation: 0, lastClipTop: -1, pendingOpen: false, suppress: false,
-    geoWidth: -1, geoSig: "", geoInnerN: 0, lastWidth: window.innerWidth,
-    gapRing: [], gapLastAt: 0, gapSeq: 0
-  };
-  function fpRoot(){ return document.scrollingElement || document.documentElement; }
-  function fpUpdateMax(){ var r = fpRoot(); _fp.maxScroll = Math.max(0, r.scrollHeight - r.clientHeight); return _fp.maxScroll; }
-  function fpClampedY(){ return Math.max(0, Math.min(_fp.maxScroll, fpRoot().scrollTop)); }
-  function fpEff(){ return Math.max(0, fpClampedY() - _fp.S); }
-  // v423 gap 診斷（issue #14）：開發者介面開啟時才低頻取樣（≥50ms），
-  // gap = 內容可視上緣 − 搜尋控制底邊，目標 8px。DOM 穩定但影像抖
-  // 指向合成時序；gap 本身波動指向 clip 晚一幀。不改任何幾何。
-  function fpGapSample(reason){
-    if (!state.devUnlocked || !_fb || !_fb._bar || !_fb._mask) return;
-    if (_fp.phase !== "open" && _fp.phase !== "opening" && _fp.phase !== "closing") return;
-    var now = performance.now();
-    if (now - _fp.gapLastAt < 50) return;
-    _fp.gapLastAt = now;
-    var bar = _fb._bar.getBoundingClientRect();
-    var mask = _fb._mask.getBoundingClientRect();
-    var plane = _fb._plane.getBoundingClientRect();
-    var clip = _fp.innerMode ? 0 : Math.max(0, _fp.lastClipTop);
-    var visibleTop = mask.top + clip;
-    var r = function(v){ return Math.round(v * 100) / 100; };
-    _fp.gapRing.push({
-      seq: ++_fp.gapSeq, t: Math.round(now), reason: reason || "",
-      gap: r(visibleTop - bar.bottom), visibleTop: r(visibleTop), barBottom: r(bar.bottom),
-      maskTop: r(mask.top), planeTop: r(plane.top), planeBottom: r(plane.bottom), clip: r(clip),
-      y: r(fpClampedY()), c: r(_fp.c), D: r(_fp.D), q: r(_fp.q),
-      phase: _fp.phase, inner: _fp.innerMode ? 1 : 0, saturated: _fp.saturated ? 1 : 0,
-      finger: _fp.fingerDown ? 1 : 0, headerH: r(_headerH), searchZone: r(_fp.searchZone),
-      Bc: r(_fp.Bc), F: r(_fp.F), innerScrollTop: r(_fb._mask.scrollTop)
+  var _fp = { phase:"closed", pendingOpen:false, gapRing:[], gapSeq:0 };
+  var fpSEARCH=70, fpT=58, fpBc=128, fpF=265, fpD=207, fpBo=335, fpCap=350, fpN=0;
+  var fpS=0, fpMaxY=0, fpAnchorA=null, fpMinEff=null, fpPrevY=null, fpPrevRaw=null;
+  var fpQ={bRel:fpBc,R:0,u:0}, fpQAnim=null, fpQGen=0, fpRecycleTimer=0;
+  var fpFDisplay=null, fpSettleAnim=null, fpSettleGen=0, fpSettleTimer=0, fpSettleArmed=false;
+  var fpFadeIntent=null, fpFadeIntentAcc=0, fpSettleY=null;
+  var fpFadeJsF=null, fpFadeRaf=0, fpUsableKey="", fpUsableEls=null;
+  var fpFadeResidual=false, fpFadeCloseCount=0;
+  var fpInnerMode=false, fpInnerK=0, fpInnerEntryK=0, fpInnerEntryS=null, fpPrearmTimer=0;
+  var fpFingerDown=false, fpLastScrollAt=0;
+  var fpRenderScrollGuardUntil=0; /* render 塌陷/clamp 產生的 scroll 事件不退出內捲 */
+  var _listResultsEl=null; /* 常駐結果容器：render 只換其子節點，文件高度不瞬間塌陷 */
+  var fpActiveTouch=false, fpReserveRecycleCount=0;
+  var fpPendingPrevY=null, fpPendingGen=0, fpRenderGen=0, fpGeomDirty=false, fpSheetSig="";
+  function fpEls(){
+    if (!_fb) return null;
+    return { clip:_fb._clip, plane:_fb._plane, sheet:_fb._sheet, mask:_fb._mask, expand:_fb._expand,
+      tagSlot:_tagSlot, tags:_tagSlot && _tagSlot.firstElementChild,
+      bgWrap:_fb._bgWrap, bgPlane:_fb._bgPlane, probe:_fb._probe };
+  }
+  function fpDiag(type, extra){
+    if (!state.devUnlocked) return;
+    var rec={seq:++_fp.gapSeq,type:type,y:Math.round(window.scrollY),phase:_fp.phase};
+    if (extra) for (var k in extra) rec[k]=extra[k];
+    _fp.gapRing.push(rec); if (_fp.gapRing.length>240) _fp.gapRing.shift();
+  }
+  function syncToolsBg(){ /* 共用背景由 bg-plane 承擔，不再逐捲交接 */ }
+  function fpSyncUsable(){
+    var e=fpEls(); if (!e) return;
+    var f=_fp.phase==="open"?(fpFDisplay==null?fpFNow():fpFDisplay):(_fp.phase==="closed"?1:0.5);
+    var sheetOn=_fp.phase==="open"&&f<0.5;
+    var tagsOn=_fp.phase==="closed"||(_fp.phase==="open"&&f>0.5);
+    var key=_fp.phase+"|"+(sheetOn?1:0)+"|"+(tagsOn?1:0);
+    if (key===fpUsableKey&&fpUsableEls&&fpUsableEls[0]===e.sheet&&fpUsableEls[1]===e.plane&&fpUsableEls[2]===e.tags) return;
+    fpUsableKey=key; fpUsableEls=[e.sheet,e.plane,e.tags];
+    [e.sheet,e.plane].forEach(function(el){
+      if (!el) return;
+      if ("inert" in el) el.inert=!sheetOn;
+      el.toggleAttribute("inert",!sheetOn);
+      el.setAttribute("aria-hidden",String(!sheetOn));
+      el.style.pointerEvents=sheetOn?"":"none";
     });
-    if (_fp.gapRing.length > 240) _fp.gapRing.splice(0, _fp.gapRing.length - 240);
-  }
-  function fpGapDiagText(){
-    var gaps = _fp.gapRing.map(function(e){ return e.gap; });
-    var stats = gaps.length ? {
-      n: gaps.length, min: Math.min.apply(null, gaps), max: Math.max.apply(null, gaps),
-      mean: Math.round(gaps.reduce(function(a,b){return a+b;},0) / gaps.length * 100) / 100
-    } : { n: 0 };
-    return "cookbook filter gap diagnostic v434\n"
-      + "time=" + new Date().toISOString() + " viewport=" + window.innerWidth + "x" + window.innerHeight
-      + " dpr=" + (window.devicePixelRatio || 1) + "\nua=" + navigator.userAgent + "\n"
-      + "targetGap=8 stats=" + JSON.stringify(stats) + "\n"
-      + _fp.gapRing.map(function(e){ return JSON.stringify(e); }).join("\n");
-  }
-  // v419: reducedMotion 已是上方 MediaQueryList 變數，勿再宣告同名函式（會被 var 覆蓋、呼叫拋 TypeError 使篩選點不開）
-  function fpTags(){ return _tagSlot && _tagSlot.firstElementChild; }
-  function fpWriteTag(op, usable){
-    var tags = fpTags(); if (!tags) return;
-    tags.style.transition = "none";
-    tags.style.opacity = String(op);
-    tags.style.visibility = op > 0 ? "visible" : "hidden";
-    tags.style.pointerEvents = usable ? "" : "none";
-    if (_tagSlot) {
-      _tagSlot.setAttribute("aria-hidden", usable ? "false" : "true");
-      if ("inert" in _tagSlot) _tagSlot.inert = !usable;
+    if (e.tags){
+      if ("inert" in e.tags) e.tags.inert=!tagsOn;
+      e.tags.toggleAttribute("inert",!tagsOn);
+      e.tags.setAttribute("aria-hidden",String(!tagsOn));
+      e.tags.style.pointerEvents=tagsOn?"":"none";
     }
   }
-  function fpRestoreTag(){
-    var tags = fpTags();
-    if (tags) { tags.style.transition = ""; tags.style.opacity = ""; tags.style.visibility = ""; tags.style.pointerEvents = ""; }
-    if (_tagSlot) { _tagSlot.removeAttribute("aria-hidden"); if ("inert" in _tagSlot) _tagSlot.inert = false; }
-  }
-  function fpSheetUsable(on){
-    if (!_fb || !_fb._sheet) return;
-    if ("inert" in _fb._sheet) _fb._sheet.inert = !on;
-    _fb._sheet.setAttribute("aria-hidden", on ? "false" : "true");
-  }
-  function syncToolsBg(){
-    if (!_toolsInner || document.body.classList.contains("fp-owns-bg")) return;
-    var h = _toolsInner.offsetHeight;
-    if (_fb && _fb._expand) h -= _fb._expand.offsetHeight; // lock 後 reserve 未回收，背景只到標籤列底邊
-    if (h > 0) _toolsInner.style.setProperty("--tools-bg-h", h + "px");
-  }
-  function fpSyncTagGeometry(oldH, newH){
-    // v421: 標籤列高度 0↔52 改變（無標籤時選篩選出現已選 chip、清除後消失）：
-    // 標籤槽在版面流內增高 delta，reserve 須同步減 delta，否則面板與列表分離 delta。
-    // Bc += delta、D -= delta、F 不變（Bc+D 不變，tracking margin/bottom 公式不受影響）。
-    var delta = newH - oldH;
-    if (!delta) { syncToolsBg(); return; }
-    if (_fp.phase === "closed" || _fp.phase === "lockedClosed" || !_fp.D) { syncToolsBg(); return; }
-    _fp.tagZone += delta; _fp.Bc += delta; _fp.D = Math.max(0, _fp.D - delta);
-    if (_fb && _fb._expand) _fb._expand.style.height = (_fp.D * (_fp.phase === "open" ? 1 : _fp.q)) + "px";
-    _fp.lastClipTop = -1;
-    syncToolsBg();
+  function fpSheetUsable(on){ fpUsableKey=""; fpSyncUsable(); }
+  function fpEffY(raw){ return Math.max(0, Math.min(fpMaxY, raw)); }
+  function fpCNow(){ return fpAnchorA==null?0:Math.max(0,Math.min(fpD,fpEffY(window.scrollY)-fpAnchorA)); }
+  function fpFNow(){
+    if (fpAnchorA==null) return 0;
+    if (fpT<=0) return fpEffY(window.scrollY)>=fpAnchorA+fpD?1:0;
+    return Math.max(0,Math.min(1,(fpEffY(window.scrollY)-fpAnchorA-fpD)/fpT));
   }
   function fpMeasure(){
-    // 開啟當下量測一次：搜尋區／標籤區／內容自然高／cap／sticky 門檻 S。
-    syncHeaderHeight();
-    var padTop = _toolsInner ? (parseFloat(getComputedStyle(_toolsInner).paddingTop) || 14) : 14;
-    _fp.searchZone = padTop + (_fb ? _fb.offsetHeight : 56); // v422: 量搜尋區實際高（含底部 8px 留白），不硬寫 48
-    var tagH = _tagFullH || (_tagSlot ? _tagSlot.offsetHeight : 52);
-    _fp.tagZone = tagH + 6;
-    _fp.Bc = _fp.searchZone + _fp.tagZone;
-    var cap = _fb._probe ? _fb._probe.offsetHeight : Math.min(window.innerHeight * 0.36, 350);
-    var sig = _fb._sheetSig || "";
-    if (_fp.geoInnerN > 0 && _fp.geoSig === sig && _fp.geoWidth === window.innerWidth) {
-      _fp.innerN = _fp.geoInnerN;
+    var e=fpEls(); if (!e || !_toolsInner) return null;
+    if (!_fb.offsetHeight){ fpMaxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight); return null; }
+    var padTop=parseFloat(getComputedStyle(_toolsInner).paddingTop)||14;
+    fpSEARCH=padTop+_fb.offsetHeight;
+    var tagH=_tagFullH||(_tagSlot?_tagSlot.offsetHeight:0);
+    fpT=tagH+6;
+    fpN=e.sheet.offsetHeight;
+    fpCap=e.probe.offsetHeight||350;
+    fpF=Math.max(0,Math.min(fpN,fpCap));
+    fpBc=fpSEARCH+fpT; fpD=Math.max(0,fpF-fpT); fpBo=fpSEARCH+fpF;
+    var root=document.documentElement.style;
+    root.setProperty("--fp-search-zone",fpSEARCH+"px");
+    root.setProperty("--fp-tag-zone",fpT+"px");
+    root.setProperty("--fp-panel-h",fpF+"px");
+    root.setProperty("--fp-d",fpD+"px");
+    root.setProperty("--header-h",(_headerH||61)+"px");
+    fpS=_sentinel?Math.max(0,_sentinel.getBoundingClientRect().top+window.scrollY-(_headerH||61)):0;
+    fpMaxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
+    return {SEARCH:fpSEARCH,T:fpT,F:fpF,D:fpD,Bc:fpBc,Bo:fpBo,N:fpN,S:fpS,maxY:fpMaxY};
+  }
+  function fpRefreshBounds(){
+    if (_sentinel && _sentinel.isConnected) {
+      var top=0, el=_sentinel;
+      while (el) { top+=el.offsetTop||0; el=el.offsetParent; }
+      fpS=Math.max(0,top-(_headerH||61));
+    }
+    fpMaxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
+    return {S:fpS,maxY:fpMaxY};
+  }
+  function fpWriteRange(why){
+    if (!_toolsEl || fpAnchorA==null) return;
+    _toolsEl.style.setProperty("--a",fpAnchorA+"px");
+    _toolsEl.style.setProperty("--a-end",(fpAnchorA+Math.max(1,fpD))+"px");
+    _toolsEl.style.setProperty("--sa",fpAnchorA+"px");
+    _toolsEl.style.setProperty("--sa-end",(fpAnchorA+Math.max(1,-fpInnerK))+"px");
+    fpDiag("range",{why:why||""});
+  }
+  /* 篩選按鈕單一 invariant：.on = 有已選條件或面板開啟；badge = 已選數。
+     所有開關路徑（按鈕／捲動關閉／settle／Esc／離頁 dispose／寬度變更／
+     重開）都經 fpSyncOpenUi 或 updateFilterBar 收斂到這裡，不各自維護，
+     避免捲動關閉後 .on 未依選取數重置（issue #14）。不清已選條件。 */
+  function fpSyncAdvButton(){
+    if (!_fb) return;
+    var fc=activeFilterCount();
+    _fb._adv.classList.toggle("on",fc>0||!!state.advOpen);
+    _fb._adv.setAttribute("aria-expanded",state.advOpen?"true":"false");
+    var badge=_fb._adv.querySelector(".badge");
+    if (fc&&!badge){ badge=document.createElement("span"); badge.className="badge"; _fb._adv.appendChild(badge); }
+    if (badge){ badge.textContent=fc; badge.style.display=fc?"":"none"; }
+  }
+  function fpSyncOpenUi(openNow){
+    state.advOpen=!!openNow;
+    if (_fb) _fb._wasOpen=!!openNow;
+    fpSyncAdvButton();
+  }
+  function fpSyncFadeUsable(){ fpSyncUsable(); }
+  function fpWriteFade(f){
+    var e=fpEls(); if (!e) return;
+    e.sheet.style.opacity=String(Math.max(0,Math.min(1,1-2*f)));
+    if (e.tags) e.tags.style.opacity=String(Math.max(0,Math.min(1,2*f-1)));
+    fpFadeJsF=f;
+  }
+  function fpQueueFade(f){
+    if (_fp.phase!=="open"||fpQAnim||fpSettleAnim) return;
+    if (fpFadeJsF===null&&f<=0) return;
+    if (fpFadeJsF!==null&&Math.abs(f-fpFadeJsF)<0.0005) return;
+    if (fpFadeRaf) return;
+    fpFadeRaf=requestAnimationFrame(function(){
+      fpFadeRaf=0;
+      if (_fp.phase!=="open"||fpQAnim||fpSettleAnim) return;
+      var cur=fpFNow();
+      if (fpFadeJsF!==null&&Math.abs(cur-fpFadeJsF)<0.0005) return;
+      fpWriteFade(cur); fpSyncFadeUsable();
+    });
+  }
+  function fpRenderFade(f){ fpFDisplay=f; fpWriteFade(f); fpSyncFadeUsable(); }
+  function fpClearFadeInline(){
+    var e=fpEls(); if (!e) return;
+    if (_fp.phase==="open"&&!fpQAnim){
+      var f=fpFNow();
+      if (fpFadeJsF===null||Math.abs(f-fpFadeJsF)>=0.0005) fpWriteFade(f);
     } else {
-      _fp.innerN = _fb._sheet.offsetHeight;
-      if (_fp.innerN > 0) { _fp.geoInnerN = _fp.innerN; _fp.geoSig = sig; _fp.geoWidth = window.innerWidth; }
+      e.sheet.style.opacity=""; if (e.tags)e.tags.style.opacity="";
+      fpFadeJsF=null;
     }
-    var panelH = Math.min(_fp.innerN, cap);
-    _fp.D = Math.max(0, panelH - tagH + 6);
-    _fp.F = _fp.D + _fp.tagZone;
-    _fp.S = _sentinel ? Math.max(0, _sentinel.getBoundingClientRect().top + (window.scrollY || 0) - _headerH) : 0;
-    fpUpdateMax();
+    fpUsableKey=""; fpFDisplay=null; fpSyncUsable();
   }
-  function fpUpdateClip(cGeom){
-    if (_fp.innerMode) return;
-    var inset = Math.max(0, Math.min(_fp.D, cGeom));
-    if (Math.abs(inset - _fp.lastClipTop) < 0.01) return;
-    _fp.lastClipTop = inset;
-    _fb._plane.style.setProperty("--fp-clip-top", inset + "px");
+  function fpReservePending(){ return _fp.phase==="closed"&&fpQ.R>0.5; }
+  function fpArmReservePending(){
+    fpPendingGen++; fpPendingPrevY=window.scrollY;
+    fpDiag("reserve-pending",{R:Math.round(fpQ.R)});
   }
-  function fpInnerGeom(cGeom){
-    var cg = Math.max(0, Math.min(_fp.D, cGeom));
-    var V = Math.max(0, _fp.F - cg - 1);
-    var maxS = Math.max(0, _fp.innerN - V);
-    var s = Math.max(0, Math.min(maxS, cg + _fp.innerK));
-    return { cg: cg, V: V, maxS: maxS, s: s, t: cg - s };
+  function fpClearReservePending(){ fpPendingGen++; fpPendingPrevY=null; }
+  function fpScrollStable(){ return !fpFingerDown&&performance.now()-fpLastScrollAt>=140; }
+  function fpRecyclePlan(o,y){
+    if (o<=0.5) return {amt:0,terminal:0};
+    var amt=Math.min(o,Math.max(0,y-fpS));
+    return {amt:amt,terminal:amt<o?1:0};
   }
-  function fpApplyInnerOffset(cGeom){
-    if (_fp.innerMode || !_fb) return;
-    if (!_fp.innerN) _fp.innerN = _fb._sheet.offsetHeight;
-    var g = fpInnerGeom(cGeom); _fp.innerV = g.V;
-    if (Math.abs(g.t - _fp.lastInnerT) > 0.01) {
-      _fp.lastInnerT = g.t;
-      _fb._sheet.style.transform = "translateY(" + g.t + "px)";
-    }
-  }
-  function fpEnterInner(reason){
-    if (_fp.innerMode || _fp.driver !== "native" || _fp.lockedPending || _fp.settleRaf) return false;
-    if (_fp.c > _fp.D) return false;
-    var cg = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
-    if (!_fp.innerN) _fp.innerN = _fb._sheet.offsetHeight;
-    var g = fpInnerGeom(cg); _fp.innerV = g.V;
-    if (g.maxS <= 0) return false; // 內容不需內捲：手勢留給列表收起
-    _fp.innerMode = true;
-    _fb._mask.classList.add("inner");
-    _fb._mask.style.marginTop = cg + "px";
-    _fb._mask.style.height = _fp.innerV + "px";
-    _fb._sheet.style.transform = ""; _fp.lastInnerT = 0;
-    _fb._mask.scrollTop = g.s;
+  function fpExecuteRecycle(why){
+    var e=fpEls(); if (!e||!fpReservePending()||fpQAnim) return false;
+    fpRefreshBounds();
+    var R=fpQ.R, y=window.scrollY, plan=fpRecyclePlan(R,y);
+    fpClearReservePending(); clearTimeout(fpRecycleTimer);
+    e.expand.style.height="0px";
+    if (plan.amt>0) window.scrollTo(0,y-plan.amt);
+    fpQ={bRel:fpBc,R:0,u:0}; fpFadeResidual=false; fpReserveRecycleCount++;
+    fpDiag("reserve-recycle",{why:why||"",R:Math.round(R),amt:Math.round(plan.amt),terminal:plan.terminal});
     return true;
   }
-  function fpExitInner(){
-    if (!_fp.innerMode) return false;
-    var cg = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
-    _fp.innerK = _fb._mask.scrollTop - cg;
-    _fp.innerMode = false;
-    _fb._mask.classList.remove("inner");
-    _fb._mask.style.marginTop = ""; _fb._mask.style.height = "";
-    _fb._mask.scrollTop = 0;
-    _fp.lastClipTop = -1; fpUpdateClip(cg);
-    _fp.lastInnerT = 9999; fpApplyInnerOffset(cg);
+  function fpDoRecycle(why){ return fpExecuteRecycle(why); }
+  function fpScheduleRecycle(){
+    clearTimeout(fpRecycleTimer);
+    if (!fpReservePending()) return;
+    var gen=fpPendingGen, rGen=fpRenderGen, lastY=window.scrollY, stable=performance.now();
+    var tick=function(){
+      fpRecycleTimer=0;
+      if (!fpReservePending()||gen!==fpPendingGen) return;
+      if (rGen!==fpRenderGen){ fpScheduleRecycle(); return; } /* render 後重新排，不丟棄 */
+      var y=window.scrollY, now=performance.now();
+      if (y!==lastY){ lastY=y; stable=now; }
+      if (fpFingerDown||now-fpLastScrollAt<160||now-stable<120){
+        fpRecycleTimer=setTimeout(tick,60); return;
+      }
+      if (!fpScrollStable()){ fpRecycleTimer=setTimeout(tick,60); return; } fpExecuteRecycle("stable");
+    };
+    fpRecycleTimer=setTimeout(tick,60);
+  }
+  function fpSafetyRecycle(prevY,y){
+    if (!fpReservePending()||fpQAnim) return false;
+    fpRefreshBounds();
+    var ey=fpEffY(y), threshold=fpS+fpQ.R+48;
+    fpPendingPrevY=ey;
+    if (prevY!=null&&ey<prevY-0.5&&ey<=threshold) return fpExecuteRecycle("safety-boundary");
+    return false;
+  }
+  function fpRecyclePendingOnNewGesture(reason){
+    if (!fpReservePending()||fpQAnim) return false;
+    fpRefreshBounds();
+    if (window.scrollY<fpS+fpQ.R-0.5) {
+      fpDiag("reserve-early-skip",{why:reason||"",R:Math.round(fpQ.R),need:Math.round(fpS+fpQ.R)});
+      return false;
+    }
+    return fpExecuteRecycle(reason||"primary-touch-pointerdown");
+  }
+  function fpDispose(reason){
+    if (_fp.phase==="closed"&&!fpReservePending()&&!fpQAnim&&!fpSettleAnim) return false;
+    state.advOpen=false;
+    fpFormalClose(false);
+    fpDiag("dispose",{why:reason||""});
     return true;
-  }
-  function fpCanPrearm(){
-    return !_fp.innerMode && _fp.driver === "native" && !_fp.lockedPending &&
-      !_fp.settleRaf && !_fp.fingerDown && _fp.phase === "open" && _fp.c <= _fp.D;
-  }
-  function fpSchedulePrearm(){
-    clearTimeout(_fp.prearmTimer);
-    var gen = _fp.generation;
-    _fp.prearmTimer = setTimeout(function(){
-      if (gen !== _fp.generation) return;
-      if (_fp.fingerDown || performance.now() - _fp.lastScrollAt < 160) { fpSchedulePrearm(); return; }
-      if (fpCanPrearm()) fpEnterInner("prearm");
-    }, 180);
   }
   function fpResetInner(){
-    clearTimeout(_fp.prearmTimer);
-    _fp.innerMode = false; _fp.innerK = 0; _fp.innerV = 0; _fp.lastInnerT = 0;
-    if (_fb && _fb._mask) {
-      _fb._mask.classList.remove("inner");
-      _fb._mask.style.marginTop = ""; _fb._mask.style.height = "";
-      _fb._mask.scrollTop = 0;
-    }
-    if (_fb && _fb._sheet) _fb._sheet.style.transform = "";
+    var e=fpEls(); clearTimeout(fpPrearmTimer);
+    fpInnerMode=false; fpInnerK=0; fpInnerEntryK=0; fpInnerEntryS=null;
+    if (!e) return;
+    e.mask.classList.remove("inner");
+    e.mask.style.top="0px"; e.mask.style.height=fpF+"px"; e.mask.scrollTop=0;
+    e.sheet.classList.remove("sheet-sda"); e.sheet.style.transform="";
   }
-  function fpUpdateIntent(dy){
-    if (!dy || _fp.latchedDir) return _fp.intentDir;
-    var dir = dy > 0 ? 1 : -1;
-    if (dir === _fp.intentDir) { _fp.intentAccum = 0; return _fp.intentDir; }
-    _fp.intentAccum += Math.abs(dy);
-    if (_fp.intentAccum >= 6) { _fp.intentDir = dir; _fp.intentAccum = 0; }
-    return _fp.intentDir;
-  }
-  function fpLatchIntent(){ if (!_fp.latchedDir) _fp.latchedDir = _fp.intentDir; return _fp.latchedDir; }
-  function fpResetIntent(dir){ _fp.intentDir = dir || _fp.latchedDir || _fp.intentDir; _fp.intentAccum = 0; _fp.latchedDir = 0; }
-  function fpCancelSettle(keepProgress, anchorY){
-    _fp.settleGen++; cancelAnimationFrame(_fp.settleRaf); _fp.settleRaf = 0;
-    _fp.settleActive = false; clearTimeout(_fp.settleTimer);
-    if (keepProgress && _fp.fadeF !== null) {
-      _fp.fadeAnchorY = anchorY != null ? anchorY : fpClampedY();
-      _fp.fadeAnchorF = _fp.fadeF;
+  function fpApplyOuterSheet(){
+    var e=fpEls(); if (!e||!_toolsEl) return;
+    if (fpInnerK<0){
+      e.sheet.style.transform="";
+      _toolsEl.style.setProperty("--fp-sheet-t-end",(-fpInnerK)+"px");
+      _toolsEl.style.setProperty("--sa",fpAnchorA+"px");
+      _toolsEl.style.setProperty("--sa-end",(fpAnchorA-fpInnerK)+"px");
+      e.sheet.classList.add("sheet-sda");
+    } else {
+      e.sheet.classList.remove("sheet-sda");
+      e.sheet.style.transform="translateY("+(-fpInnerK)+"px)";
     }
   }
-  function fpWriteFade(f){
-    _fb._sheet.style.opacity = String(Math.max(0, 1 - f / 0.5));
-    fpWriteTag(Math.max(0, (f - 0.5) / 0.5), f >= 1);
-    fpSheetUsable(f === 0);
+  function fpInnerGeom(cg){
+    var V=Math.max(0,fpF-cg), maxS=Math.max(0,fpN-V);
+    return {cg:cg,V:V,maxS:maxS,s:Math.max(0,Math.min(maxS,cg+fpInnerK))};
   }
-  function fpEnterSaturated(y){
-    fpCancelSettle(false); _fp.fadeF = null;
-    _fb._sheet.style.opacity = "1";
-    fpWriteTag(0, false); fpSheetUsable(true);
-    _fp.saturated = true;
-    _fp.minEff = Math.max(0, y - _fp.S);
-    var wantMargin = (_fp.S + _headerH + _fp.searchZone) + "px";
-    var wantTop = (_headerH + _fp.searchZone) + "px";
-    if (_fb._plane.style.marginTop !== wantMargin) _fb._plane.style.marginTop = wantMargin;
-    if (_fb._plane.style.top !== wantTop) _fb._plane.style.top = wantTop;
-    if (_fb._plane.style.bottom !== "auto") _fb._plane.style.bottom = "auto";
-    if (_fb._plane.style.transform) _fb._plane.style.transform = "";
-  }
-  function fpEnterTracking(y){
-    _fp.saturated = false;
-    _fp.A = _fp.S + _fp.minEff;
-    _fb._plane.style.marginTop = (_fp.A + _headerH + _fp.Bc + _fp.D - _fp.F) + "px";
-    _fb._plane.style.top = (_headerH + _fp.Bc - _fp.F) + "px";
-    _fb._plane.style.bottom = "calc(100vh - " + (_headerH + _fp.Bc + _fp.D) + "px)";
-    _fb._plane.style.bottom = "calc(100dvh - " + (_headerH + _fp.Bc + _fp.D) + "px)";
-  }
-  function fpFinishSettleReverse(){
-    var y = fpClampedY();
-    _fp.settleActive = false; fpResetIntent(-1);
-    _fp.fadeF = null;
-    _fp.A = Math.max(_fp.S, y - _fp.D);
-    _fb._plane.style.marginTop = (_fp.A + _headerH + _fp.Bc + _fp.D - _fp.F) + "px";
-    _fp.c = Math.max(0, Math.min(_fp.D + _fp.tagZone, y - _fp.A));
-    fpWriteFade(0);
-    fpUpdateClip(Math.min(_fp.c, _fp.D));
-    fpSchedulePrearm();
-  }
-  function fpTrySettle(reason){
-    if (_fp.settleActive || _fp.settleRaf) return false;
-    if (_fp.driver !== "native" || _fp.lockedPending || _fp.saturated || _fp.fingerDown) return false;
-    var y = fpClampedY();
-    var f = _fp.fadeF !== null ? _fp.fadeF : (_fp.c - _fp.D) / _fp.tagZone;
-    if (!(f > 0.001 && f < 0.999)) return false;
-    clearTimeout(_fp.settleTimer); _fp.settleActive = true;
-    var to = fpLatchIntent() < 0 ? 0 : 1;
-    var gen = ++_fp.settleGen;
-    var from = f, start = performance.now();
-    var dur = Math.max(90, 260 * Math.abs(to - from));
-    _fp.fadeF = from; _fp.fadeAnchorY = y; _fp.fadeAnchorF = from;
-    if (reducedMotion && reducedMotion.matches) {
-      _fp.fadeF = to; fpWriteFade(to);
-      if (to === 1) fpLockClosed(); else fpFinishSettleReverse();
-      return true;
-    }
-    var step = function(now){
-      if (gen !== _fp.settleGen) return;
-      var p = Math.min(1, (now - start) / dur);
-      var e = 1 - Math.pow(1 - p, 3);
-      _fp.fadeF = from + (to - from) * e;
-      fpWriteFade(_fp.fadeF);
-      if (p < 1) { _fp.settleRaf = requestAnimationFrame(step); return; }
-      _fp.settleRaf = 0; _fp.settleActive = false;
-      if (to === 1) fpLockClosed(); else fpFinishSettleReverse();
-    };
-    _fp.settleRaf = requestAnimationFrame(step);
+  function fpEnterInner(reason){
+    var e=fpEls();
+    if (!e||_fp.phase!=="open"||fpInnerMode) return false;
+    var cg=fpCNow();
+    if (fpEffY(window.scrollY)-fpAnchorA>fpD) return false;
+    if (!fpN) fpN=e.sheet.offsetHeight;
+    var g=fpInnerGeom(cg);
+    if (g.V<=0||g.maxS<=0) return false;
+    fpInnerMode=true; fpInnerEntryK=fpInnerK;
+    e.sheet.classList.remove("sheet-sda"); e.sheet.style.transform="";
+    e.mask.style.top=cg+"px"; e.mask.style.height=g.V+"px";
+    e.mask.classList.add("inner");
+    e.mask.scrollTop=g.s; fpInnerEntryS=e.mask.scrollTop;
+    fpDiag("enter-inner",{why:reason||"",cg:Math.round(cg),s:Math.round(fpInnerEntryS)});
     return true;
   }
-  function fpScheduleSettle(reason){
-    clearTimeout(_fp.settleTimer);
-    _fp.settleTimer = setTimeout(function(){
-      if (_fp.fingerDown) return;
-      if (performance.now() - _fp.lastScrollAt < 180) { fpScheduleSettle(reason); return; }
-      fpTrySettle(reason);
-    }, 200);
-  }
-  function fpLockClosed(){
-    fpCancelSettle(false); fpResetIntent(1);
-    _fp.fadeF = null; _fp.lockedPending = true;
-    _fp.target = 0; _fp.phase = "lockedClosed"; _fp.q = 0; _fp.c = _fp.D + _fp.tagZone;
-    fpResetInner();
-    _fp.pendingR = _fb._expand.offsetHeight;
-    _fp.pendingPrevY = fpClampedY(); _fp.pendingGen++;
-    state.advOpen = false; if (_fb) _fb._wasOpen = false; // 收滿即關閉，立即重開首按有效
-    document.body.classList.remove("fp-owns-bg");
-    _fb._plane.style.visibility = "hidden";
-    _fb._sheet.style.opacity = "0"; fpSheetUsable(false);
-    fpRestoreTag();
-    if (_fb._adv) { _fb._adv.setAttribute("aria-expanded", "false"); _fb._adv.classList.toggle("on", activeFilterCount() > 0); }
-    var ae = document.activeElement;
-    if (ae && _fb._sheet.contains(ae) && _fb._adv) _fb._adv.focus({ preventScroll: true });
-    syncToolsBg();
-    fpScheduleRecycle();
-  }
-  function fpRecycle(reason){
-    if (!_fp.lockedPending) return false;
-    fpFormalClose(true);
+  function fpExitInner(cgAtExit,reason){
+    var e=fpEls(); if (!e||!fpInnerMode) return false;
+    var cg=cgAtExit==null?fpCNow():cgAtExit;
+    var sNow=e.mask.scrollTop;
+    var changed=fpInnerEntryS==null||Math.abs(sNow-fpInnerEntryS)>0.5;
+    fpInnerK=changed?sNow-cg:fpInnerEntryK;
+    fpInnerMode=false;
+    e.mask.classList.remove("inner");
+    e.mask.style.top="0px"; e.mask.style.height=fpF+"px"; e.mask.scrollTop=0;
+    fpApplyOuterSheet();
+    fpDiag("exit-inner",{why:reason||"",cg:Math.round(cg),s:Math.round(sNow)});
+    fpInnerEntryS=null;
     return true;
   }
-  function fpScheduleRecycle(){
-    clearTimeout(_fp.recycleTimer);
-    var gen = _fp.pendingGen;
-    _fp.recycleTimer = setTimeout(function(){
-      if (!_fp.lockedPending || gen !== _fp.pendingGen) return;
-      if (_fp.fingerDown || performance.now() - _fp.lastScrollAt < 180) { fpScheduleRecycle(); return; }
-      fpRecycle("idle");
-    }, 200);
+  /* render 完整布局後一次量測/補償：保留 innerMode、native scrollTop 與 cg。
+     結果變短使 scrollY 被 clamp 時，錨點跟著當下 y 重錨，內捲不退出、
+     不等下一手勢（prearm）才恢復。 */
+  function fpRestoreInnerAfterRender(keep){
+    if (!keep||_fp.phase!=="open"||state.view!=="list") return;
+    var e=fpEls(); if (!e) return;
+    fpMeasure();
+    var y=window.scrollY, eff=fpEffY(y);
+    var cg=Math.max(0,Math.min(keep.cg,fpD));
+    if (fpAnchorA==null||eff-fpAnchorA<0||eff-fpAnchorA>fpD){
+      fpAnchorA=eff-cg; fpWriteRange("render-restore");
+    }
+    var g=fpInnerGeom(cg);
+    if (g.V<=0||g.maxS<=0) return;
+    var s=Math.max(0,Math.min(g.maxS,keep.s));
+    fpInnerK=s-cg;
+    if (fpInnerMode){
+      e.mask.style.top=cg+"px"; e.mask.style.height=g.V+"px";
+      e.mask.scrollTop=s; fpInnerEntryS=e.mask.scrollTop;
+    } else {
+      fpEnterInner("render-restore");
+    }
+    /* 新 baseline 同步退出還原值：否則 s 未變時 fpExitInner 還原舊
+       fpInnerEntryK，面板內容跳回頂部（issue #14 交接回歸）。 */
+    fpInnerEntryK=fpInnerK;
+    fpPrevY=eff; fpPrevRaw=y; fpMinEff=Math.min(eff,fpAnchorA);
+    fpRenderScrollGuardUntil=performance.now()+160;
+    fpDiag("render-restore-inner",{cg:Math.round(cg),s:Math.round(s),y:Math.round(y)});
   }
-  function fpSetupAnim(keepOffset){
-    _fb._track.style.display = "block"; // 先顯示才量得到內容自然高
-    _fb._plane.style.visibility = "hidden";
-    if (!keepOffset) fpMeasure();
-    clearTimeout(_fp.recycleTimer); fpCancelSettle(false);
-    _fp.fadeF = null; _fp.lockedPending = false; _fp.saturated = false;
+  function fpCanPrearm(){
+    return _fp.phase==="open"&&!fpInnerMode&&!fpFingerDown&&fpEffY(window.scrollY)-fpAnchorA<=fpD;
+  }
+  function fpSchedulePrearm(){
+    clearTimeout(fpPrearmTimer);
+    if (!fpCanPrearm()) return;
+    fpPrearmTimer=setTimeout(function(){ if (fpCanPrearm()) fpEnterInner("prearm"); },180);
+  }
+  function fpFinishFadeClose(why){
+    var e=fpEls(); if (!e||_fp.phase!=="open"||fpQAnim) return false;
+    clearTimeout(fpSettleTimer); fpSettleTimer=0;
+    fpSettleGen++; fpSettleAnim=null; fpSettleY=null; fpSettleArmed=false;
+    fpFadeIntent=null; fpFadeIntentAcc=0; fpFDisplay=null;
+    if (fpFadeRaf){ cancelAnimationFrame(fpFadeRaf); fpFadeRaf=0; }
+    clearTimeout(fpPrearmTimer);
+    var Rcur=e.expand.getBoundingClientRect().height;
+    if (Rcur<=0.5) Rcur=fpQ.R>0.5?fpQ.R:fpD;
+    var focusInSheet=e.sheet.contains(document.activeElement);
     fpResetInner();
-    if (keepOffset) _fb._sheet.style.transform = "translateY(" + keepOffset + "px)";
-    _fb._plane.style.visibility = "";
-    document.body.classList.add("fp-owns-bg");
-    _fb._plane.style.height = _fp.F + "px";
-    _fb._plane.style.setProperty("--fp-search-zone", _fp.searchZone + "px");
-    _fb._mask.style.setProperty("--fp-plane-f", _fp.F + "px");
-    _fb._plane.style.marginTop = (_fp.S + _headerH + _fp.searchZone) + "px";
-    _fb._plane.style.top = (_headerH + _fp.searchZone) + "px";
-    _fb._plane.style.bottom = "auto";
-    _fb._plane.style.opacity = "";
-    _fp.lastClipTop = -1;
-    fpUpdateClip(_fp.D);
+    _fp.phase="closed"; fpFadeResidual=true; fpFadeCloseCount++;
+    fpQ={bRel:fpBc,R:Rcur,u:0};
+    e.expand.style.height=Rcur+"px";
+    document.body.classList.remove("fp-open");
+    e.sheet.style.opacity="0";
+    if (e.tags) e.tags.style.opacity="1";
+    fpUsableKey=""; fpSyncUsable();
+    fpSyncOpenUi(false);
+    if (focusInSheet&&_fb) _fb._adv.focus({preventScroll:true});
+    fpDiag("fade-close",{why:why||"",R:Math.round(Rcur)});
+    fpArmReservePending(); fpScheduleRecycle();
+    return true;
   }
-  function fpFinishOpen(){
-    _fp.phase = "open"; _fp.c = 0;
-    fpUpdateMax();
-    _fp.A = Math.max(_fp.S, fpClampedY());
-    _fp.driver = "native";
-    clearTimeout(_fp.recycleTimer); fpCancelSettle(false);
-    _fp.fadeF = null; _fp.lockedPending = false;
-    _fb._plane.style.visibility = "";
-    _fb._track.style.display = "block";
-    document.body.classList.add("fp-owns-bg");
-    _fb._plane.style.height = _fp.F + "px";
-    _fb._plane.style.transform = ""; _fb._plane.style.opacity = "";
-    _fb._sheet.style.opacity = "1";
-    fpWriteTag(0, false); fpSheetUsable(true);
-    fpEnterSaturated(fpClampedY());
-    _fp.lastClipTop = -1; fpUpdateClip(0);
-    fpApplyInnerOffset(0);
-    if (fpCanPrearm()) fpEnterInner("open");
-    _fp.lastEff = fpEff();
-  }
-  function fpFormalClose(compensate){
-    _fp.generation++; cancelAnimationFrame(_fp.rafId);
-    clearTimeout(_fp.recycleTimer); fpCancelSettle(false);
-    var recycleR = _fp.lockedPending ? _fp.pendingR : _fp.D;
-    _fp.fadeF = null; _fp.lockedPending = false; _fp.saturated = false;
-    fpResetIntent(1);
-    fpResetInner();
-    if (_fb) {
-      _fb._track.style.display = "none";
-      _fb._plane.style.transform = ""; _fb._plane.style.opacity = ""; _fb._plane.style.visibility = "";
-      _fb._sheet.style.opacity = ""; fpSheetUsable(false);
-      _fb._expand.style.height = "0px";
+  function fpCancelSettle(reanchor){
+    clearTimeout(fpSettleTimer); fpSettleTimer=0;
+    if (fpSettleAnim&&reanchor&&_fp.phase==="open"&&fpFDisplay!=null){
+      fpAnchorA=fpEffY(window.scrollY)-fpD-fpFDisplay*fpT;
+      fpMinEff=fpAnchorA; fpPrevY=fpEffY(window.scrollY); fpPrevRaw=window.scrollY;
+      fpWriteRange("settle-cancel"); fpApplyOuterSheet();
     }
-    document.body.classList.remove("fp-owns-bg");
-    var y = fpClampedY();
-    _fp.phase = "closed"; _fp.target = 0; _fp.q = 0; _fp.c = 0; _fp.driver = "none";
-    state.advOpen = false;
-    if (_fb) { _fb._wasOpen = false; if (_fb._adv) { _fb._adv.setAttribute("aria-expanded", "false"); _fb._adv.classList.toggle("on", activeFilterCount() > 0); } }
-    fpRestoreTag();
-    if (compensate && recycleR) {
-      fpUpdateMax();
-      var yNew = Math.max(0, Math.min(_fp.maxScroll, y - recycleR));
-      if (Math.abs(yNew - y) >= 0.5) window.scrollTo(0, yNew);
-    }
-    _fp.pendingR = 0;
-    _fp.lastEff = fpEff();
-    syncToolsBg();
+    fpSettleGen++; fpSettleAnim=null; fpSettleY=null;
+    if (fpFDisplay!=null) fpClearFadeInline();
+    if (_fp.phase==="open") fpSyncFadeUsable();
   }
-  function fpRenderQ(v){
-    _fp.q = v;
-    _fb._expand.style.height = (_fp.D * v) + "px";
-    _fb._plane.style.transform = "translateY(" + (-(_fp.D * (1 - v))) + "px)";
-    fpUpdateClip(_fp.D * (1 - v));
-    _fb._sheet.style.opacity = String(Math.max(0, Math.min(1, (v - 0.5) / 0.5)));
-    fpWriteTag(Math.max(0, 1 - v / 0.5), _fp.phase === "closed" && v === 0);
-    fpSheetUsable(v >= 1);
-  }
-  function fpAnimateTo(t){
-    _fp.target = t;
-    _fp.phase = t === 1 ? "opening" : "closing";
-    if (_fb && _fb._adv) { _fb._adv.setAttribute("aria-expanded", t === 1 ? "true" : "false"); _fb._adv.classList.toggle("on", t === 1 || activeFilterCount() > 0); } // v421: 收滿快速重開 recycle 會擦掉 on，這裡同步回來
-    var gen = ++_fp.generation;
-    cancelAnimationFrame(_fp.rafId);
-    if ((reducedMotion && reducedMotion.matches) || _fp.q === t) {
-      fpRenderQ(t);
-      if (t === 1) fpFinishOpen(); else fpFormalClose(false);
-      return;
-    }
-    var animFrom = _fp.q, animStart = null;
-    var animDur = Math.max(90, 340 * Math.abs(t - _fp.q));
-    var step = function(now){
-      if (gen !== _fp.generation) return;
-      if (animStart === null) animStart = now; // 首幀 rAF 時鐘 p=0
-      var p = Math.min(1, (now - animStart) / animDur);
-      var e = 1 - Math.pow(1 - p, 3);
-      fpRenderQ(animFrom + (t - animFrom) * e);
-      if (p < 1) _fp.rafId = requestAnimationFrame(step);
-      else if (t === 1) fpFinishOpen();
-      else fpFormalClose(false);
+  function fpStartSettle(){
+    if (_fp.phase!=="open"||fpQAnim||fpSettleAnim||fpFingerDown||!fpSettleArmed) return false;
+    var f=fpFNow();
+    if (f>=1){ fpSettleArmed=false; fpFinishFadeClose("settle-endpoint"); return true; }
+    if (f<=0){ fpSettleArmed=false; return false; }
+    var target=fpFadeIntent!=null?fpFadeIntent:(f>=0.5?1:0);
+    fpSettleArmed=false;
+    var from=f, dur=Math.max(90,Math.min(280,280*Math.abs(target-from)));
+    if (reducedMotion.matches) dur=1;
+    var gen=++fpSettleGen, start=null;
+    fpSettleAnim={gen:gen,target:target}; fpSettleY=window.scrollY;
+    fpRenderFade(from);
+    var step=function(now){
+      if (gen!==fpSettleGen||!fpSettleAnim) return;
+      if (start===null) start=now;
+      var pr=Math.min(1,(now-start)/dur), e2=1-Math.pow(1-pr,3);
+      fpRenderFade(from+(target-from)*e2);
+      if (pr<1){ requestAnimationFrame(step); return; }
+      fpSettleAnim=null; fpSettleY=null;
+      if (target===1){ fpFinishFadeClose("settle"); return; }
+      fpAnchorA=fpEffY(window.scrollY)-fpD; fpMinEff=fpAnchorA;
+      fpFadeIntent=null; fpFadeIntentAcc=0;
+      fpWriteRange("settle-restore"); fpApplyOuterSheet();
+      fpClearFadeInline(); fpSyncFadeUsable(); fpSchedulePrearm();
     };
-    _fp.rafId = requestAnimationFrame(step);
+    requestAnimationFrame(step);
+    return true;
+  }
+  function fpScheduleSettleCheck(){
+    clearTimeout(fpSettleTimer);
+    if (_fp.phase!=="open"||fpFingerDown||!fpSettleArmed) return;
+    var lastY=window.scrollY, stable=performance.now();
+    var tick=function(){
+      fpSettleTimer=0;
+      if (_fp.phase!=="open"||fpFingerDown||!fpSettleArmed||fpSettleAnim) return;
+      var y=window.scrollY, now=performance.now();
+      if (y!==lastY){ lastY=y; stable=now; }
+      if (now-fpLastScrollAt>=160&&now-stable>=120){ fpStartSettle(); return; }
+      fpSettleTimer=setTimeout(tick,60);
+    };
+    fpSettleTimer=setTimeout(tick,60);
+  }
+  function fpArmSettle(){ if (_fp.phase!=="open") return; fpSettleArmed=true; fpScheduleSettleCheck(); }
+  function fpApplyQ(){
+    var e=fpEls(); if (!e) return;
+    var rel=fpQ.bRel-fpBo;
+    e.plane.style.transform="translateY("+rel+"px)";
+    e.bgPlane.style.transform="translateY("+rel+"px)";
+    e.expand.style.height=Math.max(0,fpQ.R)+"px";
+    if (e.tags) e.tags.style.opacity=String(Math.max(0,Math.min(1,1-2*fpQ.u)));
+    e.sheet.style.opacity=String(Math.max(0,Math.min(1,2*fpQ.u-1)));
+    fpSyncUsable();
+    var cEq=fpBo-fpQ.bRel;
+    e.sheet.classList.remove("sheet-sda");
+    e.sheet.style.transform="translateY("+((fpInnerK<0?Math.min(cEq,-fpInnerK):-fpInnerK))+"px)";
+  }
+  function fpClearQInline(){
+    var e=fpEls(); if (!e) return;
+    e.plane.style.transform="";
+    e.bgPlane.style.removeProperty("transform");
+    e.expand.style.height="";
+    if (e.tags) e.tags.style.opacity="";
+    e.sheet.style.opacity=""; fpFadeJsF=null; fpFDisplay=null; fpUsableKey=""; fpSyncUsable();
+  }
+  function fpInitColdRange(why){
+    if (!_toolsEl||_toolsEl.style.getPropertyValue("--a")) return false;
+    fpMeasure();
+    var y=fpEffY(window.scrollY);
+    fpAnchorA=Math.max(fpS,y); fpMinEff=Math.min(y,fpAnchorA);
+    fpPrevY=y; fpPrevRaw=window.scrollY;
+    fpWriteRange(why||"cold-range-init");
+    return true;
+  }
+  function fpFinishQOpen(){
+    var e=fpEls(); if (!e) return;
+    fpQAnim=null; _fp.phase="open"; fpFadeResidual=false;
+    var o=Math.max(0,fpQ.R-(fpQ.bRel-fpBc)), yBefore=window.scrollY;
+    if (o>0.5&&fpScrollStable()){
+      var plan=fpRecyclePlan(o,yBefore);
+      e.expand.style.height=fpD+"px";
+      if (plan.amt>0) window.scrollTo(0,yBefore-plan.amt);
+      o=0; fpReserveRecycleCount++;
+    }
+    fpQ={bRel:fpBo,R:fpD+o,u:1};
+    fpMeasure();
+    var y=fpEffY(window.scrollY);
+    fpAnchorA=Math.max(fpS,y); fpMinEff=Math.min(y,fpAnchorA);
+    fpPrevY=y; fpPrevRaw=window.scrollY;
+    fpWriteRange("q-open-handoff"); fpApplyOuterSheet();
+    document.body.classList.remove("q-phase");
+    fpClearQInline();
+    if (o>0.5) e.expand.style.height=(fpD+o)+"px";
+    fpSyncOpenUi(true); fpUsableKey=""; fpSyncFadeUsable(); fpSchedulePrearm();
+    fpDiag("q-open-done",{residual:Math.round(o)});
+  }
+  function fpFinishQClose(){
+    var e=fpEls(); if (!e) return;
+    fpQAnim=null; _fp.phase="closed"; fpFadeResidual=false;
+    var o=fpQ.R, yBefore=window.scrollY, deferred=false;
+    fpResetInner();
+    document.body.classList.remove("q-phase","fp-open");
+    fpClearQInline();
+    if (o>0.5){
+      if (fpScrollStable()){
+        var plan=fpRecyclePlan(o,yBefore);
+        if (plan.amt>0) window.scrollTo(0,yBefore-plan.amt);
+        o=0; fpReserveRecycleCount++;
+      } else { deferred=true; e.expand.style.height=o+"px"; }
+    }
+    if (o<=0.5) e.expand.style.height="0px";
+    fpQ={bRel:fpBc,R:o,u:0};
+    if (e.tags) e.tags.style.opacity="1";
+    e.sheet.style.opacity="0"; fpUsableKey=""; fpSyncUsable();
+    fpSyncOpenUi(false);
+    if (fpQ.R>0.5){ fpArmReservePending(); fpScheduleRecycle(); }
+    else fpClearReservePending();
+    fpDiag("q-close-done",{residual:Math.round(o),deferred:deferred?1:0});
+  }
+  function fpSetOpenInstant(next){
+    var e=fpEls(); if (!e) return;
+    fpQGen++; fpQAnim=null; clearTimeout(fpPrearmTimer); fpClearReservePending();
+    fpCancelSettle(false); fpSettleArmed=false; fpFadeIntent=null; fpFadeIntentAcc=0;
+    fpFadeResidual=false;
+    document.body.classList.remove("q-phase"); fpClearQInline();
+    _fp.phase=next?"open":"closed";
+    if (next) fpInitColdRange("set-open-cold-init");
+    document.body.classList.toggle("fp-open",!!next);
+    if (next){
+      fpMeasure();
+      var y=fpEffY(window.scrollY);
+      fpAnchorA=Math.max(fpS,y); fpMinEff=Math.min(y,fpAnchorA);
+      fpPrevY=y; fpPrevRaw=window.scrollY;
+      fpWriteRange("set-open"); fpApplyOuterSheet();
+      fpQ={bRel:fpBo,R:fpD,u:1};
+      e.expand.style.height="";
+      if (e.tags) e.tags.style.opacity="0";
+      e.sheet.style.opacity="1"; fpUsableKey=""; fpSyncUsable();
+      fpSchedulePrearm();
+    } else {
+      fpResetInner(); fpQ={bRel:fpBc,R:0,u:0};
+      e.expand.style.height="0px";
+      if (e.tags) e.tags.style.opacity="1";
+      e.sheet.style.opacity="0"; fpUsableKey=""; fpSyncUsable();
+    }
+    fpSyncOpenUi(!!next); fpUsableKey=""; if (next) fpSyncFadeUsable();
+  }
+  function fpStartQ(target){
+    var e=fpEls(); if (!e) return;
+    clearTimeout(fpPrearmTimer);
+    var fadeU=null;
+    if (_fp.phase==="open"&&target===0){
+      fadeU=1-(fpFDisplay==null?fpFNow():fpFDisplay);
+      fpCancelSettle(false); fpSettleArmed=false; fpFadeIntent=null; fpFadeIntentAcc=0;
+    }
+    if (reducedMotion.matches){ fpSetOpenInstant(!!target); return; }
+    var from={bRel:fpQ.bRel,R:fpQ.R,u:fpQ.u};
+    fpClearReservePending(); clearTimeout(fpRecycleTimer);
+    if (target===1&&_fp.phase==="closed"){
+      fpResetInner();
+      fpInitColdRange("q-open-cold-init");
+      document.body.classList.add("fp-open");
+      from={bRel:fpBc,R:fpQ.R,u:0}; fpQ={bRel:fpBc,R:fpQ.R,u:0};
+    } else if (target===0&&_fp.phase==="open"){
+      if (fpInnerMode) fpExitInner(fpCNow(),"q-close");
+      var c=Math.max(0,Math.min(fpD,fpEffY(window.scrollY)-fpAnchorA));
+      from={bRel:fpBo-c,R:fpQ.R,u:fadeU==null?1:fadeU};
+      fpQ={bRel:fpBo-c,R:fpQ.R,u:from.u};
+    }
+    _fp.phase=target?"q-opening":"q-closing";
+    document.body.classList.add("fp-open","q-phase");
+    fpSyncOpenUi(!!target);
+    var fadeResid=target===1&&fpFadeResidual;
+    if (fadeResid) fpFadeResidual=false;
+    var o=fadeResid?0:Math.max(0,from.R-(from.bRel-fpBc));
+    var to=target?{bRel:fpBo,R:fadeResid?from.R:fpD+o,u:1}:{bRel:fpBc,R:o,u:0};
+    var dist=Math.max(Math.abs(to.bRel-from.bRel),Math.abs(to.R-from.R),
+      Math.max(fpD,fpF,fpT,1)*Math.abs(to.u-from.u));
+    var dur=Math.max(90,Math.min(340,340*dist/Math.max(fpD,fpF,fpT,1)));
+    var gen=++fpQGen, start=null;
+    fpApplyQ();
+    fpDiag(target?"q-open-start":"q-close-start",{dur:Math.round(dur),residual:Math.round(o)});
+    if (dist<0.5){ if (target) fpFinishQOpen(); else fpFinishQClose(); return; }
+    fpQAnim={gen:gen,target:target};
+    var step=function(now){
+      if (gen!==fpQGen||!fpQAnim) return;
+      if (start===null) start=now;
+      var pr=Math.min(1,(now-start)/dur);
+      var e2=1-Math.pow(1-pr,3);
+      fpQ.u=from.u+(to.u-from.u)*e2;
+      fpQ.bRel=from.bRel+(to.bRel-from.bRel)*e2;
+      fpQ.R=from.R+(to.R-from.R)*e2;
+      fpApplyQ();
+      if (pr<1){ requestAnimationFrame(step); return; }
+      fpQ.u=to.u; fpQ.bRel=to.bRel; fpQ.R=to.R; fpApplyQ();
+      if (target) fpFinishQOpen(); else fpFinishQClose();
+    };
+    requestAnimationFrame(step);
   }
   function fpStartOpen(){
-    if (_fp.lockedPending) { fpRecycle("reopen"); state.advOpen = true; if (_fb) _fb._wasOpen = true; } // 回收不擦掉重開意圖
-    if (_fp.phase === "closed") {
-      _fp.driver = "anim"; _fp.c = 0; _fp.q = 0;
-      fpSetupAnim();
-      fpRenderQ(0);
-    }
-    fpAnimateTo(1);
+    if (_fp.phase==="open"||_fp.phase==="q-opening") return;
+    fpMeasure();
+    if (_fp.phase==="closed"&&fpQ.R<=0.5) fpQ={bRel:fpBc,R:0,u:0};
+    if (_fp.phase==="q-closing"){ /* 快反轉：自當下 qState 接續 */ }
+    fpSyncOpenUi(true);
+    fpStartQ(1);
   }
-  function fpSetTarget(t){
-    if (t === 1) { fpStartOpen(); return; }
-    if (_fp.phase === "open" && _fp.driver === "native") {
-      var toolsY = _toolsEl ? _toolsEl.getBoundingClientRect().top : _headerH;
-      var bottomNow = _fb._plane.getBoundingClientRect().bottom;
-      var qNow = _fp.D > 0 ? Math.max(0, Math.min(1, (bottomNow - toolsY - _fp.Bc) / _fp.D)) : 0;
-      if (qNow <= 0) { fpFormalClose(true); return; }
-      var yNow = fpClampedY(), delta = _fp.D - _fp.D * qNow;
-      _fp.phase = "closing"; _fp.driver = "anim"; _fp.q = qNow;
-      fpExitInner();
-      fpSetupAnim(-_fp.innerK || 0.0001); // 保留內容位移，關閉不跳；非零避免 falsy 重量測
-      fpRenderQ(qNow);
-      fpUpdateMax();
-      var yNew = Math.max(0, Math.min(_fp.maxScroll, yNow - delta));
-      if (Math.abs(yNew - yNow) >= 0.5) window.scrollTo(0, yNew);
-      _fp.lastEff = fpEff();
-      fpAnimateTo(0);
-      return;
+  function fpSetTarget(target){
+    if (target){ fpStartOpen(); return; }
+    if (_fp.phase==="closed"||_fp.phase==="q-closing") return;
+    fpMeasure();
+    fpSyncOpenUi(false);
+    fpStartQ(0);
+  }
+  function fpFormalClose(compensate){
+    var e=fpEls();
+    fpQGen++; fpQAnim=null; fpCancelSettle(false);
+    clearTimeout(fpPrearmTimer); clearTimeout(fpRecycleTimer); clearTimeout(fpSettleTimer); fpSettleTimer=0;
+    if (fpFadeRaf){ cancelAnimationFrame(fpFadeRaf); fpFadeRaf=0; }
+    var R=fpQ.R;
+    fpResetInner();
+    _fp.phase="closed"; _fp.pendingOpen=false; fpFadeResidual=false;
+    fpQ={bRel:fpBc,R:0,u:0}; fpAnchorA=null; fpMinEff=null; fpPrevY=null; fpPrevRaw=null;
+    fpFadeIntent=null; fpFadeIntentAcc=0; fpSettleArmed=false;
+    document.body.classList.remove("fp-open","q-phase");
+    if (e){
+      fpClearQInline();
+      e.expand.style.height="0px";
+      e.sheet.style.opacity="0";
+      if (e.tags) e.tags.style.opacity="1";
+      fpUsableKey=""; fpSyncUsable();
     }
-    if (_fp.phase === "lockedClosed") { fpRecycle("close"); return; }
-    fpAnimateTo(0);
+    fpClearReservePending();
+    fpSyncOpenUi(false);
+    if (compensate&&R>0.5&&window.scrollY>=R) window.scrollBy(0,-R);
+    fpDiag("formal-close",{compensate:compensate?1:0});
+  }
+  function fpSyncTagGeometry(oldH,newH){
+    if (oldH!==newH) fpGeomDirty=true;
   }
   function fpAfterContentSync(){
-    // 選項集合改變重建後：內容高可能變，更新 innerN；幾何 D 維持本次快照，
-    // 下次開啟重新量測。標籤列重建後還原淡出值。
-    if (_fp.phase === "closed" || _fp.phase === "lockedClosed") return;
-    _fp.innerN = _fb._sheet.offsetHeight;
-    _fp.geoInnerN = _fp.innerN; _fp.geoSig = _fb._sheetSig || ""; _fp.geoWidth = window.innerWidth;
-    if (_fp.phase === "open") {
-      var cg = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
-      if (_fp.innerMode) {
-        var g = fpInnerGeom(cg); _fp.innerV = g.V;
-        _fb._mask.style.height = g.V + "px";
-        _fb._mask.scrollTop = g.s;
-      } else { _fp.lastInnerT = 9999; fpApplyInnerOffset(cg); }
-      if (_fp.c > _fp.D) fpWriteFade(_fp.fadeF !== null ? _fp.fadeF : (_fp.c - _fp.D) / _fp.tagZone);
-      else { _fb._sheet.style.opacity = "1"; fpWriteTag(0, false); }
-    } else if (_fp.phase === "opening" || _fp.phase === "closing") {
-      fpRenderQ(_fp.q);
-    }
-  }
-  window.addEventListener("scroll", function(e){
-    if (e.target !== document) return;
-    _fp.lastScrollAt = performance.now();
-    if (state.view !== "list") return;
-    if (_fp.lockedPending) {
-      var yP = fpClampedY(), prevP = _fp.pendingPrevY;
-      _fp.pendingPrevY = yP;
-      if (yP < prevP - 0.5 && yP <= _fp.S + _fp.pendingR + 48) fpRecycle("safety-boundary");
+    var e=fpEls(); if (!e||state.view!=="list") return;
+    /* render 會重建 tags 節點：新節點沒有 inline opacity，必須重寫目前
+       q/f 值；全開/全關另有 CSS 基底承接 handoff 清空 inline 的當幀。 */
+    if (_fp.phase==="q-opening"||_fp.phase==="q-closing") fpApplyQ();
+    else if (_fp.phase==="open") fpWriteFade(fpFDisplay==null?fpFNow():fpFDisplay);
+    else { e.sheet.style.opacity="0"; if (e.tags) e.tags.style.opacity="1"; }
+    /* 幾何是否改變只看實際量測值（F/T/N/SEARCH/cap），不看內容長度：
+       點選項只切換 chip 的 on class 會改變 innerHTML 長度，舊判斷誤判為
+       幾何改變、退出內捲並重錨，面板內捲被重置、整頁被推。 */
+    var oldPhase=_fp.phase, oldC=oldPhase==="open"?fpCNow():0;
+    var oldF=oldPhase==="open"?(fpFDisplay==null?fpFNow():fpFDisplay):0;
+    var oldU=fpQ.u, oldResidual=Math.max(0,fpQ.R-(fpQ.bRel-fpBc));
+    var wasInner=fpInnerMode, oldK=fpInnerK;
+    var keepInnerS=wasInner?e.mask.scrollTop:null, keepCg=wasInner?oldC:null;
+    var prevGeom={F:fpF,T:fpT,N:fpN,SEARCH:fpSEARCH,cap:fpCap};
+    fpMeasure();
+    var geomChanged=Math.abs(fpF-prevGeom.F)>0.5||Math.abs(fpT-prevGeom.T)>0.5||
+      Math.abs(fpN-prevGeom.N)>0.5||Math.abs(fpSEARCH-prevGeom.SEARCH)>0.5||
+      Math.abs(fpCap-prevGeom.cap)>0.5;
+    var changed=fpGeomDirty||geomChanged;
+    fpSheetSig=fpF+"/"+fpT+"/"+fpN; fpGeomDirty=false;
+    if (!changed){
+      if (_fp.phase==="open"){ fpClearFadeInline(); fpSyncFadeUsable(); }
+      else { fpUsableKey=""; fpSyncUsable(); }
       return;
     }
-    if (_fp.phase !== "open" || _fp.driver !== "native") return;
-    var eff = fpEff(), dy = eff - _fp.lastEff;
-    _fp.lastEff = eff;
-    if (dy === 0) return;
-    var y = fpClampedY();
-    var eff3 = Math.max(0, y - _fp.S);
-    if (_fp.innerMode) fpExitInner();
-    if (_fp.saturated) {
-      if (eff3 > _fp.minEff + 0.5) fpEnterTracking(y);
-      else { _fp.minEff = Math.min(_fp.minEff, eff3); _fp.c = 0; }
-    }
-    if (!_fp.saturated) {
-      var fadeL = _fp.A + _fp.D, fadeU = fadeL + _fp.tagZone;
-      if (_fp.fadeF !== null && y <= fadeL) {
-        fpCancelSettle(false); _fp.fadeF = null; fpWriteFade(0);
+    fpRenderGen++;
+    if (wasInner) fpExitInner(Math.min(oldC,fpD),"render");
+    if (oldPhase==="open"){
+      fpInnerK=oldK;
+      var cNew=Math.min(oldC,fpD), yNow=window.scrollY;
+      if (fpT<=6&&oldF>0){
+        fpAnchorA=yNow-cNew; fpPrevY=fpEffY(yNow); fpPrevRaw=yNow;
+        fpMinEff=Math.min(fpPrevY,fpAnchorA);
+        fpWriteRange("render-no-tags"); fpApplyOuterSheet();
+        fpFinishFadeClose("render-no-tags");
+        return;
       }
-      if (y <= _fp.A + 0.5 && eff3 <= Math.max(0, _fp.A - _fp.S) + 0.5) {
-        if (y < _fp.A - 0.5 || _fp.c <= 0.5) { fpEnterSaturated(y); _fp.c = 0; }
-      }
-      if (!_fp.saturated) {
-        if (_fp.settleRaf) fpCancelSettle(true, y - dy);
-        fpUpdateIntent(dy);
-        if (_fp.fadeF !== null) {
-          var fNow = _fp.fadeAnchorF + (y - _fp.fadeAnchorY) / _fp.tagZone;
-          if (y >= fadeU || fNow >= 1) { fpLockClosed(); return; }
-          if (fNow <= 0) { _fp.fadeF = 0; _fp.c = _fp.D; fpWriteFade(0); }
-          else { _fp.fadeF = fNow; _fp.c = _fp.D + fNow * _fp.tagZone; fpWriteFade(fNow); }
-        } else {
-          _fp.c = Math.max(0, Math.min(_fp.D + _fp.tagZone, y - _fp.A));
-          if (_fp.c > _fp.D) fpWriteFade((_fp.c - _fp.D) / _fp.tagZone);
-          else if (_fb._sheet.style.opacity !== "1") { _fb._sheet.style.opacity = "1"; fpWriteTag(0, false); fpSheetUsable(true); }
-          if (y >= fadeU) { fpLockClosed(); return; }
+      fpAnchorA=(yNow<fpS&&cNew===0&&oldF===0)?fpS:yNow-cNew-oldF*fpT;
+      fpMinEff=Math.min(fpEffY(yNow),fpAnchorA);
+      fpPrevY=fpEffY(yNow); fpPrevRaw=yNow;
+      fpQ={bRel:fpBo-cNew,R:fpD+oldResidual,u:1};
+      e.expand.style.height=oldResidual>0.5?(fpD+oldResidual)+"px":"";
+      fpWriteRange("render"); fpApplyOuterSheet();
+      if (wasInner&&keepInnerS!=null){
+        /* 幾何真的改變才走到這裡：依新 maxS clamp 後恢復內捲模式與可視位置 */
+        var cgNew=Math.min(keepCg,fpD), gNew=fpInnerGeom(cgNew);
+        if (gNew.V>0&&gNew.maxS>0){
+          fpInnerK=Math.max(0,Math.min(gNew.maxS,keepInnerS))-cgNew;
+          fpEnterInner("render-restore");
         }
-        if (!_fp.fingerDown && _fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) fpScheduleSettle("idle-fallback");
+      }
+      if (fpFDisplay!=null) fpRenderFade(fpFDisplay);
+      else if (oldF>0||fpFadeJsF!=null) fpWriteFade(fpFNow());
+      fpUsableKey=""; fpSyncFadeUsable();
+    } else if (oldPhase==="q-opening"||oldPhase==="q-closing"){
+      fpQGen++; fpQAnim=null;
+      var target=oldPhase==="q-opening"?1:0;
+      fpQ={bRel:fpBc+(fpBo-fpBc)*oldU,R:oldResidual+fpD*oldU,u:oldU};
+      fpStartQ(target);
+    } else {
+      fpQ.bRel=fpBc;
+      if (fpQ.R>0.5){ e.expand.style.height=fpQ.R+"px"; fpArmReservePending(); fpScheduleRecycle(); }
+      else { e.expand.style.height="0px"; fpClearReservePending(); }
+    }
+    fpUsableKey=""; fpSyncUsable();
+    fpDiag("render-boundary",{phase:oldPhase});
+  }
+  function fpSampleY(source){
+    var raw=window.scrollY;
+    if (source==="scroll"||source==="scrollend") fpLastScrollAt=performance.now();
+    if (_fp.phase==="closed"){
+      if (fpReservePending()){
+        if (!fpSafetyRecycle(fpPendingPrevY,raw)) fpScheduleRecycle();
+      }
+      return;
+    }
+    if (_fp.phase==="open"&&performance.now()<fpRenderScrollGuardUntil){
+      /* render 期間文件高度變化造成的 clamp/還原 scroll 不是使用者外捲：
+         只同步基準，不退出內捲、不觸發淡出收尾。 */
+      fpPrevY=fpEffY(raw); fpPrevRaw=raw; return;
+    }
+    if (_fp.phase!=="open"||fpAnchorA==null||fpQAnim) return;
+    if (fpSettleAnim&&fpSettleY!=null&&Math.abs(raw-fpSettleY)>1) fpCancelSettle(true);
+    var y=fpEffY(raw);
+    if (fpInnerMode&&fpPrevY!=null&&y!==fpPrevY)
+      fpExitInner(Math.max(0,Math.min(fpD,fpPrevY-fpAnchorA)),"outer-scroll");
+    if (raw===fpPrevRaw){ fpPrevY=y; return; }
+    var dy=fpPrevY==null?0:y-fpPrevY;
+    if (dy!==0){
+      var fBefore=fpT<=0?(fpPrevY>=fpAnchorA+fpD?1:0):Math.max(0,Math.min(1,(fpPrevY-fpAnchorA-fpD)/fpT));
+      var fAfter=fpT<=0?(y>=fpAnchorA+fpD?1:0):Math.max(0,Math.min(1,(y-fpAnchorA-fpD)/fpT));
+      if (fAfter>0||fBefore>0){
+        fpFadeIntentAcc=dy>0?Math.max(0,fpFadeIntentAcc)+dy:Math.min(0,fpFadeIntentAcc)+dy;
+        if (fpFadeIntentAcc>=6) fpFadeIntent=1;
+        else if (fpFadeIntentAcc<=-6) fpFadeIntent=0;
+        if (fAfter<=0){ fpFadeIntent=null; fpFadeIntentAcc=0; }
       }
     }
-    var cgNow = _fp.saturated ? 0 : Math.min(_fp.c, _fp.D);
-    fpUpdateClip(cgNow); fpApplyInnerOffset(cgNow); fpGapSample("scroll");
-    if (!_fp.innerMode && _fp.c <= _fp.D) fpSchedulePrearm();
-  }, { passive: true });
-  document.addEventListener("scrollend", function(e){
-    if (e.target !== document) return;
-    fpUpdateMax();
-    if (_fp.fingerDown || state.view !== "list") return;
-    if (_fp.lockedPending) { fpRecycle("scrollend"); return; }
-    if (_fp.phase === "open" && _fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) { fpTrySettle("scrollend"); return; }
-    if (fpCanPrearm()) fpEnterInner("scrollend");
-  }, { passive: true });
-  document.addEventListener("pointerdown", function(e){
-    _fp.fingerDown = true;
-    if (state.view === "list" && _fp.driver === "native" && !_fp.lockedPending && _fb) {
-      if (_fb._plane.contains(e.target)) fpEnterInner();
-      else if (_fp.innerMode) fpExitInner();
+    if (fpMinEff==null) fpMinEff=Math.min(y,fpAnchorA);
+    if (y<fpMinEff) fpMinEff=y;
+    else if (dy>0&&fpMinEff<fpAnchorA){
+      var cand=Math.max(fpS,fpMinEff);
+      if (cand<fpAnchorA){ fpAnchorA=cand; fpWriteRange("reanchor"); fpApplyOuterSheet(); }
+      fpMinEff=fpAnchorA;
     }
-    clearTimeout(_fp.settleTimer); fpResetIntent();
-    if (_fp.settleRaf) fpCancelSettle(true);
-    if (_fp.lockedPending && fpClampedY() <= _fp.S + _fp.pendingR + 48) fpRecycle("touch-boundary");
-  }, { passive: true });
-  ["pointerup", "touchend", "pointercancel", "touchcancel"].forEach(function(type){
-    document.addEventListener(type, function(e){
-      // v421: pointercancel（觸控）是瀏覽器接手原生捲動，不是放手；清 fingerDown
-      // 會讓淡出在手指仍按住時被 idle fallback 提早 settle（整合回歸，fixture 無此行）。
-      // 觸控放手只認 touchend/touchcancel/pointerup；滑鼠 cancel 才當放手。
-      if (type === "pointercancel" && e.pointerType && e.pointerType !== "mouse") return;
-      _fp.fingerDown = false;
-      if (type === "touchcancel") return;
-      if (state.view === "list" && _fp.driver === "native" && !_fp.lockedPending && _fp.phase === "open") {
-        fpLatchIntent();
-        if (_fp.c > _fp.D && _fp.c < _fp.D + _fp.tagZone) fpScheduleSettle("release");
-        if (_fp.c <= _fp.D) fpSchedulePrearm();
+    fpPrevY=y; fpPrevRaw=raw;
+    var real=(source==="scroll"||source==="scrollend"||source==="key");
+    if (real&&fpFNow()>=1){ fpFinishFadeClose("scroll"); return; }
+    fpQueueFade(fpFNow());
+    fpSyncFadeUsable();
+    if (fpSettleArmed&&!fpFingerDown) fpScheduleSettleCheck();
+    if (!fpInnerMode) fpSchedulePrearm();
+  }
+  function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
+  function fpGapDiagText(){
+    var lines=["cookbook filter gap diagnostic v435",
+      "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
+      "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
+      " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
+    _fp.gapRing.slice(-40).forEach(function(r){ lines.push(JSON.stringify(r)); });
+    return lines.join("\n");
+  }
+  (function fpBind(){
+    var lastW=window.innerWidth;
+    window.addEventListener("scroll",function(){ fpSampleY("scroll"); },{passive:true});
+    window.addEventListener("scrollend",function(){
+      fpSampleY("scrollend");
+      if (_fp.phase==="open"&&fpFNow()>0&&fpFNow()<1&&!fpFingerDown) fpArmSettle();
+      if (fpReservePending()) fpScheduleRecycle();
+    },{passive:true});
+    window.addEventListener("resize",function(){
+      if (window.innerWidth!==lastW){
+        lastW=window.innerWidth;
+        fpDispose("width-change");
+        fpMeasure();
+        return;
       }
-    }, { passive: true });
-  });
-  window.addEventListener("wheel", function(e){
-    if (state.view !== "list" || !_fb) return;
-    if (_fb._plane.contains(e.target)) fpEnterInner();
-    else if (_fp.innerMode) fpExitInner();
-  }, { passive: true });
-  document.addEventListener("keydown", function(e){
-    if (_fp.innerMode && ["PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End", " "].indexOf(e.key) >= 0 &&
-        !(e.target && e.target.closest && e.target.closest("button,input,textarea,select,[contenteditable]"))) fpExitInner();
-  });
-  var _fpResizeTimer = 0;
-  window.addEventListener("resize", function(){
-    syncHeaderHeight(); updateStatusPill();
-    clearTimeout(_fpResizeTimer);
-    _fpResizeTimer = setTimeout(function(){
-      if (window.innerWidth === _fp.lastWidth) { fpUpdateMax(); return; }
-      _fp.lastWidth = window.innerWidth;
-      _fp.geoInnerN = 0; _fp.geoSig = "";
-      if (_fp.phase !== "closed") fpFormalClose(false); // 寬度變幾何失效，確定性關閉
-      syncToolsBg();
-    }, 120);
-  }, { passive: true });
+      fpMaxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
+      fpSampleY("resize");
+    },{passive:true});
+    if (window.visualViewport) window.visualViewport.addEventListener("resize",function(){
+      fpMaxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
+      fpSampleY("vv-resize");
+    },{passive:true});
+    document.addEventListener("touchstart",function(e){
+      fpFingerDown=true;
+      clearTimeout(fpPrearmTimer);
+    },{passive:true});
+    document.addEventListener("touchend",function(e){
+      fpActiveTouch=e.touches.length>0;
+      if (e.touches.length===0){
+        fpFingerDown=false;
+        if (_fp.phase==="open"&&fpFNow()>0&&fpFNow()<1) fpArmSettle();
+        if (fpReservePending()) fpScheduleRecycle();
+        fpSchedulePrearm();
+      }
+    },{passive:true});
+    document.addEventListener("touchcancel",function(e){
+      fpActiveTouch=e.touches.length>0;
+      if (e.touches.length===0) fpFingerDown=false;
+      /* touchcancel 不算放手：不 arm settle */
+    },{passive:true});
+    document.addEventListener("pointerdown",function(e){
+      fpRenderScrollGuardUntil=0; /* 新手勢開始：解除 render guard，不吞使用者捲動 */
+      var isPrimaryTouch=e.pointerType==="touch"&&e.isPrimary===true;
+      var isNewPrimaryTouch=isPrimaryTouch&&!fpActiveTouch;
+      if (isNewPrimaryTouch) fpActiveTouch=true;
+      fpFingerDown=true;
+      if (isNewPrimaryTouch) fpRecyclePendingOnNewGesture("primary-touch-pointerdown");
+      clearTimeout(fpPrearmTimer);
+      fpSettleArmed=false; fpFadeIntent=null; fpFadeIntentAcc=0;
+      if (fpSettleAnim) fpCancelSettle(true);
+      var el=fpEls();
+      if (el&&_fp.phase==="open"&&el.plane.contains(e.target)){ if (!fpInnerMode) fpEnterInner("pointerdown"); }
+      else if (fpInnerMode) fpExitInner(null,"pointer-outside");
+    },{passive:true});
+    document.addEventListener("pointerup",function(e){
+      if (e.pointerType==="touch") return;
+      fpFingerDown=false;
+      if (_fp.phase==="open"&&fpFNow()>0&&fpFNow()<1) fpArmSettle();
+      fpSchedulePrearm();
+    },{passive:true});
+    document.addEventListener("pointercancel",function(e){
+      if (e.pointerType&&e.pointerType!=="mouse") return;
+      fpFingerDown=false;
+      if (_fp.phase==="open"&&fpFNow()>0&&fpFNow()<1) fpArmSettle();
+      fpSchedulePrearm();
+    },{passive:true});
+    window.addEventListener("wheel",function(e){
+      fpRenderScrollGuardUntil=0; /* 新手勢開始：解除 render guard */
+      if (_fp.phase!=="open") return;
+      if (fpSettleAnim) fpCancelSettle(true);
+      fpSettleArmed=true; fpScheduleSettleCheck();
+      var el=fpEls();
+      if (el&&el.plane.contains(e.target)){
+        if (!fpInnerMode&&fpEnterInner("wheel")){ el.mask.scrollTop+=e.deltaY; e.preventDefault(); }
+      } else if (fpInnerMode) fpExitInner(null,"wheel-outside");
+    },{passive:false});
+    document.addEventListener("keydown",function(e){
+      var scrollKey=["ArrowDown","ArrowUp","PageDown","PageUp"," ","Home","End"].indexOf(e.key)>=0;
+      var editable=e.target&&e.target.closest&&e.target.closest("button,input,textarea,select,[contenteditable]");
+      if (!scrollKey||editable) return;
+      fpRenderScrollGuardUntil=0; /* 新手勢開始：解除 render guard */
+      if (fpSettleAnim) fpCancelSettle(true);
+      fpSettleArmed=true; fpScheduleSettleCheck();
+      if (fpInnerMode) fpExitInner(null,"keydown");
+      setTimeout(function(){ fpSampleY("key"); },0);
+    });
+  })();
+
   function uniqVals(vals){ var seen={}; return vals.filter(function(v){ if(!v||seen[v]) return false; seen[v]=true; return true; }).sort(); }
   function menuDefs(){
     var timeLabels = { today:"今天", yesterday:"昨天", week:"本週", lastweek:"上週", month:"這個月", halfyear:"半年內", year:"今年", lastyear:"去年", earlier:"更早" };
@@ -6114,20 +6370,26 @@
     wrap.appendChild(bar);
     // reserve：版面流內推擠量；平面持久掛 body（render 重建列表不卸下）
     var expand = document.createElement("div"); expand.className = "fb-expand";
-    var track = document.createElement("div"); track.className = "fb-plane-track";
+    expand.setAttribute("aria-hidden", "true");
+    var bgWindow = document.createElement("div"); bgWindow.className = "fb-bg-window";
+    bgWindow.setAttribute("aria-hidden", "true");
+    var bgWrap = document.createElement("div"); bgWrap.className = "fb-bg-wrap";
+    var bgPlane = document.createElement("div"); bgPlane.className = "fb-bg-plane";
+    bgWrap.appendChild(bgPlane); bgWindow.appendChild(bgWrap);
+    var clip = document.createElement("div"); clip.className = "fb-clip-window";
     var plane = document.createElement("div"); plane.className = "fb-plane";
-    var surface = document.createElement("div"); surface.className = "fb-plane-surface";
-    surface.setAttribute("aria-hidden", "true");
+    plane.inert = true; plane.setAttribute("aria-hidden", "true");
     var mask = document.createElement("div"); mask.className = "fb-content-mask";
     var sheet = document.createElement("div"); sheet.className = "fb-sheet";
     sheet.setAttribute("role", "region"); sheet.setAttribute("aria-label", "進階篩選選項");
+    sheet.inert = true; sheet.setAttribute("aria-hidden", "true"); sheet.style.pointerEvents = "none";
+    sheet.style.opacity = "0";
     var probe = document.createElement("div"); probe.className = "fb-probe";
     probe.setAttribute("aria-hidden", "true");
-    mask.appendChild(sheet); plane.appendChild(surface); plane.appendChild(mask);
-    track.appendChild(plane); track.appendChild(probe);
-    document.body.appendChild(track);
+    mask.appendChild(sheet); plane.appendChild(mask); clip.appendChild(plane);
+    document.body.appendChild(probe);
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand;
-    _fb._track = track; _fb._plane = plane; _fb._mask = mask; _fb._sheet = sheet; _fb._probe = probe;
+    _fb._clip = clip; _fb._bgWindow = bgWindow; _fb._bgWrap = bgWrap; _fb._bgPlane = bgPlane; _fb._plane = plane; _fb._mask = mask; _fb._sheet = sheet; _fb._probe = probe;
     fpSheetUsable(false);
     mask.addEventListener("scroll", function(){ fpGapSample("inner-scroll"); }, { passive: true });
     document.addEventListener("keydown", function(e){
@@ -6144,22 +6406,17 @@
   function captureFilterScroll(){
     if (!_fb || !_fb._sheet || !state.advOpen) return null;
     var chan = _fb._sheet.querySelector(".fb-chips-channel");
-    return { sheet: _fb._mask.scrollTop, chan: chan ? chan.scrollLeft : 0 };
+    return { sheet: fpInnerMode ? _fb._mask.scrollTop : 0, chan: chan ? chan.scrollLeft : 0 };
   }
   function restoreFilterScroll(keep){
     if (!keep || !_fb || !_fb._sheet) return;
-    _fb._mask.scrollTop = keep.sheet;
+    if (fpInnerMode) _fb._mask.scrollTop = keep.sheet;
     var chan = _fb._sheet.querySelector(".fb-chips-channel");
     if (chan) chan.scrollLeft = keep.chan;
   }
   function updateFilterBar(){
     if (!_fb) return;
-    var fc = activeFilterCount();
-    _fb._adv.classList.toggle("on", fc > 0 || state.advOpen);
-    _fb._adv.setAttribute("aria-expanded", state.advOpen ? "true" : "false");
-    var badge = _fb._adv.querySelector(".badge");
-    if (fc && !badge) { badge = document.createElement("span"); badge.className = "badge"; _fb._adv.appendChild(badge); }
-    if (badge) { badge.textContent = fc; badge.style.display = fc ? "" : "none"; }
+    fpSyncAdvButton(); // .on／badge／aria-expanded 單一 invariant（見 fpSyncAdvButton）
     if (_fb._wasOpen !== !!state.advOpen) {
       var firstToggle = _fb._wasOpen === undefined;
       _fb._wasOpen = !!state.advOpen;
@@ -6219,7 +6476,7 @@
             var di = state.filters.time.findIndex(function(t){ return t.indexOf("date:") === 0; });
             if (di !== -1) { // 再點一次取消指定日期
               state.filters.time.splice(di,1);
-              state.showCount = 30; render(); updateFilterBar();
+              state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
               if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
             } else openCollectedCalendar();
             return;
@@ -6228,7 +6485,7 @@
             var arr = state.filters[m.key], i = arr.indexOf(opt.value);
             if (i === -1) arr.push(opt.value); else arr.splice(i,1);
           } else state.filters[m.key] = opt.value;
-          state.showCount = 30; render(); updateFilterBar();
+          state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
           if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
         });
         chips.appendChild(b);
@@ -6260,7 +6517,7 @@
             var hadFocus = document.activeElement === b;
             var i = state.tags.indexOf(t);
             if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
-            state.showCount = 30; render(); updateFilterBar();
+            state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
             if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
           });
           flow.appendChild(b);
@@ -6270,7 +6527,7 @@
     }
     syncSource();
     if (_fp.pendingOpen) { _fp.pendingOpen = false; fpStartOpen(); }
-    else { fpAfterContentSync(); _fb._mask.scrollTop = keepScroll; }
+    else { fpAfterContentSync(); if (fpInnerMode) _fb._mask.scrollTop = keepScroll; }
     var newChan = sheet.querySelector(".fb-chips-channel");
     if (newChan) newChan.scrollLeft = keepChanScroll;
     if (keepFocusKey) {
@@ -6319,7 +6576,7 @@
           state.filters.platform = v; state.platformExplicit = true;
           if (state.filters.channel && channelPlatform(state.filters.channel) !== v) state.filters.channel = "";
         }
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
       });
       plist.appendChild(b);
@@ -6335,7 +6592,7 @@
     reset.addEventListener("click", function(){
       var hadFocus = document.activeElement === reset;
       state.filters.platform = ""; state.filters.channel = ""; state.platformExplicit = false;
-      state.showCount = 30; render(); updateFilterBar();
+      state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
       if (hadFocus && document.activeElement !== reset) reset.focus({ preventScroll: true });
     });
     rows[0].appendChild(reset);
@@ -6357,7 +6614,7 @@
           state.filters.channel = c.key;
           state.filters.platform = c.platform; // 推導顯示；explicit 不變，清單不縮小
         }
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
       });
       clist._chanChips.push(b);
@@ -6687,6 +6944,7 @@
     layoutNotifyStack();
   }
   function render(){
+    var keepListY=(_lastNav&&_lastNav.view==="list"&&state.view==="list")?window.scrollY:null;
     trackNav();
     syncRoute(); // 頁面切換同步 hash 網址（上下頁／重新整理／分享指定頁）
     if (state.view !== "menu" && !(state.view === "detail" && state.detailFrom === "menu") && !(state.view === "comments" && state.commentFrom === "menu")) clearMenuUndo();
@@ -6694,7 +6952,7 @@
     if (state.view !== "list" && !(state.view === "detail" && state.detailFrom === "list") && !(state.view === "comments" && state.commentFrom === "list")) clearArchiveUndo();
     if (state.view !== "archived" && !(state.view === "detail" && state.detailFrom === "archived") && !(state.view === "comments" && state.commentFrom === "archived")) clearUnarchiveUndo();
     syncHeaderHeight();
-    if (state.view !== "list" && typeof _fp !== "undefined" && _fp.phase !== "closed") fpFormalClose(false);
+    if (state.view !== "list" && typeof _fp !== "undefined") fpDispose("leave-list");
     var loggedIn = !!token();
     updateStatusPill();
     var cartN = loadMenu().length;
@@ -6712,7 +6970,43 @@
     document.querySelectorAll(".comments-underlay").forEach(function(n){ n.remove(); }); // 重畫清掉右滑返回的底下快照層，避免拖動中同步重畫後蓋住新頁
     captureCommentsPrev(app); // 進留言頁前擷取前一頁快照，右滑返回拖動時在底下露出
     var keepFilterScroll = captureFilterScroll();
-    app.innerHTML = "";
+    var keepToolsFocus = null;
+    if (_toolsEl && _toolsEl.contains(document.activeElement)) {
+      var ae = document.activeElement;
+      keepToolsFocus = { el:ae, start:(ae.selectionStart!=null?ae.selectionStart:null),
+        end:(ae.selectionEnd!=null?ae.selectionEnd:null) };
+    }
+    /* 同一列表頁更新（點篩選選項等）：工具列／面板／mask 保持掛載，
+       只移除 app 的其他子節點。搬到 display:none holder 再掛回會丟失
+       mask 內捲狀態（scrollTop 歸零），是內捲重置的根因之一。 */
+    var keepToolsMounted = state.view === "list" && _toolsEl && app.contains(_toolsEl);
+    /* 頁面中段內捲時點選項：先捕捉 innerMode/scrollTop/cg 並開啟 scroll
+       guard，結果換完、完整布局後由 fpRestoreInnerAfterRender 一次補償。 */
+    var keepInnerRender = (keepToolsMounted && _fp.phase === "open" && fpInnerMode && _fb)
+      ? { s:_fb._mask.scrollTop, cg:fpCNow(), k:fpInnerK } : null;
+    if (keepInnerRender) fpRenderScrollGuardUntil = performance.now() + 160;
+    /* render 是內容同步、不是放手手勢：半淡停放時 render 不得讓先前
+       scrollend 排程的 settle 在重繪後把面板收掉，淡出狀態原樣保留，
+       下一次使用者捲動的 scrollend 會重新 arm。 */
+    if (keepToolsMounted && _fp.phase === "open" && !fpSettleAnim) {
+      clearTimeout(fpSettleTimer); fpSettleTimer = 0; fpSettleArmed = false;
+    }
+    if (keepToolsMounted) {
+      Array.prototype.slice.call(app.childNodes).forEach(function(n){
+        if (n !== _toolsEl && n !== _sentinel && n !== _listResultsEl) n.remove();
+      });
+    } else {
+      if (_toolsEl && _toolsEl.parentNode) {
+        if (!_toolsHolderEl) {
+          _toolsHolderEl = document.createElement("div"); _toolsHolderEl.style.display = "none";
+          _toolsHolderEl.setAttribute("aria-hidden","true");
+          document.body.appendChild(_toolsHolderEl);
+        }
+        if (_sentinel && _sentinel.parentNode) _toolsHolderEl.appendChild(_sentinel);
+        _toolsHolderEl.appendChild(_toolsEl);
+      }
+      app.innerHTML = "";
+    }
     layoutNotifyStack(); // app 已空、無輸入列錨點：先回 fixed 定位，各 view 建好 DOM 後再排（留言頁進 composer）
 
     if (state.view === "login") {
@@ -7097,7 +7391,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v434</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v435</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -7766,11 +8060,14 @@
     // 尚未授權且無快取：同步失敗當下跳設定頁以「還差一步」區塊引導；若使用者自行回列表，底下列表照常呈現、導覽不卡。
     // 權限被收回但有快取：列表照常離線使用，常駐列改「Sheet 已無法存取［選擇 Sheet］」，不跳錯誤通知、不疊引導卡。
     var tools = toolsEl();
-    if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; if (_sentinel) _sentinel.style.marginTop = "0"; }
+    if (keepToolsMounted) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = ""; if (_sentinel) _sentinel.style.marginTop = "-14px"; }
+    else if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; if (_sentinel) _sentinel.style.marginTop = "0"; }
     else { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = ""; if (_sentinel) _sentinel.style.marginTop = "-14px"; }
     _tagSlot.innerHTML = "";
-    if (_sentinel) app.appendChild(_sentinel);
-    app.appendChild(tools);
+    if (!keepToolsMounted) {
+      if (_sentinel) app.appendChild(_sentinel);
+      app.appendChild(tools);
+    }
     updateFilterBar();
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
@@ -7809,7 +8106,7 @@
         b.addEventListener("click", function(){
           c.cancel();
           state.showCount = 30;
-          render(); updateFilterBar();
+          render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         });
         tagBar.appendChild(b);
       });
@@ -7819,7 +8116,7 @@
           var i = state.tags.indexOf(t);
           if (i === -1) state.tags.push(t); else state.tags.splice(i, 1);
           state.showCount = 30;
-          render(); updateFilterBar();
+          render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         });
         tagBar.appendChild(b);
       });
@@ -7832,7 +8129,11 @@
     } else { var prevTagH0 = _tagFullH; _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); fpSyncTagGeometry(prevTagH0, 0); fpAfterContentSync(); } // v421: 清除後標籤列 52→0，背景高同步更新不延伸
 
     var list = filtered();
-    if (state.loading && !state.recipes.length) app.appendChild($('<div class="empty">載入中…</div>'));
+    /* 結果先在 detached fragment 建好，再一次換入常駐 results 容器：
+       文件高度不經歷「只剩工具列」的塌陷，scrollY 不被 clamp，
+       頁面中段內捲不會被 render 產生的 scroll 事件退出。 */
+    var resultsFrag = document.createDocumentFragment();
+    if (state.loading && !state.recipes.length) resultsFrag.appendChild($('<div class="empty">載入中…</div>'));
     var activeCount = state.recipes.filter(function(r){ return !r.archived; }).length;
     // 有篩選條件（進階／標籤／搜尋字）時只寫符合數，後面放清除按鈕；
     // 清除一併清搜尋字，否則按了列表還回不去全部。無篩選維持「共 n 道」。
@@ -7848,7 +8149,7 @@
         state.platformExplicit = false;
         state.tags = []; state.query = "";
         if (_searchEl) _searchEl.value = "";
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
       });
     }
     metaRow.appendChild(metaLeft);
@@ -7859,16 +8160,16 @@
     metaRight.appendChild(archUndoBtn); // 常駐佔位：復原出現時不推移頁面
     if (hasFilter) { archUndoBtn.style.marginRight = "0"; metaRight.appendChild(clearCondBtn); } // 清除靠右（v398）
     metaRow.appendChild(metaRight);
-    app.appendChild(metaRow);
+    resultsFrag.appendChild(metaRow);
     if (!list.length && !state.loading) {
       if (!state.recipes.length && state.needsPick)
-        app.appendChild($('<div class="empty">尚未授權讀取這張 Sheet。</div>'));
+        resultsFrag.appendChild($('<div class="empty">尚未授權讀取這張 Sheet。</div>'));
       else if (!state.recipes.length && token())
-        app.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再下拉同步。</div>'));
+        resultsFrag.appendChild($('<div class="empty">還沒有食譜。<br>把食譜連結傳給你的 agent，請它寫進這張表，再下拉同步。</div>'));
       else if (!state.recipes.length)
-        app.appendChild($('<div class="empty">還沒有食譜。</div>'));
+        resultsFrag.appendChild($('<div class="empty">還沒有食譜。</div>'));
       else
-        app.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
+        resultsFrag.appendChild($('<div class="empty">沒有符合的食譜。</div>'));
     }
     list.slice(0, state.showCount).forEach(function(r){
       var card = recipeCard(r);
@@ -7883,14 +8184,25 @@
       card.style.position="relative"; card.style.transition="transform .25s ease"; card.style.touchAction="pan-y"; card.style.margin="0";
       attachSwipe(card, true, true, function(){ state.currentId = r.id; state.detailFrom = "list"; state.view = "detail"; render(); window.scrollTo(0,0); });
       wrap.appendChild(addBtn); wrap.appendChild(archBtn); wrap.appendChild(card);
-      app.appendChild(wrap);
+      resultsFrag.appendChild(wrap);
     });
     if (list.length > state.showCount) {
       var moreBtn = $('<button class="secondary" style="display:block;width:100%;margin:6px 0 20px">' + CHEVRON_DOWN_ICON + '載入更多（還有 ' + (list.length - state.showCount) + ' 道）</button>');
       moreBtn.addEventListener("click", function(){ state.showCount += 30; render(); });
-      app.appendChild(moreBtn);
+      resultsFrag.appendChild(moreBtn);
     }
+    if (!_listResultsEl) _listResultsEl = document.createElement("div");
+    if (_listResultsEl.parentNode !== app) app.appendChild(_listResultsEl);
+    _listResultsEl.replaceChildren(resultsFrag);
+    if (keepListY!=null&&Math.abs(window.scrollY-keepListY)>0.5) window.scrollTo(0,keepListY);
+    fpRestoreInnerAfterRender(keepInnerRender);
     restoreFilterScroll(keepFilterScroll);
+    if (keepToolsFocus && keepToolsFocus.el.isConnected && document.activeElement !== keepToolsFocus.el) {
+      try { keepToolsFocus.el.focus({preventScroll:true});
+        if (keepToolsFocus.start != null && keepToolsFocus.el.setSelectionRange)
+          keepToolsFocus.el.setSelectionRange(keepToolsFocus.start, keepToolsFocus.end);
+      } catch(e){}
+    }
     if (keepFilterScroll && window.requestAnimationFrame) requestAnimationFrame(function(){ restoreFilterScroll(keepFilterScroll); });
     layoutNotifyStack(); // DOM 建好後再排訊息條：進／出整頁留言時輸入列錨點才正確（updateStatusPill 在重建前）
   }
@@ -7950,7 +8262,7 @@
       if (!token()) preloadGis(); // 預載 GIS，點常駐列「同步」延展時能立即開登入
       if (state.view === "comments") { pulling=false; armed=false; return; } // 整頁留言往回捲看舊留言，不觸發下拉同步
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
-      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,.fb-plane,.fb-plane-track,input,textarea,select,.notify-edit")) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,.fb-plane,.fb-clip-window,.list-tools,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
     }, {passive:true});
     document.addEventListener("touchmove", function(e){
@@ -8036,5 +8348,6 @@
   }
 })();
 </script>
+
 </body>
 </html>
