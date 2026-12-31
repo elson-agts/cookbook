@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>if("scrollRestoration" in history)history.scrollRestoration="manual";</script>
-<title>我的食譜（篩選候選分段觀測）</title>
+<title>我的食譜（篩選候選 A/B 冷啟診斷）</title>
 <meta name="description" content="個人食譜蒐集，資料來自 Google Sheets">
 <meta name="theme-color" content="#b34724">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -5596,8 +5596,11 @@
   var fpFingerDown=false, fpLastScrollAt=0;
   var fpActiveTouch=false, fpReserveRecycleCount=0;
   var fpPendingPrevY=null, fpPendingGen=0, fpRenderGen=0, fpGeomDirty=false, fpSheetSig="";
-  /* issue #14 分段觀測狀態：1 冷啟空 sheet／2 只建 DOM／3 只量測／4 q 開（prearm 延後）／5 prearm 停住／6 關閉 */
+  /* issue #14 診斷模式：預設 step 分段觀測；?diag=a 空 sheet 直接正常點按；
+     ?diag=b 列表繪製後閉合預建 DOM＋量測、再繪製後才正常點按（A/B 冷啟時序對照） */
+  var diagMode=(function(){ var m=new URLSearchParams(location.search).get("diag"); return (m==="a"||m==="b")?m:"step"; })();
   var diagStep=1, diagBusy=false, diagPrearmDelayed=false, diagSuppressAfterSync=false, diagLog=[];
+  var diagPreinitScheduled=false, diagPreinitReady=false, diagQueuedOpen=false, diagPreinitFrames=0;
   function fpEls(){
     if (!_fb) return null;
     return { clip:_fb._clip, plane:_fb._plane, sheet:_fb._sheet, mask:_fb._mask, expand:_fb._expand,
@@ -6266,7 +6269,10 @@
   function diagProbe(){
     var p=_fb?window.__fpCandidate():null;
     var sheet=_fb?_fb._sheet:null;
-    return {step:diagStep,phase:p?p.phase:null,advOpen:p?p.advOpen:null,
+    return {mode:diagMode,preinitReady:diagPreinitReady,queuedOpen:diagQueuedOpen,preinitFrames:diagPreinitFrames,
+      rangeWritten:!!(_toolsEl&&_toolsEl.style.getPropertyValue("--a")),
+      advExpanded:_fb?_fb._adv.getAttribute("aria-expanded"):null,
+      step:diagStep,phase:p?p.phase:null,advOpen:p?p.advOpen:null,
       sheetChildren:sheet?sheet.childElementCount:null,sheetHtmlLen:sheet?sheet.innerHTML.length:null,
       F:p?Math.round(p.F):null,D:p?Math.round(p.D):null,R:p?Math.round(p.R):null,T:p?Math.round(p.T):null,
       clipH:p&&p.clipHeight!=null?Math.round(p.clipHeight):null,
@@ -6294,6 +6300,17 @@
     var btn=document.getElementById("diag-next"), ins=document.getElementById("diag-instruction"),
         out=document.getElementById("diag-readout");
     if (!btn||!ins||!out) return;
+    if (diagMode!=="step"){
+      ins.textContent=diagMode==="a"
+        ? "A 冷啟（空 sheet）：直接點篩選圖示開啟，再關閉，看底部是否穿透。"
+        : (diagPreinitReady
+          ? "B 冷啟（已閉合預建）：點篩選圖示開啟，再關閉，看底部是否穿透。"
+          : "B 冷啟：閉合預建準備中…完成後點篩選圖示開啟，再關閉。");
+      btn.textContent=diagMode==="a"?"A 模式":(diagPreinitReady?"B 已準備":"B 準備中");
+      btn.disabled=true;
+      out.textContent=diagLog.concat([JSON.stringify(diagProbe())]).join("\n");
+      return;
+    }
     var texts={
       1:"1／6 冷啟閉合、sheet 空：看底部是否穿透。勿捲動。",
       2:"2／6 已只建 sheet DOM（未量測）：看底部是否仍穿透。",
@@ -6310,7 +6327,7 @@
   }
   function diagWait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
   async function diagNext(){
-    if (diagBusy||diagStep>=6||!_fb) return diagProbe();
+    if (diagMode!=="step"||diagBusy||diagStep>=6||!_fb) return diagProbe();
     diagBusy=true; diagRender();
     try{
       if (diagStep===1){
@@ -6342,13 +6359,47 @@
     } finally { diagBusy=false; diagRender(); }
     return diagProbe();
   }
+  /* B 模式：列表 mount 後經實際繪製（double rAF）才閉合預建 sheet DOM＋量測，
+     保持 phase closed、reserve 0、不寫 range、sheet 不可見不可互動；
+     建好後再經 double rAF 繪製才標記 ready。準備完成前的篩選點按排隊不遺失。 */
+  function diagDoPreinit(){
+    if (diagMode!=="b"||diagPreinitReady||!_fb||state.view!=="list") return;
+    if (_fb._sheet.childElementCount>0){ /* 已建（例如重繪）：只補量測確認閉合幾何 */
+      fpMeasure();
+    } else {
+      state.advOpen=true; _fb._wasOpen=true; _fp.pendingOpen=false;
+      try{ updateFilterBar(); } finally {
+        state.advOpen=false; _fb._wasOpen=false; _fp.pendingOpen=false;
+        fpSyncOpenUi(false);
+        _fb._adv.classList.toggle("on",activeFilterCount()>0);
+      }
+    }
+    if (_fp.phase==="closed"&&fpQ.R<=0.5){ fpQ={bRel:fpBc,R:0,u:0}; _fb._expand.style.height="0px"; }
+    fpUsableKey=""; fpSyncUsable();
+    diagLog.push("b-preinit-built "+JSON.stringify(diagProbe()));
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      diagPreinitFrames+=2; diagPreinitReady=true;
+      diagLog.push("b-preinit-ready "+JSON.stringify(diagProbe()));
+      diagRender();
+      if (diagQueuedOpen){ diagQueuedOpen=false; state.advOpen=true; updateFilterBar(); diagRender(); }
+    }); });
+    diagRender();
+  }
+  function diagSchedulePreinit(){
+    if (diagMode!=="b"||diagPreinitScheduled||diagPreinitReady) return;
+    diagPreinitScheduled=true;
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      diagPreinitFrames+=2; diagDoPreinit();
+    }); });
+  }
   window.__diag={next:diagNext,probe:diagProbe,
-    state:function(){ return {step:diagStep,busy:diagBusy,prearmDelayed:diagPrearmDelayed,log:diagLog.slice()}; }};
+    state:function(){ return {mode:diagMode,step:diagStep,busy:diagBusy,prearmDelayed:diagPrearmDelayed,
+      preinitReady:diagPreinitReady,queuedOpen:diagQueuedOpen,log:diagLog.slice()}; }};
   (function diagBind(){
     var btn=document.getElementById("diag-next");
     if (btn) btn.addEventListener("click",function(){ diagNext(); });
     window.addEventListener("load",function(){
-      if (!diagLog.length) diagLog.push("step1 "+JSON.stringify(diagProbe()));
+      if (!diagLog.length) diagLog.push((diagMode==="step"?"step1":"diag-"+diagMode+"-cold")+" "+JSON.stringify(diagProbe()));
       diagRender();
     });
   })();
@@ -6479,7 +6530,11 @@
     bar.appendChild(rnd);
     var adv = document.createElement("button"); adv.className = "icon-btn-fixed"; adv.setAttribute("aria-label","進階篩選");
     adv.setAttribute("aria-expanded", "false"); adv.innerHTML = filterIcon;
-    adv.addEventListener("click", function(){ if (diagStep<6) return; /* 分段觀測完成前不走正常開關，避免跳段 */ state.advOpen = !state.advOpen; updateFilterBar(); });
+    adv.addEventListener("click", function(){
+      if (diagMode==="step"&&diagStep<6) return; /* 分段觀測完成前不走正常開關，避免跳段 */
+      if (diagMode==="b"&&!diagPreinitReady){ diagQueuedOpen=true; diagRender(); return; } /* B 準備中點按排隊，ready 後正常開啟 */
+      state.advOpen = !state.advOpen; updateFilterBar(); diagRender();
+    });
     bar.appendChild(adv);
     wrap.appendChild(bar);
     // reserve：版面流內推擠量；平面持久掛 body（render 重建列表不卸下）
@@ -8294,6 +8349,7 @@
     }
     if (keepFilterScroll && window.requestAnimationFrame) requestAnimationFrame(function(){ restoreFilterScroll(keepFilterScroll); });
     layoutNotifyStack(); // DOM 建好後再排訊息條：進／出整頁留言時輸入列錨點才正確（updateStatusPill 在重建前）
+    diagSchedulePreinit(); // B 模式：列表 mount 後才排閉合預建（double rAF 繪製後執行）
   }
 
   document.getElementById("btn-drawer").addEventListener("click", function(){
@@ -8449,20 +8505,36 @@ if (new URLSearchParams(location.search).has("selftest")) {
         check("formal-storage-event-ignored",api.getRecipes().length===60&&document.querySelectorAll(".recipe-card").length>0);
         check("isolation-flags",!!(window.__candidateIsolation&&window.__candidateIsolation.oauthDisabled&&window.__candidateIsolation.syncDisabled&&window.__candidateIsolation.pickerDisabled));
         var v0=vis(); check("computed-closed-cold",near(v0.tags,1)&&near(v0.sheet,0),JSON.stringify(v0));
-        // 分段觀測六檢查點（diagnostic-only）：每段可獨立停下，幾何逐步建立
+        // 診斷模式：step 六檢查點／A 空 sheet 直接點按／B 閉合預建後正常點按
         var diag=window.__diag, dp=diag.probe();
         check("diag-panel-compact-first-card-visible",dp.diagPanelH<=52&&dp.firstCardTop!=null&&dp.firstCardTop<dp.innerH,JSON.stringify({panelH:dp.diagPanelH,firstCardTop:dp.firstCardTop,innerH:dp.innerH}));
-        check("diag-step1-cold-empty",dp.step===1&&dp.phase==="closed"&&dp.sheetChildren===0,JSON.stringify(dp));
-        dp=await diag.next();
-        check("diag-step2-build-only",dp.step===2&&dp.phase==="closed"&&dp.sheetChildren>0&&dp.F<50&&dp.clipH<50,JSON.stringify(dp));
-        dp=await diag.next();
-        check("diag-step3-measure-closed",dp.step===3&&dp.phase==="closed"&&dp.F>100&&Math.abs(dp.clipH-dp.F)<2,JSON.stringify(dp));
-        dp=await diag.next();
-        check("diag-step4-q-open-no-prearm",dp.step===4&&dp.phase==="open"&&dp.innerMode===false&&Math.abs(dp.bgBottom-dp.planeBottom)<2,JSON.stringify(dp));
-        dp=await diag.next();
-        check("diag-step5-prearm-open",dp.step===5&&dp.phase==="open"&&dp.innerMode===true,JSON.stringify(dp));
-        dp=await diag.next();
-        check("diag-step6-close",dp.step===6&&dp.phase==="closed"&&dp.R===0,JSON.stringify(dp));
+        if (dp.mode==="a"){
+          check("diag-a-cold-empty",dp.phase==="closed"&&dp.sheetChildren===0&&dp.R===0&&!dp.rangeWritten,JSON.stringify(dp));
+          adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(800); dp=diag.probe();
+          check("diag-a-direct-open",dp.phase==="open"&&dp.sheetChildren>0&&Math.abs(dp.bgBottom-dp.planeBottom)<2,JSON.stringify(dp));
+          adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(800); dp=diag.probe();
+          check("diag-a-direct-close",dp.phase==="closed"&&dp.R===0,JSON.stringify(dp));
+        } else if (dp.mode==="b"){
+          for (var wi=0;wi<40&&!diag.probe().preinitReady;wi++) await wait(100);
+          dp=diag.probe();
+          check("diag-b-preinit-closed",dp.preinitReady&&dp.phase==="closed"&&dp.advOpen===false&&dp.advExpanded==="false"&&dp.sheetChildren>0&&dp.F>100&&Math.abs(dp.clipH-dp.F)<2&&dp.R===0&&dp.reserveH===0&&!dp.rangeWritten&&dp.sheetOp==="0"&&dp.tagOp==="1",JSON.stringify(dp));
+          adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(800); dp=diag.probe();
+          check("diag-b-normal-open",dp.phase==="open"&&Math.abs(dp.bgBottom-dp.planeBottom)<2,JSON.stringify(dp));
+          adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(800); dp=diag.probe();
+          check("diag-b-normal-close",dp.phase==="closed"&&dp.R===0,JSON.stringify(dp));
+        } else {
+          check("diag-step1-cold-empty",dp.step===1&&dp.phase==="closed"&&dp.sheetChildren===0,JSON.stringify(dp));
+          dp=await diag.next();
+          check("diag-step2-build-only",dp.step===2&&dp.phase==="closed"&&dp.sheetChildren>0&&dp.F<50&&dp.clipH<50,JSON.stringify(dp));
+          dp=await diag.next();
+          check("diag-step3-measure-closed",dp.step===3&&dp.phase==="closed"&&dp.F>100&&Math.abs(dp.clipH-dp.F)<2,JSON.stringify(dp));
+          dp=await diag.next();
+          check("diag-step4-q-open-no-prearm",dp.step===4&&dp.phase==="open"&&dp.innerMode===false&&Math.abs(dp.bgBottom-dp.planeBottom)<2,JSON.stringify(dp));
+          dp=await diag.next();
+          check("diag-step5-prearm-open",dp.step===5&&dp.phase==="open"&&dp.innerMode===true,JSON.stringify(dp));
+          dp=await diag.next();
+          check("diag-step6-close",dp.step===6&&dp.phase==="closed"&&dp.R===0,JSON.stringify(dp));
+        }
 
         // 中段開啟 + q 中途 render
         window.scrollTo(0,900); await wait(80);
