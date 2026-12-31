@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>if("scrollRestoration" in history)history.scrollRestoration="manual";</script>
-<title>我的食譜（正式整合候選）</title>
+<title>我的食譜（驗收版）</title>
 <meta name="description" content="個人食譜蒐集，資料來自 Google Sheets">
 <meta name="theme-color" content="#b34724">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="食譜">
+<meta name="apple-mobile-web-app-title" content="食譜驗收">
 <meta name="robots" content="noindex,nofollow">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="candidate-manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon.svg">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <style>
@@ -536,26 +536,30 @@
   </div>
 </header>
 <div id="pull-sync" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="4" x2="12" y2="18"/><polyline points="6 12 12 18 18 12"/></svg><span>下拉同步</span></div>
-<div id="candidate-banner" role="note" style="display:none">正式整合候選 selftest・合成資料・不寫正式 Sheet・正式版 v434 未動</div>
+<div id="candidate-banner" role="note" style="display:none">驗收版・唯讀・獨立資料空間・不會寫入正式 Sheet・正式版不受影響</div>
 <main id="app"></main>
 <div id="notify-stack" role="status" aria-live="polite"></div>
 
 
 <script>
-/* 正式整合候選（issue #14）：一般開啟完全比照正式版（真 OAuth／Picker／同步／
-   正式 storage／SW 註冊）；只有 ?selftest=1 才啟用隔離自測模式：
-   recipeApp.* storage 加候選前綴、Google API 非 GET 寫入擋下、種入合成 mock 食譜，
-   不讀正式快取、不寫正式 Sheet。selftest 模式不影響正式流程。 */
+/* 正式整合候選（issue #14）獨立 PWA 驗收入口隔離（一般模式與 selftest 皆啟用）：
+   - storage：recipeApp.* 一律加候選前綴（一般 candidateIntegration.v1.／
+     selftest candidateFilter.v2.），不讀寫正式版 token、快取、待同步佇列與設定；
+     登出／清除快取只清候選 namespace（列舉走 __candidateStorageKeys 前綴過濾）。
+   - 唯讀：Google API 非 GET 一律擋下（403），menu/archive/marks/comments/history
+     與 pending flush 等所有寫入路徑都寫不進任何 Sheet；讀取同步（GET）保留，
+     登入後可讀正式 Sheet 驗收篩選與畫面。實際寫入驗證日後只用 Yeh 明確同意的
+     測試 Sheet，屆時再開專用開關，本版不預留後門。
+   - PWA：專用 candidate-manifest.webmanifest（id/start_url/scope 指向候選頁）與
+     candidate-sw.js（scope 只限候選頁、cache 前綴 candidate-integration-），
+     不攔截、不清除正式版快取。
+   - selftest（?selftest=1）：另種合成 mock 食譜並停用真 OAuth／同步／Picker，
+     測試 hook（__candidateTest 等）只在此模式存在。 */
 (function(){
   window.__candidateSelftest = new URLSearchParams(location.search).has("selftest");
-  if (!window.__candidateSelftest) {
-    window.__candidateStoragePrefix = "";
-    window.__candidateStorageKeys = function(){ return Object.keys(localStorage); };
-    window.__candidateIsolation = {selftest:false, formalBehavior:true};
-    return;
-  }
-  var b = document.getElementById("candidate-banner"); if (b) b.style.display = "";
-  var PREFIX="candidateFilter.v2.";
+  var b = document.getElementById("candidate-banner");
+  if (b) { b.style.display = ""; if (window.__candidateSelftest) b.textContent = "驗收版 selftest・合成資料・唯讀・正式版不受影響"; }
+  var PREFIX = window.__candidateSelftest ? "candidateFilter.v2." : "candidateIntegration.v1.";
   try{
     var g=Storage.prototype.getItem,st=Storage.prototype.setItem,rm=Storage.prototype.removeItem;
     function k(key){key=String(key);return key.indexOf("recipeApp.")===0?PREFIX+key:key;}
@@ -571,7 +575,7 @@
       }
       return out;
     };
-    if(!g.call(localStorage,PREFIX+"recipeApp.candidateSeedV2")){
+    if(window.__candidateSelftest && !g.call(localStorage,PREFIX+"recipeApp.candidateSeedV2")){
       var channels=[["Facebook","阿嬤廚房"],["Facebook","同名作者"],["Facebook","週末食堂"],
         ["YouTube","家常料理台"],["YouTube","同名作者"],["YouTube","快速晚餐"],
         ["Threads","小家庭餐桌"],["Threads","同名作者"],["Threads","便當日記"],
@@ -609,7 +613,7 @@
     }
     return of.apply(this,arguments);
   };
-  window.__candidateIsolation={storagePrefix:PREFIX,remoteWritesBlocked:true,serviceWorkerRegistered:false,manifest:false,mockSeed:true,oauthDisabled:true,syncDisabled:true,pickerDisabled:true,formalStorageEventsIgnored:true};
+  window.__candidateIsolation={selftest:window.__candidateSelftest,storagePrefix:PREFIX,remoteWritesBlocked:true,readOnly:true,manifest:"candidate-manifest.webmanifest",serviceWorker:"candidate-sw.js",serviceWorkerScope:"./candidate-integration.html",mockSeed:window.__candidateSelftest,oauthDisabled:window.__candidateSelftest,syncDisabled:window.__candidateSelftest,pickerDisabled:window.__candidateSelftest,formalStorageEventsIgnored:true};
 })();
 </script>
 <script src="config.js"></script>
@@ -6317,7 +6321,7 @@
     _fp.gapRing.slice(-40).forEach(function(r){ lines.push(JSON.stringify(r)); });
     return lines.join("\n");
   }
-  window.__fpCandidate=function(){
+  if (window.__candidateSelftest) window.__fpCandidate=function(){
     var e=fpEls();
     function usable(el){ return el?{inert:!!el.inert||el.hasAttribute("inert"),ariaHidden:el.getAttribute("aria-hidden"),pointerEvents:el.style.pointerEvents}:null; }
     return {phase:_fp.phase,advOpen:state.advOpen,SEARCH:fpSEARCH,T:fpT,F:fpF,D:fpD,Bc:fpBc,Bo:fpBo,
@@ -6336,7 +6340,7 @@
       maskScrollTop:e?e.mask.scrollTop:null,
       isolation:window.__candidateIsolation||null};
   };
-  window.__candidateTest={
+  if (window.__candidateSelftest) window.__candidateTest={
     setRecipes:function(recipes){ state.recipes=recipes; state.showCount=30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */ },
     getRecipes:function(){ return state.recipes; },
     render:function(){ render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */ },
@@ -8451,11 +8455,11 @@
       window.scrollTo(0,0);
       window.location.reload();
     });
-    navigator.serviceWorker.register("sw.js").then(function(reg){
+    navigator.serviceWorker.register("candidate-sw.js", { scope: "./candidate-integration.html" }).then(function(reg){
       reg.update().catch(function(){});
     }).catch(function(){});
   }
-  } // selftest 不註冊 SW；一般開啟比照正式版
+  } // selftest 不註冊 SW；一般開啟註冊候選專用 SW（窄 scope，不碰正式版）
 })();
 </script>
 
