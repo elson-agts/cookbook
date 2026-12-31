@@ -52,7 +52,7 @@
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;transition:opacity .34s cubic-bezier(.32,.72,.24,1)}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}.tag-count{font-size:.78em;opacity:.62;margin-left:3px;font-weight:400}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -421,7 +421,8 @@
      child 與 plane 同源 inline 位移；刪除 sticky 雙 inset、plane surface
      clip-path、body 背景交接。搜尋／標籤／plane 透明，唯一底線在 bg-plane。 */
   .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,52px)}
-  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0}
+  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0;opacity:1}
+  body.fp-open .tag-slot>.tags{opacity:0;pointer-events:none}
   .fb-expand{position:relative;z-index:2;height:0;pointer-events:none;overflow-anchor:none}
   body.fp-open .fb-expand{height:var(--fp-d,0px)}
   .fb-bg-window{position:absolute;left:0;right:0;top:0;z-index:0;overflow:clip;pointer-events:none;
@@ -451,7 +452,8 @@
   .fb-content-mask{position:absolute;left:0;right:0;top:0;height:var(--fp-panel-h,265px);overflow:hidden;touch-action:pan-y}
   .fb-content-mask.inner{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
   .fb-content-mask.inner::-webkit-scrollbar{display:none}
-  .fb-sheet{margin:0;padding:2px 16px 10px;background:transparent;will-change:transform}
+  .fb-sheet{margin:0;padding:2px 16px 10px;background:transparent;will-change:transform;opacity:0}
+  body.fp-open .fb-sheet{opacity:1}
   body.fp-open .fb-sheet.sheet-sda{animation:fp-sheet-move linear both;animation-timeline:scroll(root block);
     animation-range:var(--sa,0px) var(--sa-end,1px)}
   @keyframes fp-sheet-move{from{transform:translateY(0)}to{transform:translateY(var(--fp-sheet-t-end,0px))}}
@@ -500,7 +502,7 @@
   .clear-cond-btn{appearance:none;display:inline-flex;align-items:center;gap:5px;background:transparent;border:1px solid var(--line);border-radius:999px;padding:5px 11px;margin:-4px 0;min-height:30px;font-size:13px;line-height:1.2;color:var(--muted);cursor:pointer;white-space:nowrap}
   .clear-cond-btn svg{width:14px;height:14px;flex:none}
   .clear-cond-btn:active{opacity:.7}
-  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner,.tags{transition:none}}
+  @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
   /* 搜尋工具列與篩選面板同一半透明模糊（v391）：整條工具列一層
      --bg 68%＋blur，搜尋列、面板間隙、面板透出程度一致；
@@ -6102,6 +6104,11 @@
   }
   function fpAfterContentSync(){
     var e=fpEls(); if (!e||state.view!=="list") return;
+    /* render 會重建 tags 節點：新節點沒有 inline opacity，必須重寫目前
+       q/f 值；全開/全關另有 CSS 基底承接 handoff 清空 inline 的當幀。 */
+    if (_fp.phase==="q-opening"||_fp.phase==="q-closing") fpApplyQ();
+    else if (_fp.phase==="open") fpWriteFade(fpFDisplay==null?fpFNow():fpFDisplay);
+    else { e.sheet.style.opacity="0"; if (e.tags) e.tags.style.opacity="1"; }
     var sig=e.sheet.innerHTML.length+":"+e.sheet.childElementCount;
     var changed=fpGeomDirty||sig!==fpSheetSig;
     fpSheetSig=sig; fpGeomDirty=false;
@@ -6207,6 +6214,8 @@
       innerMode:fpInnerMode,innerK:fpInnerK,fadeCloseCount:fpFadeCloseCount,
       recycleCount:fpReserveRecycleCount,pending:fpReservePending(),
       sheetOpacity:e?e.sheet.style.opacity:null,tagOpacity:e&&e.tags?e.tags.style.opacity:null,
+      sheetComputedOpacity:e?getComputedStyle(e.sheet).opacity:null,
+      tagComputedOpacity:e&&e.tags?getComputedStyle(e.tags).opacity:null,
       sheetUsable:usable(e&&e.sheet),planeUsable:usable(e&&e.plane),tagsUsable:usable(e&&e.tags),
       planeBottom:e?e.plane.getBoundingClientRect().bottom:null,
       bgBottom:e?e.bgPlane.getBoundingClientRect().bottom:null,
@@ -8301,6 +8310,8 @@ if (new URLSearchParams(location.search).has("selftest")) {
       try{
         await wait(350);
         var adv=document.querySelector('button[aria-label="進階篩選"]'), st=window.__fpCandidate, api=window.__candidateTest;
+        var vis=function(){var sh=document.querySelector(".fb-sheet"),tg=document.querySelector(".tag-slot>.tags");return {sheet:sh?parseFloat(getComputedStyle(sh).opacity):NaN,tags:tg?parseFloat(getComputedStyle(tg).opacity):NaN,tagsEl:tg};};
+        var near=function(x,y){return Math.abs(x-y)<0.02;};
         var original=api.getRecipes().slice();
         check("mock-schema",original.length===60&&original.every(function(r){return r.sourceName&&r.sourceUrl&&r.addedDate&&r.archived===false&&typeof r.row==="number";}),"n="+original.length);
         var platforms={}; original.forEach(function(r){platforms[r.sourceName.split(" ")[0]]=1;});
@@ -8312,6 +8323,7 @@ if (new URLSearchParams(location.search).has("selftest")) {
         await wait(80);
         check("formal-storage-event-ignored",api.getRecipes().length===60&&document.querySelectorAll(".recipe-card").length>0);
         check("isolation-flags",!!(window.__candidateIsolation&&window.__candidateIsolation.oauthDisabled&&window.__candidateIsolation.syncDisabled&&window.__candidateIsolation.pickerDisabled));
+        var v0=vis(); check("computed-closed-cold",near(v0.tags,1)&&near(v0.sheet,0),JSON.stringify(v0));
 
         // 中段開啟 + q 中途 render
         window.scrollTo(0,900); await wait(80);
@@ -8319,11 +8331,16 @@ if (new URLSearchParams(location.search).has("selftest")) {
         var q=st(), expected=Math.max(0,Math.min(1,2*q.u-1));
         check("q-opacity-formula",Math.abs(parseFloat(q.sheetOpacity||"0")-expected)<0.02,"u="+q.u+" opacity="+q.sheetOpacity+" expected="+expected);
         check("q-usable-inert",q.sheetUsable.inert&&q.planeUsable.inert&&q.tagsUsable.inert,JSON.stringify(q.sheetUsable));
+        var vq=vis(); check("computed-q",near(vq.sheet,expected)&&near(vq.tags,Math.max(0,Math.min(1,1-2*q.u))),JSON.stringify(vq)+" u="+q.u);
         api.render(); await wait(650);
         var a=st();
         check("midpage-open-q-render",a.phase==="open"&&a.advOpen&&a.y>300,JSON.stringify(a));
         check("bg-plane-bottom",Math.abs(a.bgBottom-a.planeBottom)<2,"bg="+a.bgBottom+" plane="+a.planeBottom);
         check("usable-open",!a.sheetUsable.inert&&a.sheetUsable.ariaHidden==="false"&&!a.planeUsable.inert&&a.planeUsable.ariaHidden==="false"&&a.tagsUsable.inert&&a.tagsUsable.ariaHidden==="true",JSON.stringify(a.sheetUsable));
+        var vOpen=vis(); check("computed-full-open",near(vOpen.tags,0)&&near(vOpen.sheet,1),JSON.stringify(vOpen));
+        await wait(1000); var vHold=vis(); check("computed-full-open-hold-1s",st().phase==="open"&&near(vHold.tags,0)&&near(vHold.sheet,1),JSON.stringify(vHold));
+        var oldTags=vHold.tagsEl; api.render(); await wait(120); var vRender=vis();
+        check("computed-new-tags-render-open",vRender.tagsEl!==oldTags&&near(vRender.tags,0)&&near(vRender.sheet,1),JSON.stringify(vRender));
         var sheet=document.querySelector(".fb-sheet");
         var channelTab=sheet.querySelector('[data-fb-source-tab="channel"]');
         channelTab.focus();
@@ -8338,6 +8355,14 @@ if (new URLSearchParams(location.search).has("selftest")) {
         var platformTab=sheet.querySelector('[data-fb-source-tab="platform"]'); platformTab.click(); await wait(80);
         var platformChips=sheet.querySelectorAll('[data-fb-key="platform"]');
         check("platforms-rendered",platformChips.length===4,Array.prototype.map.call(platformChips,function(b){return b.textContent.trim();}).join(","));
+
+        // 半淡停放：computed 實際可見性、重建 tags、反向回全開
+        var hb=st(); window.scrollTo(0,hb.A+hb.D+hb.T*0.75); window.dispatchEvent(new Event("scroll")); await wait(160);
+        var vHalf=vis(); check("computed-half-fade",near(vHalf.tags,0.5)&&near(vHalf.sheet,0),JSON.stringify(vHalf)+" f="+st().f);
+        var halfTags=vHalf.tagsEl; api.render(); await wait(120); var vHalfRender=vis();
+        check("computed-half-fade-new-tags",vHalfRender.tagsEl!==halfTags&&near(vHalfRender.tags,0.5)&&near(vHalfRender.sheet,0),JSON.stringify(vHalfRender));
+        window.scrollTo(0,hb.A+hb.D); window.dispatchEvent(new Event("scroll")); await wait(160);
+        var vBack=vis(); check("computed-fade-reverse-full-open",st().phase==="open"&&near(vBack.tags,0)&&near(vBack.sheet,1),JSON.stringify(vBack)+" f="+st().f);
 
         // 內捲後 pointer-outside exitInner
         var mask=document.querySelector(".fb-content-mask");
@@ -8357,9 +8382,11 @@ if (new URLSearchParams(location.search).has("selftest")) {
         check("settle-render",st().phase==="closed"||st().phase==="open",JSON.stringify(st()));
         if(st().phase==="open"){adv.dispatchEvent(new MouseEvent("click",{bubbles:true}));await wait(650);}
         check("closed-usable",st().phase==="closed"&&st().sheetUsable.inert&&st().sheetUsable.ariaHidden==="true"&&!st().tagsUsable.inert&&st().tagsUsable.ariaHidden==="false");
+        var vClosed=vis(); check("computed-closed",near(vClosed.tags,1)&&near(vClosed.sheet,0),JSON.stringify(vClosed));
 
         // pending render + 新主要觸控提前回收
         adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(650); var o=st();
+        var vReopen=vis(); check("computed-reopen-full-open",o.phase==="open"&&near(vReopen.tags,0)&&near(vReopen.sheet,1),JSON.stringify(vReopen));
         document.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[new Touch({identifier:1,target:document.body})]}));
         window.scrollTo(0,o.A+o.D+o.T+100); window.dispatchEvent(new Event("scroll")); await wait(120);
         var pend=st();
