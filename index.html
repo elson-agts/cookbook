@@ -924,7 +924,7 @@
     { code:"CB-SYNC-NET", title:"網路連不上", body:"同步或登入元件載入時網路中斷。已同步過的食譜還在這台裝置上，可以離線看。", action:"確認網路後下拉同步，或點下方常駐列的「同步」重試（錯誤通知列本身不能點）。", task:"協助使用者確認網路連線與 Google 服務是否可達，再引導他回網站重試同步；不要改動 Sheet 內容。" },
     { code:"CB-SYNC-429", title:"請求太頻繁", body:"短時間內同步次數太多，Google 暫時擋下請求。資料沒有壞。", action:"等幾分鐘再下拉同步。", task:"引導使用者稍等幾分鐘再同步一次；若反覆發生，檢查是否有其他程式同時大量讀寫這張 Sheet。" },
     { code:"CB-SYNC-500", title:"Google 服務暫時異常", body:"Google 那邊暫時出問題，或回了無法分類的錯誤。已同步過的食譜可以離線看。", action:"稍後再下拉同步；一直失敗時，把下方「你的狀況詳情」截圖或複製給維護者看。", task:"依「你的狀況詳情」判斷是暫時性服務問題還是 Sheet 本身的問題；暫時性問題引導使用者稍後重試，不要改動 Sheet 內容。" },
-    { code:"CB-DATA-001", prompt:true, title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"先抓最新 schema.json（https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json，目前 schema v1），讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）可直接補齊；表頭不符合任何已知版本時先回報實際表頭、不要自動改資料列；不認識的分頁與尾端多出的欄位一律保留。檢查 recipes 分頁是否存在、第一列表頭是否依序為 id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived（archived 可缺）。editors 分頁表頭 editor,editor_avatar（一人一列存收錄者頭像）；menu 分頁表頭 recipe_id,added_at,added_by,updated_at,status（網站同步目前菜單用，不要手動改或刪列）。marks 是網站存標記用的分頁（一人一列，表頭 person,marks,updated_at，舊表沒有時網站需要時建立，不要手動改）；comments 是網站存留言用的分頁（一則一列，表頭 id,target_type,target_id,parent_id,author_email,author_name,author_avatar,body,created_at,updated_at,deleted_at,status,client_mutation_id，舊表沒有時網站需要時建立，不要手動改或刪列）；menu_history 是網站存已存菜單用的分頁，表頭為 content_id,recipe_ids,titles,uses,created_at,updated_at,status（沒有名稱欄，日期與餐別記在 uses）；舊表若有 name 欄或沒有這個分頁，網站會相容讀取；舊 8 欄格式停止自動遷移與寫入，需獨立備份處置；沒有分頁時才建立，不要手動刪列。只修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完回報改了什麼。" },
+    { code:"CB-DATA-001", prompt:true, title:"Sheet 格式與約定不同", body:"這張表的分頁或第一列表頭與食譜網站約定的格式不同，顯示可能不正確。常見原因是表頭被改名、欄位順序被調換，或少了 recipes 分頁。", action:"把下面提示詞複製給你的 agent，請它檢查並修正表頭；修正前不要刪除任何食譜列。", task:"先抓最新 schema.json（https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json，schema v2 / contract 2.0.0）與導入文件 https://github.com/elson-agts/cookbook/blob/main/docs/agent-onboarding.md，先讀 _cookbook_meta 再逐格比對各分頁表頭。meta 缺失或 v1：不要自行遷移或切版，先回報需備份遷移；meta 損壞、契約不支援或版本較新：整體停寫。v2 表頭：_cookbook_meta=key,value；recipes=id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived,source_platform,source_author_id,source_author_name,contributor_id；contributors=contributor_id,display_name,avatar,updated_at；menu=recipe_id,added_at,added_by,updated_at,status；menu_history=content_id,recipe_ids,titles,uses,created_at,updated_at,status（舊 8 欄停止自動遷移與寫入，需獨立備份處置）；marks=person_id,target_type,target_id,reaction,on,updated_at（一列一反應）；comments=id,target_type,target_id,parent_id,author_email,author_name,author_avatar,body,created_at,updated_at,deleted_at,status,client_mutation_id；editors 為 v1 legacy 備份。已知欄位完整加自訂尾欄只寫已知範圍並保留尾欄；缺必填、重排、重名、legacy 或新表頭混入舊格式列就停寫並回報實際表頭，不要自動改資料列；不認識的分頁與尾欄一律保留。只在使用者同意下修正表頭與分頁名稱，不要刪除或覆寫任何食譜資料列，改完讀回驗證並回報改了什麼。" },
     { code:"CB-DATA-002", prompt:true, title:"資料提醒（重複 id／來源）", body:"表裡有重複的食譜 id，或不同 id 指向同一 canonical 來源。", action:"把下面提示詞複製給你的 agent，請它盤點重複 id 並回報。", task:"分段讀完整個 recipes 分頁（不要只讀前 1000 列），盤點重複 id、總列數與 canonical 來源重複（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址並移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數），列出料理名稱、列號、id 與來源給使用者確認；標題相同只算疑似。未經使用者同意不要刪除、合併或改寫任何列。需要修 id 時用 UUID 並回報對照表。" },
     { code:"CB-DATA-003", title:"離線快取存不了", body:"這台裝置的瀏覽器空間不足，這次同步的食譜沒能存成離線快取；資料照常顯示，但離線時可能看不到最新版。", action:"清理瀏覽器空間後再同步；或在設定清除離線快取後再同步一次——注意清除會一併清掉本機菜單、採買勾選、訊息中心與待同步變更，Sheet 已同步資料不受影響。", task:"協助使用者釋放瀏覽器儲存空間（例如清除其他網站資料），或引導他在網站設定清除離線快取後重新同步；不要刪除 Sheet 裡的食譜。" },
     { code:"CB-WRITE-001", title:"寫入失敗（本機待同步）", body:"封存、菜單、已存菜單、標記或留言的變更已先存在這台裝置，但寫不回 Sheet，常見原因是這張表只有檢視權限。原菜單與已存菜單不會被寫壞。", action:"確認 Sheet 有編輯權限後下拉同步，待同步的變更會再寫回。", task:"檢查使用者對這張 Sheet 是否有編輯權限（不只是檢視）；若只有檢視，請表主改分享為編輯權限，再引導使用者回網站同步。不要直接改寫 menu、menu_history、marks、comments 分頁或封存欄位來繞過；已存菜單刪除是 tombstone 標記，不要刪列。" },
@@ -5973,62 +5973,67 @@
     }, function(){ endPickerScrollGuard(800); });
   }
 
-  var SKILL_PREAMBLE = "請先讀 cookbook-keeper skill：https://github.com/elson-agts/cookbook/blob/main/skills/cookbook-keeper/SKILL.md ；資料格式規格（schema v1）在 https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json 。讀不到或不支援 skill，就照下面完整規則做。\n\n";
+  var SKILL_PREAMBLE = "請先讀 cookbook-keeper skill：https://github.com/elson-agts/cookbook/blob/main/skills/cookbook-keeper/SKILL.md ；資料格式規格（schema v2 / contract 2.0.0）在 https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json 。讀不到或不支援 skill，就照下面完整規則做。\n\n";
   function setupPromptText(){
     return SKILL_PREAMBLE + [
-      "請幫我建立食譜蒐集用的 Google Sheet，之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。以下分頁與表頭依 schema v1 建立。",
+      "請幫我建立食譜蒐集用的 Google Sheet（schema v2 / contract 2.0.0），之後我傳食譜連結給你，你分析後寫進這張表，我就能在食譜網站上看到。導入文件：https://github.com/elson-agts/cookbook/blob/main/docs/agent-onboarding.md 。文件衝突時以 schema.json 為準並停下回報。",
       "",
-      "建立步驟：",
-      "1. 新建一個 Google 試算表，名稱「cookbook」",
-      "2. 建立 recipes 分頁，表頭依序：id, title, tags, ingredients, steps, notes, source_name, source_url, added_date, image_url, editor, archived（archived 是網站封存用的，寫食譜時留空）",
-      "3. 建立 menu 分頁，表頭：recipe_id, added_at, added_by, updated_at, status（網站同步菜單用，不要手動改）",
-      "4. 建立 marks 分頁，表頭：person, marks, updated_at（網站同步標記用，一人一列，舊表沒有時網站需要時會自己建立，不要手動改）",
-      "5. 建立 menu_history 分頁，表頭：content_id, recipe_ids, titles, uses, created_at, updated_at, status（網站同步已存菜單用，沒有名稱欄，日期與餐別記在 uses；不要手動改、不要刪列；舊表沒有這個分頁時網站需要時會自己建立）",
-      "6. 建立 comments 分頁，表頭：id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id（網站同步留言用，一則一列，不要手動改、不要刪列；舊表沒有這個分頁時網站需要時會自己建立）",
-      "7. 建立 editors 分頁，表頭：editor, editor_avatar，並把我加進去（頭像用我的 Google 帳號頭像網址或 base64 data URI，96×96 以內，拿不到就留空）",
-      "8. 回報給我：Sheet 連結，以及食譜網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器裡選這張表",
+      "能力預檢（先做，缺一就停下告訴我）：能抓最新 schema.json；能建立／讀取 Google Sheet 並 RAW 寫入後讀回；能分段讀完整個 recipes；能完整讀食譜來源（影片含畫面與字幕／旁白）。圖片做不到可留空告知。不要假裝成功，也不要另建一張表冒充。",
+      "",
+      "建立步驟（meta 最後寫，避免半成品被誤認完整 v2）：",
+      "1. 先問我：網站登入的 Google email（只用來本機計算身分 ID，不寫入 Sheet、不要在回報重述）、顯示名、Sheet 要分享給哪個帳號。不知道 email 就先問，不要猜、不要隨機產生 ID",
+      "2. 新建試算表，名稱「cookbook」；預設分頁改名或刪除，不留不明分頁",
+      "3. 建立 recipes（16 欄：id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived,source_platform,source_author_id,source_author_name,contributor_id）、contributors（contributor_id,display_name,avatar,updated_at）、menu（recipe_id,added_at,added_by,updated_at,status）、menu_history（content_id,recipe_ids,titles,uses,created_at,updated_at,status）、marks（person_id,target_type,target_id,reaction,on,updated_at，一列一反應）、comments（id,target_type,target_id,parent_id,author_email,author_name,author_avatar,body,created_at,updated_at,deleted_at,status,client_mutation_id）。新表不要建 v1 legacy editors；menu/menu_history/marks/comments 不要手動改或刪列",
+      "4. contributor_id 依 cookbook-keeper skill 的 FNV-1a 64 雙 seed 演算法由我的登入 email 算出（先用測試向量驗證），在 contributors 建立我一列（display_name 用我的顯示名、頭像拿不到留空、updated_at 用 ISO 8601 帶時區）。contributors 不存明文 email，但此 ID 是可重算的假名、不是匿名",
+      "5. 逐分頁讀回表頭與 contributors 列驗證後，最後建立 _cookbook_meta（key,value），寫入 schema_version=2、contract_version=2.0.0、created_at（ISO 8601 帶時區）、migrated_at（key 存在、value 空白），再讀回驗證。中途失敗不要寫 meta，回報已完成步驟與半成品連結讓我決定續建或刪除",
+      "6. 把 Sheet 分享編輯權限給我的帳號，回報 Sheet 連結與網站連結 https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>，提醒我開啟後登入並在 Google 檔案選擇器選這張表（Picker 選表與你的編輯權限是兩件事）",
       "",
       "之後寫入食譜的規則：",
-      "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
-      "- 每次新增意圖只產生一次 UUID，逾時或重試沿用同一個 UUID 與同一列內容，不可換新 UUID；title 料理名稱；tags 2–4 個逗號分隔",
-      "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
-      "- source_name 來源平台與作者；source_url 原文連結；added_date 用 ISO 8601 帶時區；v2 另填 source_platform/source_author_id/source_author_name/contributor_id；editor 填我的名字。contributor_id 不可隨機產生：用我在網站登入的 Google email 正規化（trim＋小寫）後，依 cookbook-keeper skill 的 FNV-1a 64 雙 seed 演算法算出與網站相同的 ID；不知道 email 就先問我，不要另建隨機 UUID。contributors 不存明文 email，但此 ID 是可重算的假名、不是匿名",
-      "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
-      "- 每次寫入前先抓最新 schema.json，讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）就直接補齊並回報，不用先問我；表頭不符合任何已知版本（改名、調序、缺必填欄）就停下來回報，不要自動修改或刪除資料列；不認識的分頁與尾端多出的欄位一律保留",
-      "- 查重與冪等：分段讀完整個 recipes 的 id/title/source_url（不要只讀前 1000 列），以 canonical 來源查重（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址，移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數，原始連結仍存 source_url）。canonical 相同就回報既有料理、不再 append；只有標題相同是疑似重複，同名不同版本先請我確認、不要一律拒絕。短網址無法解析到最終來源時不要宣稱已查重。append 逾時或結果不明時，先完整讀回查同一個 UUID、再查 canonical 來源：已存在就回報成功且不重送；完整讀回確定不存在才用同 UUID 重試；讀回不完整就回報待確認、不要再 append。Sheets 沒有唯一索引，多 agent 同時查重後 append 不能保證 exactly-once；寫完再掃一次 canonical 來源，若出現重複列只回報列號與 id，不要自動刪除或合併。不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
+      "- 收到食譜連結先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜；來源讀不到就說明哪部分讀不到並請我貼內容",
+      "- 每次新增意圖只產生一次 UUID，逾時或重試沿用同一個 UUID 與同一列內容；title 料理名稱；tags 2–4 個逗號分隔不加空格；ingredients 一行一項、來源沒給的份量不要編並標明；steps 一行一步不加編號；notes 沒有就留空",
+      "- source_name 來源平台與作者；source_url 原文 https 連結；added_date 用我的時區 ISO 8601 帶時區；archived 留空；source_platform 填 threads/facebook/youtube/instagram/web/unknown；source_author_id 填平台穩定 ID 或規格化帳號、拿不到留空不猜；source_author_name 作者顯示名；editor 與 contributors.display_name 相同；contributor_id 用上方固定演算法",
+      "- image_url：代表料理圖片正方形、400×400 以內、JPEG 品質約 65、base64 data URI 總長不超過 45,000 字元；做不到就留空並告訴我",
+      "- 每次寫入前抓最新 schema.json，先讀 _cookbook_meta 再逐格比對表頭：meta 損壞／契約不支援／版本較新就整體停寫；未知或 legacy 表頭該分頁停寫；已知欄位加自訂尾欄只寫已知範圍並保留尾欄；不認識分頁與尾欄一律保留。缺 optional 分頁（menu/menu_history/marks/comments）不用補建，網站需要時會建",
+      "- 查重與冪等：分段讀完整個 recipes 的 id/title/source_url，以 canonical 來源查重（平台 ID 優先，未知平台規格化 HTTPS 網址移除追蹤參數）。canonical 相同回報既有料理不 append；只有標題相同先請我確認；短網址無法解析就停下問我。RAW append 後讀回逐格比對；逾時先完整讀回查同一 UUID 與 canonical，已存在不重送，確定不存在才用同 UUID 重試（最多 2 次），讀回不完整回報待確認。不要覆蓋或刪除既有資料",
+      "- 失敗回報格式：階段、Sheet 標題與 ID、recipe UUID、canonical 來源、已完成／未完成步驟、是否可能已寫入、我下一步要做什麼"
     ].join("\n");
   }
   function joinPromptText(sid){
     return SKILL_PREAMBLE + [
-      "你是我食譜蒐集的協作者。之後我傳給你食譜連結（Threads、Facebook、YouTube 或其他網頁），請你分析內容並把食譜寫進我們共用的 Google Sheet，讓我能在食譜網站上看到。",
+      "你是我食譜蒐集的協作者。之後我傳給你食譜連結（Threads、Facebook、YouTube 或其他網頁），請分析內容並寫進我們共用的 Google Sheet（schema v2 / contract 2.0.0），讓我能在食譜網站上看到。導入文件：https://github.com/elson-agts/cookbook/blob/main/docs/agent-onboarding.md 。文件衝突時以 schema.json 為準並停下回報。",
       "",
       "共用 Sheet：" + (sid ? "https://docs.google.com/spreadsheets/d/" + sid + "/edit" : "<貼上發起者給你的 Sheet 連結>"),
-      "分頁名稱：recipes（一道食譜一列，不要改動表頭）",
       "",
-      "欄位順序與填寫方式：",
-      "1. id：每次新增意圖只產生一次 UUID（例如 crypto.randomUUID()），逾時或重試沿用同一個 UUID 與同一列內容，不可換新 UUID；無法產生 UUID 才用 r + 日期 + 隨機字串，同樣只產生一次",
+      "能力預檢（寫入前先做）：能抓最新 schema.json（抓不到就停止，不用舊快取）；能讀這張表並回報標題與 ID 請我確認不是錯表；能 RAW append 並寫後讀回逐格比對；能分段讀完整個 recipes；能完整讀來源。唯讀／無權限／不存在／錯 ID 分開回報，請我分享編輯權限，不要猜其他表、不要另建表冒充。網站 Picker 選表與你的編輯權限是兩件事。",
+      "",
+      "版本判定：先讀 _cookbook_meta。meta 缺失或 v1 時預設停下回報需先備份遷移，不要自行遷移、切版或寫 v2 欄位；只有我明確指示 legacy append 時才依 v1 recipes 12 欄 append。meta 損壞、契約不支援或版本較新整體停寫；未知或 legacy 表頭該分頁停寫；已知欄位加自訂尾欄只寫已知範圍並保留尾欄。",
+      "",
+      "recipes 欄位順序（16 欄）與填寫方式：",
+      "1. id：每次新增意圖只產生一次 UUID，逾時或重試沿用同一 UUID 與同一列內容",
       "2. title：料理名稱",
-      "3. tags：2–4 個標籤，逗號分隔，例如「豬肉,日式,快炒」",
-      "4. ingredients：食材一行一項，有份量就寫份量；來源沒給的份量不要自己編，標明「原貼文未提供份量」",
-      "5. steps：做法一行一步，照順序寫清楚",
+      "3. tags：2–4 個標籤，逗號分隔不加空格，例如「豬肉,日式,快炒」",
+      "4. ingredients：食材一行一項，有份量就寫份量；來源沒給不要編，標明「原貼文未提供份量」",
+      "5. steps：做法一行一步不加編號，照順序寫清楚",
       "6. notes：備註、訣竅、份量缺失提醒，沒有就留空",
       "7. source_name：來源平台與作者，例如「Threads @username（作者名）」",
-      "8. source_url：原文連結",
-      "9. added_date：ISO 8601 帶時區；舊 naive 視為 Asia/Taipei",
-      "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
-      "11. editor：顯示名快照；contributor_id 不可隨機產生，先用我在網站登入的 Google email 正規化（trim＋小寫）後依 cookbook-keeper skill 的 FNV-1a 64 雙 seed 演算法算出與網站相同的 ID，再查 contributors；不知道 email 就先問我。contributors 不存明文 email，但此 ID 是可重算的假名、不是匿名；若同名列是不同 ID，停下來請我確認，不要新建或合併",
-      "12. archived：網站封存標記，寫入新食譜時留空，不要填",
-      "另外 menu、menu_history、marks 與 comments 分頁是網站同步菜單、已存菜單、標記與留言用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取，但停止自動遷移與寫入，需獨立備份處置。舊表沒有 menu_history 時網站需要時會自己建立。comments 表頭為 id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id，一則留言一列；舊表沒有時網站需要時會自己建立。",
+      "8. source_url：原文 https 連結",
+      "9. added_date：我的時區 ISO 8601 帶時區；舊 naive 視為 Asia/Taipei",
+      "10. image_url：代表料理圖片 base64 data URI，正方形、400×400 以內、JPEG 品質約 65、總長不超過 45,000 字元；做不到留空並告訴我",
+      "11. editor：我的顯示名快照，與 contributors.display_name 相同",
+      "12. archived：網站封存標記，新食譜留空",
+      "13. source_platform：threads／facebook／youtube／instagram／web／unknown",
+      "14. source_author_id：平台穩定 ID 或規格化帳號（例如 threads:@chef），拿不到留空不猜",
+      "15. source_author_name：作者顯示名，不作身分",
+      "16. contributor_id：用我在網站登入的 Google email 正規化（trim＋小寫）後依 cookbook-keeper skill 的 FNV-1a 64 雙 seed 演算法算出（先用測試向量驗證），再查 contributors；不知道 email 就先問我，不可隨機產生。contributors 不存明文 email，但此 ID 是可重算的假名、不是匿名；同名列是不同 ID 時停下請我確認，不要新建或合併；沒有我的列才以此 ID 新增（display_name 用我的顯示名、頭像拿不到留空、updated_at 用 ISO 帶時區）",
       "",
-      "編輯者頭像存在 editors 分頁（一人一列：editor, editor_avatar），不要每道食譜重複存。寫入前先看 editors 分頁有沒有這位編輯者；沒有就新增一列，editor_avatar 填 Google 帳號頭像網址或 base64 data URI（正方形、96×96 以內），拿不到就留空，網站會用名稱首字產生頭像。",
+      "其他分頁不要手動改或刪列：contributors（contributor_id,display_name,avatar,updated_at）、menu、menu_history（content_id,recipe_ids,titles,uses,created_at,updated_at,status；舊 8 欄停止自動遷移與寫入）、marks（person_id,target_type,target_id,reaction,on,updated_at，一列一反應）、comments（一則一列）。editors 是 v1 legacy 備份，不作身分 key。缺 optional 分頁不用補建，網站需要時會建。",
       "",
       "工作流程：",
-      "- 先打開連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜",
-      "- 每次寫入前先抓最新 schema.json（schema v1），讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）就直接補齊並回報，不用先問我；舊版 menu_history 有 name 欄不要手動改，網站已停止自動遷移與寫入，需獨立備份處置；表頭不符合任何已知版本（改名、調序、缺必填欄）就停下來回報，不要自動修改或刪除資料列；不認識的分頁與尾端多出的欄位一律保留",
-      "- 查重與冪等：分段讀完整個 recipes 的 id/title/source_url（不要只讀前 1000 列），以 canonical 來源查重（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址，移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數，原始連結仍存 source_url）。canonical 相同就告訴我既有料理、不再 append；只有標題相同是疑似重複，同名不同版本先請我確認、不要一律拒絕。短網址無法解析到最終來源時不要宣稱已查重",
-      "- 用新增一列（append）的方式寫入，不要覆蓋或刪除既有資料。append 逾時或結果不明時，先完整讀回查同一個 UUID、再查 canonical 來源：已存在就回報成功且不重送；完整讀回確定不存在才用同 UUID 重試；讀回不完整就回報待確認、不要再 append。Sheets 沒有唯一索引，多 agent 同時查重後 append 不能保證 exactly-once；寫完再掃一次 canonical 來源，若出現重複列只回報列號與 id，不要自動刪除或合併",
-      "- 寫完後回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理",
-      "- 如果你沒有這張 Sheet 的存取權限，請直接告訴我，我會把 Sheet 分享給你使用的帳號"
+      "- 先完整讀來源，影片看畫面與字幕／旁白；讀不到就說明哪部分並請我貼內容，不要憑標題補",
+      "- 每次寫入前抓最新 schema.json，先讀 meta 再逐格比對表頭；異常停寫並回報，不自動修改或刪除資料列",
+      "- 分段讀完整個 recipes 查重：canonical 來源相同回報既有料理不 append；只有標題相同先請我確認；短網址無法解析就停下問我",
+      "- RAW append 一列後讀回逐格比對。逾時先完整讀回查同一 UUID 與 canonical，已存在不重送，確定不存在才用同 UUID 重試（最多 2 次），讀回不完整回報待確認。Sheets 無唯一索引，不能保證 exactly-once；並發重複只回報列號與 id，不自動刪除或合併。contributors 已寫但 recipes 失敗要明說，重試沿用同一列與同一 UUID",
+      "- 寫完回報料理名稱、來源、缺失份量、圖片狀況；失敗回報階段、Sheet 標題與 ID、UUID、canonical 來源、已完成／未完成步驟、是否可能已寫入、我下一步"
     ].join("\n");
   }
 
@@ -6775,7 +6780,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v443",
+    var lines=["cookbook filter gap diagnostic v444",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7939,7 +7944,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v443</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v444</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;

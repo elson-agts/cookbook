@@ -14,16 +14,20 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 - 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）、菜單（`menu` 分頁）、已存菜單（`menu_history` 分頁）與標記（v2 `marks` 一列一反應；v1 一人一列雙讀）與留言（`comments` 分頁，一則一列）由網站管理，agent 不要手動改、不要刪列。
 - 多個 agent 同時寫同一張表靠 append-only + UUID 避開列衝突，但 Sheets 沒有唯一索引／原子 CAS，查重後 append 不是 exactly-once；必須依下方 canonical 來源與逾時讀回規則處理，不能宣稱絕不重複。
 
-## 前提
+## 前提與能力預檢
 
-- 使用者提供 Sheet 連結，且已把該 Sheet 分享編輯權限給你使用的帳號；沒有權限就直接告訴使用者，請他分享，不要猜其他表。
-- 你需要有 Google Sheets 存取能力；沒有就明說，不要假裝寫入成功。
+公開導入文件：https://github.com/elson-agts/cookbook/blob/main/docs/agent-onboarding.md 。文件優先順序：`schema.json` ＞ 本 skill ＞ onboarding ＞ README；衝突時停下回報。
+
+寫入前先確認：能抓最新 `schema.json`（抓不到就停止，不用舊快取）；能讀目標 Sheet 標題／ID／分頁／表頭並回報請使用者確認不是錯表；能 RAW append 並寫後讀回逐格比對；能分段讀完整個 `recipes`；能完整讀來源（影片含畫面與字幕／旁白，讀不到就說明並請使用者貼內容，不憑標題補）。圖片工具可有可無，失敗留空告知。任一必要能力沒有就明說，不要假裝成功、不要另建表冒充原表。
+
+- 使用者提供 Sheet 連結，且已把該 Sheet 分享編輯權限給你使用的帳號；唯讀／無權限／不存在／錯 ID 分開回報，請他分享或確認，不要猜其他表。網站 Picker 選表與 agent 編輯權限是兩件事。
+- 新表先確認擁有者與建立後分享給使用者哪個帳號（編輯權限）。
 
 ## 版本與寫入前檢查（schema v2 / contract 2.0.0）
 
 機器可讀規格：https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json
 
-1. 先讀 `_cookbook_meta`（表頭 `key,value`；必填列 `schema_version=2`、`contract_version=2.0.0`、`created_at`、`migrated_at`）。meta 缺失＝既有 v1，只雙讀、不自行遷移或切版；meta 存在時逐鍵驗證：key 不可重複或空白、必填不可缺、`schema_version` 須為正整數、`contract_version` 須為支援版本（v1=`1.0.0`、v2=`2.0.0`）、時間欄須可解析。任一不符或版本比 2 新＝停止寫入並回報。
+1. 先讀 `_cookbook_meta`（表頭 `key,value`；必填列 `schema_version=2`、`contract_version=2.0.0`、`created_at`、`migrated_at`）。meta 缺失或 `schema_version=1`＝既有 v1：預設停下回報需先備份遷移，不自行遷移、切版或寫 v2 欄位；只有使用者明確指示 legacy append 時，才依 v1 recipes 12 欄 append，不建 meta／contributors。meta 存在時逐鍵驗證：key 不可重複或空白、必填不可缺、`schema_version` 須為正整數、`contract_version` 須為支援版本（v1=`1.0.0`、v2=`2.0.0`）、時間欄須可解析。任一不符或版本比 2 新＝停止寫入並回報。
 2. 逐格比對表頭：已知欄位完整且尾端多自訂欄可保留尾欄、只寫已知範圍；缺必填、重排、重名、legacy＝該分頁停寫，不覆寫、不刪列。新表頭下混入舊格式列（`menu_history` 舊 8 欄列、`marks` 舊 JSON 列）或 `contributors` 重複 ID，同樣停寫。舊 `menu_history` 8 欄停止自動遷移，需獨立備份處置。
 3. v2 表頭：
    - `_cookbook_meta`: `key,value`
@@ -103,8 +107,10 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 ## 從零建立新 Sheet（使用者還沒有表時，依 schema v2）
 
-1. 新建 Google 試算表，名稱 `cookbook`。
-2. 建 `_cookbook_meta`（`key,value`），寫入 `schema_version=2`、`contract_version=2.0.0`、`created_at`（ISO 帶時區）、`migrated_at` 空白。
-3. 建 `recipes` 16 欄、`contributors` 4 欄、`menu`、`menu_history`、`marks`（v2 一列一反應）、`comments`，表頭依上方 v2 清單。
-4. 在 contributors 建立使用者一列（依上方身分綁定由登入 email 算出的固定 ID，不可隨機產生；顯示名、頭像可空、updated_at）。
-5. 回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者登入並在檔案選擇器選表。
+1. 新建 Google 試算表，名稱 `cookbook`；預設分頁改名或刪除，不留不明分頁。
+2. 先建 `recipes` 16 欄、`contributors` 4 欄、`menu`、`menu_history`、`marks`（v2 一列一反應）、`comments`，表頭依上方 v2 清單；新表不要建 v1 legacy `editors`。
+3. 在 contributors 建立使用者一列（依上方身分綁定由登入 email 算出的固定 ID，不可隨機產生；顯示名先問使用者、與 recipes.editor 相同，頭像可空，updated_at 用 ISO 帶時區）。
+4. 逐分頁讀回表頭與 contributors 列驗證後，**最後**建 `_cookbook_meta`（`key,value`），寫入 `schema_version=2`、`contract_version=2.0.0`、`created_at`（ISO 帶時區）、`migrated_at`（key 存在、value 空白），再讀回驗證。中途失敗不要寫 meta，回報已完成步驟與半成品連結請使用者決定續建或刪除。
+5. 分享編輯權限給使用者帳號（若由 agent 帳號建立），回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者登入並在檔案選擇器選表。
+
+標準範例與故障回報格式見 onboarding 文件。失敗回報至少含：階段、Sheet 標題與 ID、recipe UUID、canonical 來源、已完成／未完成步驟、是否可能已寫入、使用者下一步。contributors 已寫但 recipes 失敗時明說，重試沿用同一 contributor 列與同一 recipe UUID。
