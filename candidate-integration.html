@@ -603,7 +603,26 @@
       st.call(localStorage,PREFIX+"recipeApp.cache."+sid,JSON.stringify({v:2,owner:owner,sheetId:sid,recipes:recipes,editors:{},at:new Date().toISOString()}));
       st.call(localStorage,PREFIX+"recipeApp.candidateSeedV2","1");
     }
-  }catch(e){}
+    // 驗證隔離真的生效：寫入探針後，原始 key 不得出現、前綴 key 必須出現。
+    localStorage.setItem("recipeApp.__candidateProbe","1");
+    var probeOk = g.call(localStorage,"recipeApp.__candidateProbe")===null
+      && g.call(localStorage,PREFIX+"recipeApp.__candidateProbe")==="1";
+    localStorage.removeItem("recipeApp.__candidateProbe");
+    if(!probeOk) throw new Error("candidate storage isolation probe failed");
+  }catch(e){
+    // 隔離初始化失敗：停止使用正式 namespace。把 recipeApp.* 存取改為拋錯，
+    // 後續 App 程式讀不到正式版 token／快取／佇列，也寫不進去。
+    window.__candidateIsolationFailed=true;
+    try{
+      var deny=function(key){
+        if(String(key).indexOf("recipeApp.")===0) throw new Error("candidate storage isolation unavailable");
+      };
+      Storage.prototype.getItem=function(key){deny(key);return null;};
+      Storage.prototype.setItem=function(key){deny(key);};
+      Storage.prototype.removeItem=function(key){deny(key);};
+    }catch(_){}
+    if(b) b.textContent="驗收版隔離初始化失敗，已停止載入以免碰到正式版資料，請回報";
+  }
   var of=window.fetch;
   if(of)window.fetch=function(input,init){
     var url=typeof input==="string"?input:(input&&input.url)||"";
