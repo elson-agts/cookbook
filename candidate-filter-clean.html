@@ -3287,7 +3287,7 @@
       onPick: function(ds){
         state.filters.time = state.filters.time.filter(function(t){ return t.indexOf("date:") !== 0; });
         state.filters.time.push("date:" + ds);
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
       }
     });
   }
@@ -5567,7 +5567,7 @@
      冷啟 range 初始化、reserve 安全界線回收。
      刪除正式版 sticky 雙 inset、plane surface clip-path、body 背景交接、
      saturated/tracking/prearm 舊幾何與 gap 逐捲診斷（僅開發者介面取樣）。
-     render 邊界：工具列節點 rescue/reattach（仍是 detach，見 render）；
+     render 邊界：同列表頁更新工具列／面板／mask 保持掛載（見 render），離開列表才 rescue；
      內容/標籤幾何改變走 fpAfterContentSync 單一重錨，mask.scrollTop
      唯一來源為 signed-k 內捲，不與舊 capture/restore 疊加。 */
   var _tagFullH = 0;
@@ -6109,21 +6109,28 @@
     if (_fp.phase==="q-opening"||_fp.phase==="q-closing") fpApplyQ();
     else if (_fp.phase==="open") fpWriteFade(fpFDisplay==null?fpFNow():fpFDisplay);
     else { e.sheet.style.opacity="0"; if (e.tags) e.tags.style.opacity="1"; }
-    var sig=e.sheet.innerHTML.length+":"+e.sheet.childElementCount;
-    var changed=fpGeomDirty||sig!==fpSheetSig;
-    fpSheetSig=sig; fpGeomDirty=false;
+    /* 幾何是否改變只看實際量測值（F/T/N/SEARCH/cap），不看內容長度：
+       點選項只切換 chip 的 on class 會改變 innerHTML 長度，舊判斷誤判為
+       幾何改變、退出內捲並重錨，面板內捲被重置、整頁被推。 */
+    var oldPhase=_fp.phase, oldC=oldPhase==="open"?fpCNow():0;
+    var oldF=oldPhase==="open"?(fpFDisplay==null?fpFNow():fpFDisplay):0;
+    var oldU=fpQ.u, oldResidual=Math.max(0,fpQ.R-(fpQ.bRel-fpBc));
+    var wasInner=fpInnerMode, oldK=fpInnerK;
+    var keepInnerS=wasInner?e.mask.scrollTop:null, keepCg=wasInner?oldC:null;
+    var prevGeom={F:fpF,T:fpT,N:fpN,SEARCH:fpSEARCH,cap:fpCap};
+    fpMeasure();
+    var geomChanged=Math.abs(fpF-prevGeom.F)>0.5||Math.abs(fpT-prevGeom.T)>0.5||
+      Math.abs(fpN-prevGeom.N)>0.5||Math.abs(fpSEARCH-prevGeom.SEARCH)>0.5||
+      Math.abs(fpCap-prevGeom.cap)>0.5;
+    var changed=fpGeomDirty||geomChanged;
+    fpSheetSig=fpF+"/"+fpT+"/"+fpN; fpGeomDirty=false;
     if (!changed){
       if (_fp.phase==="open"){ fpClearFadeInline(); fpSyncFadeUsable(); }
       else { fpUsableKey=""; fpSyncUsable(); }
       return;
     }
     fpRenderGen++;
-    var oldPhase=_fp.phase, oldC=oldPhase==="open"?fpCNow():0;
-    var oldF=oldPhase==="open"?(fpFDisplay==null?fpFNow():fpFDisplay):0;
-    var oldU=fpQ.u, oldResidual=Math.max(0,fpQ.R-(fpQ.bRel-fpBc));
-    var wasInner=fpInnerMode, oldK=fpInnerK;
     if (wasInner) fpExitInner(Math.min(oldC,fpD),"render");
-    fpMeasure();
     if (oldPhase==="open"){
       fpInnerK=oldK;
       var cNew=Math.min(oldC,fpD), yNow=window.scrollY;
@@ -6140,6 +6147,14 @@
       fpQ={bRel:fpBo-cNew,R:fpD+oldResidual,u:1};
       e.expand.style.height=oldResidual>0.5?(fpD+oldResidual)+"px":"";
       fpWriteRange("render"); fpApplyOuterSheet();
+      if (wasInner&&keepInnerS!=null){
+        /* 幾何真的改變才走到這裡：依新 maxS clamp 後恢復內捲模式與可視位置 */
+        var cgNew=Math.min(keepCg,fpD), gNew=fpInnerGeom(cgNew);
+        if (gNew.V>0&&gNew.maxS>0){
+          fpInnerK=Math.max(0,Math.min(gNew.maxS,keepInnerS))-cgNew;
+          fpEnterInner("render-restore");
+        }
+      }
       if (fpFDisplay!=null) fpRenderFade(fpFDisplay);
       else if (oldF>0||fpFadeJsF!=null) fpWriteFade(fpFNow());
       fpUsableKey=""; fpSyncFadeUsable();
@@ -6226,9 +6241,9 @@
       isolation:window.__candidateIsolation||null};
   };
   window.__candidateTest={
-    setRecipes:function(recipes){ state.recipes=recipes; state.showCount=30; render(); updateFilterBar(); },
+    setRecipes:function(recipes){ state.recipes=recipes; state.showCount=30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */ },
     getRecipes:function(){ return state.recipes; },
-    render:function(){ render(); updateFilterBar(); },
+    render:function(){ render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */ },
     dispose:function(){ return fpDispose("selftest"); },
     storageKeys:function(){ return window.__candidateStorageKeys(); }
   };
@@ -6475,7 +6490,7 @@
             var di = state.filters.time.findIndex(function(t){ return t.indexOf("date:") === 0; });
             if (di !== -1) { // 再點一次取消指定日期
               state.filters.time.splice(di,1);
-              state.showCount = 30; render(); updateFilterBar();
+              state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
               if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
             } else openCollectedCalendar();
             return;
@@ -6484,7 +6499,7 @@
             var arr = state.filters[m.key], i = arr.indexOf(opt.value);
             if (i === -1) arr.push(opt.value); else arr.splice(i,1);
           } else state.filters[m.key] = opt.value;
-          state.showCount = 30; render(); updateFilterBar();
+          state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
           if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
         });
         chips.appendChild(b);
@@ -6516,7 +6531,7 @@
             var hadFocus = document.activeElement === b;
             var i = state.tags.indexOf(t);
             if (i === -1) state.tags.push(t); else state.tags.splice(i,1);
-            state.showCount = 30; render(); updateFilterBar();
+            state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
             if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
           });
           flow.appendChild(b);
@@ -6575,7 +6590,7 @@
           state.filters.platform = v; state.platformExplicit = true;
           if (state.filters.channel && channelPlatform(state.filters.channel) !== v) state.filters.channel = "";
         }
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
       });
       plist.appendChild(b);
@@ -6591,7 +6606,7 @@
     reset.addEventListener("click", function(){
       var hadFocus = document.activeElement === reset;
       state.filters.platform = ""; state.filters.channel = ""; state.platformExplicit = false;
-      state.showCount = 30; render(); updateFilterBar();
+      state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
       if (hadFocus && document.activeElement !== reset) reset.focus({ preventScroll: true });
     });
     rows[0].appendChild(reset);
@@ -6613,7 +6628,7 @@
           state.filters.channel = c.key;
           state.filters.platform = c.platform; // 推導顯示；explicit 不變，清單不縮小
         }
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         if (hadFocus && document.activeElement !== b) b.focus({ preventScroll: true });
       });
       clist._chanChips.push(b);
@@ -6975,16 +6990,26 @@
       keepToolsFocus = { el:ae, start:(ae.selectionStart!=null?ae.selectionStart:null),
         end:(ae.selectionEnd!=null?ae.selectionEnd:null) };
     }
-    if (_toolsEl && _toolsEl.parentNode) {
-      if (!_toolsHolderEl) {
-        _toolsHolderEl = document.createElement("div"); _toolsHolderEl.style.display = "none";
-        _toolsHolderEl.setAttribute("aria-hidden","true");
-        document.body.appendChild(_toolsHolderEl);
+    /* 同一列表頁更新（點篩選選項等）：工具列／面板／mask 保持掛載，
+       只移除 app 的其他子節點。搬到 display:none holder 再掛回會丟失
+       mask 內捲狀態（scrollTop 歸零），是內捲重置的根因之一。 */
+    var keepToolsMounted = state.view === "list" && _toolsEl && app.contains(_toolsEl);
+    if (keepToolsMounted) {
+      Array.prototype.slice.call(app.childNodes).forEach(function(n){
+        if (n !== _toolsEl && n !== _sentinel) n.remove();
+      });
+    } else {
+      if (_toolsEl && _toolsEl.parentNode) {
+        if (!_toolsHolderEl) {
+          _toolsHolderEl = document.createElement("div"); _toolsHolderEl.style.display = "none";
+          _toolsHolderEl.setAttribute("aria-hidden","true");
+          document.body.appendChild(_toolsHolderEl);
+        }
+        if (_sentinel && _sentinel.parentNode) _toolsHolderEl.appendChild(_sentinel);
+        _toolsHolderEl.appendChild(_toolsEl);
       }
-      if (_sentinel && _sentinel.parentNode) _toolsHolderEl.appendChild(_sentinel);
-      _toolsHolderEl.appendChild(_toolsEl);
+      app.innerHTML = "";
     }
-    app.innerHTML = "";
     layoutNotifyStack(); // app 已空、無輸入列錨點：先回 fixed 定位，各 view 建好 DOM 後再排（留言頁進 composer）
 
     if (state.view === "login") {
@@ -8038,11 +8063,14 @@
     // 尚未授權且無快取：同步失敗當下跳設定頁以「還差一步」區塊引導；若使用者自行回列表，底下列表照常呈現、導覽不卡。
     // 權限被收回但有快取：列表照常離線使用，常駐列改「Sheet 已無法存取［選擇 Sheet］」，不跳錯誤通知、不疊引導卡。
     var tools = toolsEl();
-    if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; if (_sentinel) _sentinel.style.marginTop = "0"; }
+    if (keepToolsMounted) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = ""; if (_sentinel) _sentinel.style.marginTop = "-14px"; }
+    else if (app.lastChild) { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = "2px"; if (_sentinel) _sentinel.style.marginTop = "0"; }
     else { tools.style.marginTop = "0"; _toolsInner.style.paddingTop = ""; if (_sentinel) _sentinel.style.marginTop = "-14px"; }
     _tagSlot.innerHTML = "";
-    if (_sentinel) app.appendChild(_sentinel);
-    app.appendChild(tools);
+    if (!keepToolsMounted) {
+      if (_sentinel) app.appendChild(_sentinel);
+      app.appendChild(tools);
+    }
     updateFilterBar();
     var tags = allTags();
     tags = state.tags.concat(tags.filter(function(t){ return state.tags.indexOf(t) === -1; }));
@@ -8081,7 +8109,7 @@
         b.addEventListener("click", function(){
           c.cancel();
           state.showCount = 30;
-          render(); updateFilterBar();
+          render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         });
         tagBar.appendChild(b);
       });
@@ -8091,7 +8119,7 @@
           var i = state.tags.indexOf(t);
           if (i === -1) state.tags.push(t); else state.tags.splice(i, 1);
           state.showCount = 30;
-          render(); updateFilterBar();
+          render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
         });
         tagBar.appendChild(b);
       });
@@ -8120,7 +8148,7 @@
         state.platformExplicit = false;
         state.tags = []; state.query = "";
         if (_searchEl) _searchEl.value = "";
-        state.showCount = 30; render(); updateFilterBar();
+        state.showCount = 30; render(); /* updateFilterBar 已由 render 列表段呼叫，不重複 */
       });
     }
     metaRow.appendChild(metaLeft);
@@ -8376,6 +8404,24 @@ if (new URLSearchParams(location.search).has("selftest")) {
         document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
         await wait(80);
         check("pointer-outside-exit-inner",st().innerMode===false);
+
+        // 內捲保留（issue #14 回歸）：先把 mask 捲到非零再點下方選項，
+        // 內捲位置／overflow／root y 都不應被重繪重置
+        mask.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
+        await wait(80); mask.scrollTop=112; await wait(80);
+        var yBeforeInner=window.scrollY, taiChip=sheet.querySelector('[data-fb-tag="台式"]');
+        check("inner-scroll-setup",st().innerMode===true&&Math.abs(mask.scrollTop-112)<2&&!!taiChip,"mask="+mask.scrollTop+" y="+yBeforeInner);
+        taiChip.click(); await wait(250);
+        check("inner-scroll-preserved-select",st().innerMode===true&&Math.abs(mask.scrollTop-112)<2&&getComputedStyle(mask).overflowY==="auto"&&Math.abs(window.scrollY-yBeforeInner)<2&&taiChip.classList.contains("on"),
+          "mask="+mask.scrollTop+" overflow="+getComputedStyle(mask).overflowY+" y="+window.scrollY+" yBefore="+yBeforeInner);
+        taiChip.click(); await wait(250);
+        check("inner-scroll-preserved-cancel",st().innerMode===true&&Math.abs(mask.scrollTop-112)<2&&getComputedStyle(mask).overflowY==="auto"&&Math.abs(window.scrollY-yBeforeInner)<2&&!taiChip.classList.contains("on"),
+          "mask="+mask.scrollTop+" y="+window.scrollY);
+        mask.scrollTop=99999; await wait(60);
+        var innerBottom=mask.scrollTop;
+        mask.scrollTop=0; await wait(60);
+        check("inner-scroll-top-bottom",innerBottom>112&&mask.scrollTop===0,"bottom="+innerBottom);
+        mask.scrollTop=112; await wait(60);
 
         // settle 中途 render：淡出半程後放手，render 不應卡住
         document.body.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerType:"mouse",isPrimary:true}));
