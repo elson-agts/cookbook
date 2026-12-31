@@ -6,9 +6,9 @@
   "fingerprint": {
     "how": "先讀 _cookbook_meta，再逐格比對表頭。",
     "rules": [
-      "meta 缺失=v1；meta 損壞或 schema_version>2=整體停寫。",
+      "meta 缺失=v1；meta 存在時逐鍵驗證：key 不可重複或空白，schema_version/contract_version/created_at/migrated_at 必填，schema_version 須為正整數，contract_version 須為支援版本（v1=1.0.0、v2=2.0.0），時間欄須可解析；任一不符或 schema_version>2=整體停寫。Picker 以目標 Sheet 的 meta 驗證。",
       "已知欄位完整且尾端多自訂欄=custom-tail，可讀寫已知範圍，未知尾欄保留。",
-      "缺必填、重排、重名、legacy=該分頁停寫，pending 保留，不自動遷移。",
+      "缺必填、重排、重名、legacy=該分頁停寫，pending 保留，不自動遷移。新表頭下混入舊格式列（menu_history 舊 8 欄列、marks 舊 JSON 列）或 contributors 重複 ID，同樣停寫並保留 pending。",
       "只有明確選填尾欄可補；不完整表頭不覆寫。",
       "文字以 RAW/字面值寫入；寫後讀回驗證；逾時沿用 UUID 先讀回。"
     ]
@@ -25,7 +25,7 @@
         "value"
       ],
       "required": true,
-      "notes": "v2 版本標記；rows: schema_version=2, contract_version=2.0.0, created_at, migrated_at。缺失視為 v1；損壞或版本較新停寫。"
+      "notes": "v2 版本標記；必填 rows: schema_version=2, contract_version=2.0.0, created_at（ISO 帶時區）, migrated_at（可空白）。缺失視為 v1；key 重複/空白、缺必填、不支援契約、時間損壞或版本較新停寫。"
     },
     "recipes": {
       "headers": [
@@ -86,7 +86,7 @@
         "updated_at"
       ],
       "required": true,
-      "notes": "不存 google_email。contributor_id 穩定 UUID/opaque ID。"
+      "notes": "不存明文 google_email。contributor_id 與 marks.person_id 統一由正規化 Google email（trim+小寫）以 FNV-1a 64 雙 seed（1469598103934665603、1099511628211；prime 1099511628211）算出 UUID 形狀 ID，網站與 agent 不可另建隨機 UUID。此 ID 是可跨 Sheet 連結、可由候選 email 重算驗證的假名，不是匿名或隱私保證。測試向量 person@example.com -> f3d1d5ec-ba86-4bbf-a813-8ec8868c644f。"
     },
     "editors": {
       "headers": [

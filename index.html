@@ -808,19 +808,40 @@
     if (tab === "recipes" && version < 2 && got.length === 11 && headerPrefixEqual(SCHEMA_HEADERS_V1.recipes, got)) return "additive";
     return "unknown";
   }
+  var SCHEMA_SUPPORTED_CONTRACTS = { 1:["1.0.0"], 2:["2.0.0"] };
   function parseSchemaMeta(rows, exists){
     if (!exists) return { version:1, contract:"1.x", readOnly:"" };
     rows = rows || [];
     if (!headerCellsEqual(rows[0] || [], SCHEMA_HEADERS_V2._cookbook_meta) &&
         classifySchemaHeader("_cookbook_meta", rows[0] || [], 2) !== "custom-tail")
       return { version:0, contract:"", readOnly:"_cookbook_meta 表頭損壞" };
-    var map = {};
-    rows.slice(1).forEach(function(r){ if (r && r[0]) map[String(r[0]).trim()] = String(r[1] == null ? "" : r[1]).trim(); });
-    var version = Number(map.schema_version);
-    if (!Number.isInteger(version) || version < 1)
+    var map = {}, problem = "";
+    rows.slice(1).forEach(function(r){
+      if (isBlankRow(r)) return;
+      var key = String((r && r[0]) == null ? "" : r[0]).trim();
+      var value = String((r && r[1]) == null ? "" : r[1]).trim();
+      if (!key) { if (!problem) problem = "_cookbook_meta 有空白 key"; return; }
+      if (Object.prototype.hasOwnProperty.call(map, key)) {
+        if (!problem) problem = "_cookbook_meta 的 " + key + " 重複";
+        return;
+      }
+      map[key] = value;
+    });
+    if (problem) return { version:0, contract:map.contract_version || "", readOnly:problem };
+    var required = ["schema_version", "contract_version", "created_at", "migrated_at"];
+    var missing = required.filter(function(k){ return !Object.prototype.hasOwnProperty.call(map, k); });
+    if (missing.length)
+      return { version:0, contract:map.contract_version || "", readOnly:"_cookbook_meta 缺少必要欄位 " + missing.join(", ") };
+    if (!/^[1-9]\d*$/.test(map.schema_version || ""))
       return { version:0, contract:map.contract_version || "", readOnly:"_cookbook_meta 缺少有效 schema_version" };
+    var version = Number(map.schema_version);
     if (version > SCHEMA_SUPPORTED_VERSION)
       return { version:version, contract:map.contract_version || "", readOnly:"Sheet schema v" + version + " 比 App 支援的 v" + SCHEMA_SUPPORTED_VERSION + " 新" };
+    if ((SCHEMA_SUPPORTED_CONTRACTS[version] || []).indexOf(map.contract_version) === -1)
+      return { version:version, contract:map.contract_version || "", readOnly:"_cookbook_meta 契約 " + (map.contract_version || "（空白）") + " 不支援" };
+    if (!map.created_at || isNaN(new Date(map.created_at).getTime()) ||
+        (map.migrated_at && isNaN(new Date(map.migrated_at).getTime())))
+      return { version:version, contract:map.contract_version || "", readOnly:"_cookbook_meta 時間欄位損壞" };
     return { version:version, contract:map.contract_version || "", readOnly:"", meta:map };
   }
   function schemaInfoKey(sid){ return "recipeApp.schema." + (sid || sheetId()); }
@@ -834,6 +855,39 @@
   }
   function schemaStopError(reason){
     var e = new Error(reason + "；已停止寫入，待同步變更保留在本機"); e.schemaStop = true; return e;
+  }
+  function jsonCellKind(v){
+    try { var x = JSON.parse(String(v == null ? "" : v)); return Array.isArray(x) ? "array" : (x && typeof x === "object" ? "object" : ""); }
+    catch(e){ return ""; }
+  }
+  // 新表頭下混入舊格式列（例如 menu_history 新 7 欄表頭＋舊 8 欄列）：
+  // 只看表頭會誤判可寫，writer 已完整讀 rows 時逐列擋下，pending 不清。
+  function mixedLegacyRows(tab, rows, version){
+    rows = rows || [];
+    var cls = classifySchemaHeader(tab, rows[0] || [], version || 1);
+    if (cls !== "current" && cls !== "custom-tail") return [];
+    var bad = [], seenIds = {};
+    rows.slice(1).forEach(function(row, i){
+      if (isBlankRow(row)) return;
+      var cell = function(n){ return String((row || [])[n] == null ? "" : row[n]).trim(); };
+      var mixed = false;
+      if (tab === "menu_history")
+        mixed = /^(active|deleted)$/i.test(cell(7)) && jsonCellKind(cell(1)) !== "array" && jsonCellKind(cell(2)) === "array";
+      else if (tab === "marks" && (version || 1) >= 2)
+        mixed = jsonCellKind(cell(1)) === "object" || (/^[^@\s]+@[^@\s]+$/.test(cell(0)) && !cell(3) && !!cell(2));
+      else if (tab === "marks")
+        mixed = (cell(1) === "recipe" || cell(1) === "saved_menu") && !!cell(3);
+      else if (tab === "contributors" && cell(0)) {
+        if (seenIds[cell(0)]) mixed = true;
+        seenIds[cell(0)] = true;
+      }
+      if (mixed) bad.push(i + 2);
+    });
+    return bad;
+  }
+  function assertNoMixedLegacyRows(tab, rows, version){
+    var bad = mixedLegacyRows(tab, rows, version);
+    if (bad.length) throw schemaStopError(tab + " 第 " + bad.join(", ") + " 列混入舊格式或重複身分，需要獨立處置");
   }
   // 寫入前重新確認 meta 與目標分頁表頭；未知／legacy／較新版本一律零寫入。
   function assertSchemaWritable(sid, tok, tab, assertFn){
@@ -1337,8 +1391,13 @@
     return "<span class='avatar-initial' title='" + esc(editor) + "' style='background:" + colors[h % colors.length] + "'>"
       + esc(editor.trim().charAt(0).toUpperCase()) + "</span>";
   }
+  // 身分契約（#11）：contributor_id/person_id 一律由正規化 Google email 以此固定
+  // FNV-1a 64 雙 seed 演算法產生；skill/agent 必須算出同一 ID，不可另建隨機 UUID。
+  // contributors 不存明文 email，但此 ID 是可跨 Sheet 連結的假名：知道或猜到 email
+  // 的人可重算驗證，不是匿名，也不是隱私保證。
+  // 測試向量：person@example.com -> f3d1d5ec-ba86-4bbf-a813-8ec8868c644f；不可隨機產生。
   function contributorIdForEmail(email){
-    var text = String(email || "").toLowerCase(), out = "";
+    var text = String(email || "").trim().toLowerCase(), out = "";
     [1469598103934665603n,1099511628211n].forEach(function(seed){
       var h = seed;
       for (var i=0;i<text.length;i++){ h ^= BigInt(text.charCodeAt(i)); h = (h * 1099511628211n) & 0xffffffffffffffffn; }
@@ -1744,6 +1803,12 @@
       rememberSchemaInfo(id, schemaInfo);
       if (schemaInfo.readOnly)
         notices.push({ code:"CB-DATA-001", short:"Sheet 版本無法安全寫入，已切換唯讀", detail:schemaInfo.readOnly + "；待同步變更保留在本機，不會寫入。" });
+      [["menu_history",byTab.historyHeader,byTab.history],["contributors",byTab.contributorsHeader,byTab.contributors]].forEach(function(pair){
+        if (!pair[1]) return;
+        var badRows = mixedLegacyRows(pair[0], [pair[1]].concat(pair[2] || []), schemaInfo.version || 1);
+        if (badRows.length)
+          notices.push({ code:"CB-DATA-001", short:pair[0] + " 混入舊格式，該分頁已停寫", detail:pair[0] + " 第 " + badRows.join(", ") + " 列與目前表頭格式不一致；待同步變更保留，不自動遷移或覆寫。" });
+      });
       [["recipes",headerRow],["editors",byTab.editorsHeader],["menu",byTab.menuHeader],["menu_history",byTab.historyHeader],["contributors",byTab.contributorsHeader]].forEach(function(pair){
         if (!pair[1]) return;
         var cls = classifySchemaHeader(pair[0], pair[1], schemaInfo.version || 1);
@@ -2919,6 +2984,7 @@
       var chain = Promise.resolve();
       if (isBlankRow(head) && !hasData) chain = sheetWrite("contributors!A1:D1", [SCHEMA_HEADERS_V2.contributors], ctx);
       else if (["current","custom-tail"].indexOf(classifySchemaHeader("contributors", head, 2)) === -1) throw new Error("contributors header mismatch");
+      assertNoMixedLegacyRows("contributors", values, 2);
       return chain.then(function(){
         var rowNum = 0, current = null;
         values.slice(1).forEach(function(r,i){ if (String(r[0]||"") === cid) { rowNum = i+2; current = r; } });
@@ -4644,6 +4710,7 @@
       var head = values[0] || [];
       var cls = classifySchemaHeader("marks", head, loadSchemaInfo(sid).version);
       if (cls === "unknown" || cls === "legacy") return; // 格式不明不覆蓋本機
+      if (mixedLegacyRows("marks", values, loadSchemaInfo(sid).version).length) return; // 混合格式不覆蓋本機、pending 保留
       var d = loadMarks(sid), me = identity();
       var parsed = marksRowsToPeople(values, me);
       var preserve = {};
@@ -4676,6 +4743,7 @@
       assertContext(ctx, true);
       var values = data.values || [], headRow = values[0] || [];
       var hasData = values.slice(1).some(function(row){ return row.some(function(c){ return String(c || "").trim(); }); });
+      assertNoMixedLegacyRows("marks", values, data.info.version);
       if (data.info.version >= 2) {
         var create = Promise.resolve();
         if (isBlankRow(headRow) && !hasData) create = sheetWrite("marks!A1:F1", [MARKS_HEADER_V2], ctx);
@@ -5144,7 +5212,10 @@
     }).then(function(values){
       values = values || [];
       var headRow = values[0] || [];
-      if (["current","custom-tail"].indexOf(classifySchemaHeader("menu_history", headRow, loadSchemaInfo(ctx.sheetId).version)) !== -1) return;
+      if (["current","custom-tail"].indexOf(classifySchemaHeader("menu_history", headRow, loadSchemaInfo(ctx.sheetId).version)) !== -1) {
+        assertNoMixedLegacyRows("menu_history", values, loadSchemaInfo(ctx.sheetId).version);
+        return;
+      }
       if (headerCellsEqual(headRow, HISTORY_HEADER_OLD)) {
         // 舊 8 欄格式停用自動遷移：分批 PUT 中途失敗會留下新表頭＋舊格式尾段。
         // 保留 pending、不發任何寫入，舊表需獨立備份處置後再切換。
@@ -5785,17 +5856,22 @@
     _activeReadCtx = readCtx;
     state.loading = true; state.validating = true; render();
     var tab = CFG.SHEET_TAB || "recipes";
-    fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(newId) + "/values/" + encodeURIComponent(tab + "!A1:L1"), {
-      headers: { "Authorization": "Bearer " + t }
-    }).then(function(res){
-      if (!readContextCurrent(readCtx)) return null;
-      if (!res.ok) throw httpIssue(res.status, res.status === 400, t);
-      return res.json();
-    }).then(function(data){
-      if (!data || !readContextCurrent(readCtx)) { state.validating = false; reconcileStaleRead(readCtx); return; }
-      var headerRow = ((data.values || [])[0]) || [];
+    function assertPick(){ if (!readContextCurrent(readCtx)) throw staleAuthError(); }
+    fetchSheetMetadata(newId, t, assertPick).then(function(meta){
+      if (!meta[tab]) throw httpIssue(400, true, t);
+      var metaRead = meta._cookbook_meta
+        ? readSheetRowsPaged(newId, t, "_cookbook_meta", "A", "B", { startRow:1, metadata:meta, assertFn:assertPick })
+        : Promise.resolve(null);
+      return Promise.all([metaRead, readSheetRangeRows(newId, t, tab, "A", "P", 1, 1, assertPick), Promise.resolve(!!meta._cookbook_meta)]);
+    }).then(function(parts){
+      if (!parts || !readContextCurrent(readCtx)) { state.validating = false; reconcileStaleRead(readCtx); return; }
+      var targetInfo = parseSchemaMeta(parts[0], parts[2]);
+      if (targetInfo.readOnly)
+        throw issueError("CB-DATA-001", "Sheet 版本無法安全寫入", "新選的 Sheet " + targetInfo.readOnly + "，沒有切換。");
+      var headerRow = ((parts[1] || [])[0]) || [];
       var header = headerRow.join(",");
-      if (classifySchemaHeader("recipes", headerRow) === "unknown")
+      var headerClass = classifySchemaHeader("recipes", headerRow, targetInfo.version);
+      if (headerClass === "unknown" || headerClass === "legacy")
         throw issueError("CB-DATA-001", "Sheet 格式不符", "新選的 Sheet recipes 第一列表頭與約定格式不同，目前表頭：" + (header || "（空白）"));
       // 驗證通過才切換：清舊表畫面與篩選（本機快取／菜單依 Sheet ID 分開存，不動舊表資料）
       state.recipes = []; state.editors = {}; state.contributors = {}; state.tags = []; state.query = "";
@@ -5914,7 +5990,7 @@
       "- 收到食譜連結（Threads、Facebook、YouTube 或其他網頁）先分析內容，影片要看完畫面與字幕／旁白，不要只看標題猜",
       "- 每次新增意圖只產生一次 UUID，逾時或重試沿用同一個 UUID 與同一列內容，不可換新 UUID；title 料理名稱；tags 2–4 個逗號分隔",
       "- ingredients 食材一行一項，來源沒給的份量不要自己編，標明「原貼文未提供份量」；steps 做法一行一步；notes 備註，沒有就留空",
-      "- source_name 來源平台與作者；source_url 原文連結；added_date 用 ISO 8601 帶時區；v2 另填 source_platform/source_author_id/source_author_name/contributor_id；editor 填我的名字",
+      "- source_name 來源平台與作者；source_url 原文連結；added_date 用 ISO 8601 帶時區；v2 另填 source_platform/source_author_id/source_author_name/contributor_id；editor 填我的名字。contributor_id 不可隨機產生：用我在網站登入的 Google email 正規化（trim＋小寫）後，依 cookbook-keeper skill 的 FNV-1a 64 雙 seed 演算法算出與網站相同的 ID；不知道 email 就先問我，不要另建隨機 UUID。contributors 不存明文 email，但此 ID 是可重算的假名、不是匿名",
       "- image_url：生成一張代表料理的圖片，裁正方形、縮到 400×400 以內、JPEG 品質約 65，轉 base64 data URI 填入，總長度不超過 45,000 字元；做不到就留空並告訴我",
       "- 每次寫入前先抓最新 schema.json，讀各分頁第一列表頭比對（表頭指紋）：缺 optional 分頁或只缺選填尾欄（recipes 的 archived）就直接補齊並回報，不用先問我；表頭不符合任何已知版本（改名、調序、缺必填欄）就停下來回報，不要自動修改或刪除資料列；不認識的分頁與尾端多出的欄位一律保留",
       "- 查重與冪等：分段讀完整個 recipes 的 id/title/source_url（不要只讀前 1000 列），以 canonical 來源查重（YouTube 影片 ID、Instagram reel/p code、Threads post code、Facebook reel/video/story/photo/post ID；未知平台規格化 HTTPS 網址，移除 utm_*/fbclid/gclid/igshid/si 等追蹤參數、保留有意義參數，原始連結仍存 source_url）。canonical 相同就回報既有料理、不再 append；只有標題相同是疑似重複，同名不同版本先請我確認、不要一律拒絕。短網址無法解析到最終來源時不要宣稱已查重。append 逾時或結果不明時，先完整讀回查同一個 UUID、再查 canonical 來源：已存在就回報成功且不重送；完整讀回確定不存在才用同 UUID 重試；讀回不完整就回報待確認、不要再 append。Sheets 沒有唯一索引，多 agent 同時查重後 append 不能保證 exactly-once；寫完再掃一次 canonical 來源，若出現重複列只回報列號與 id，不要自動刪除或合併。不要覆蓋或刪除既有資料；寫完回報料理名稱、來源與缺失的份量"
@@ -5938,7 +6014,7 @@
       "8. source_url：原文連結",
       "9. added_date：ISO 8601 帶時區；舊 naive 視為 Asia/Taipei",
       "10. image_url：代表料理的圖片，用 base64 data URI 存進這一格。生成一張最能代表該料理的圖片，裁成正方形、縮到 400×400 以內、JPEG 品質約 65，轉成 data:image/jpeg;base64,... 格式填入，總長度不可超過 45,000 字元（Sheets 單格上限 50,000）。無法生成或轉換就留空並告訴我",
-      "11. editor：顯示名快照；contributor_id 先查 contributors（不存 Google email），同名多人請使用者選",
+      "11. editor：顯示名快照；contributor_id 不可隨機產生，先用我在網站登入的 Google email 正規化（trim＋小寫）後依 cookbook-keeper skill 的 FNV-1a 64 雙 seed 演算法算出與網站相同的 ID，再查 contributors；不知道 email 就先問我。contributors 不存明文 email，但此 ID 是可重算的假名、不是匿名；若同名列是不同 ID，停下來請我確認，不要新建或合併",
       "12. archived：網站封存標記，寫入新食譜時留空，不要填",
       "另外 menu、menu_history、marks 與 comments 分頁是網站同步菜單、已存菜單、標記與留言用的，不要手動改動、不要刪列（已存菜單刪除是網站寫的 tombstone 標記）。menu_history 表頭為 content_id, recipe_ids, titles, uses, created_at, updated_at, status，沒有名稱欄；舊表若有 name 欄，網站會相容讀取，但停止自動遷移與寫入，需獨立備份處置。舊表沒有 menu_history 時網站需要時會自己建立。comments 表頭為 id, target_type, target_id, parent_id, author_email, author_name, author_avatar, body, created_at, updated_at, deleted_at, status, client_mutation_id，一則留言一列；舊表沒有時網站需要時會自己建立。",
       "",
@@ -6697,7 +6773,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v441",
+    var lines=["cookbook filter gap diagnostic v442",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -7861,7 +7937,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v441</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v442</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;

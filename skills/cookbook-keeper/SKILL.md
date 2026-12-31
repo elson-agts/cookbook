@@ -23,8 +23,8 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 
 機器可讀規格：https://raw.githubusercontent.com/elson-agts/cookbook/main/schema.json
 
-1. 先讀 `_cookbook_meta`（表頭 `key,value`；列含 `schema_version=2`、`contract_version=2.0.0`、`created_at`、`migrated_at`）。meta 缺失＝既有 v1，只雙讀、不自行遷移或切版；meta 損壞或版本比 2 新＝停止寫入並回報。
-2. 逐格比對表頭：已知欄位完整且尾端多自訂欄可保留尾欄、只寫已知範圍；缺必填、重排、重名、legacy＝該分頁停寫，不覆寫、不刪列。舊 `menu_history` 8 欄停止自動遷移，需獨立備份處置。
+1. 先讀 `_cookbook_meta`（表頭 `key,value`；必填列 `schema_version=2`、`contract_version=2.0.0`、`created_at`、`migrated_at`）。meta 缺失＝既有 v1，只雙讀、不自行遷移或切版；meta 存在時逐鍵驗證：key 不可重複或空白、必填不可缺、`schema_version` 須為正整數、`contract_version` 須為支援版本（v1=`1.0.0`、v2=`2.0.0`）、時間欄須可解析。任一不符或版本比 2 新＝停止寫入並回報。
+2. 逐格比對表頭：已知欄位完整且尾端多自訂欄可保留尾欄、只寫已知範圍；缺必填、重排、重名、legacy＝該分頁停寫，不覆寫、不刪列。新表頭下混入舊格式列（`menu_history` 舊 8 欄列、`marks` 舊 JSON 列）或 `contributors` 重複 ID，同樣停寫。舊 `menu_history` 8 欄停止自動遷移，需獨立備份處置。
 3. v2 表頭：
    - `_cookbook_meta`: `key,value`
    - `recipes`: `id,title,tags,ingredients,steps,notes,source_name,source_url,added_date,image_url,editor,archived,source_platform,source_author_id,source_author_name,contributor_id`
@@ -58,11 +58,14 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 13. `source_platform`：`threads`／`facebook`／`youtube`／`instagram`／`web`／`unknown`。
 14. `source_author_id`：平台穩定 ID 或規格化帳號（例如 `threads:@chef`）；拿不到留空，不猜。
 15. `source_author_name`：作者顯示名，可更新，不作身分。
-16. `contributor_id`：先查 `contributors`；同名多人請使用者選，查不到才建新 UUID。`editor` 保留顯示名快照。
+16. `contributor_id`：依下方「身分綁定」由使用者在網站登入的 Google email 算出固定 ID，再查 `contributors`；不可隨機產生。`editor` 保留顯示名快照。
 
 ## contributors / editors 分頁
 
-- v2 `contributors` 一人一列：`contributor_id,display_name,avatar,updated_at`，不存 Google email。同名多人以 ID 區分；寫食譜前先查，無法判定請使用者選。
+- v2 `contributors` 一人一列：`contributor_id,display_name,avatar,updated_at`，不存明文 Google email。
+- 身分綁定（網站與 agent 共用，不可各算各的）：先取得使用者在網站登入的 Google email（只用於本機計算，不寫入 Sheet；不知道就先問使用者，不可猜、不可改用隨機 UUID）。email 正規化為 trim＋小寫，逐字元（UTF-16 code unit）做兩次 FNV-1a 64：seed 分別 `1469598103934665603` 與 `1099511628211`，每字元 `h ^= code; h = (h * 1099511628211) mod 2^64`；兩段各輸出 16 位小寫 hex 串成 32 位，再格式化為 `xxxxxxxx-xxxx-4xxx-axxx-xxxxxxxxxxxx`（第 13 位固定 `4`、第 17 位固定 `a`，其餘依序取 hex，跳過被固定位覆蓋的原字元）。測試向量：`person@example.com` → `f3d1d5ec-ba86-4bbf-a813-8ec8868c644f`。`recipes.contributor_id` 與 `marks.person_id` 都用此 ID，改名只改 `display_name`。
+- 用算出的 ID 查 `contributors`：已有列就沿用；沒有才以此 ID 新增一列。若同顯示名已有不同 ID，停下來請使用者確認（可能是舊隨機 ID 或同名不同人），不要新建第二列、不要自動合併或改寫既有列。
+- 隱私邊界：不存明文 email 不等於匿名。此 ID 可跨裝置、跨 Sheet 連結同一人；知道或猜到 email 的人可重算驗證，所以它是假名、不是隱私保證。不要向使用者宣稱無法反推或無法連結。
 - v1 `editors`（`editor,editor_avatar`）只作 legacy 顯示／備份，不作 v2 身分 key。
 
 ## menu 分頁
@@ -103,5 +106,5 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 1. 新建 Google 試算表，名稱 `cookbook`。
 2. 建 `_cookbook_meta`（`key,value`），寫入 `schema_version=2`、`contract_version=2.0.0`、`created_at`（ISO 帶時區）、`migrated_at` 空白。
 3. 建 `recipes` 16 欄、`contributors` 4 欄、`menu`、`menu_history`、`marks`（v2 一列一反應）、`comments`，表頭依上方 v2 清單。
-4. 在 contributors 建立使用者一列（新 UUID、顯示名、頭像可空、updated_at）。
+4. 在 contributors 建立使用者一列（依上方身分綁定由登入 email 算出的固定 ID，不可隨機產生；顯示名、頭像可空、updated_at）。
 5. 回報 Sheet 連結與網站連結 `https://elson-agts.github.io/cookbook/?sheet=<新 Sheet 的 ID>`，提醒使用者登入並在檔案選擇器選表。

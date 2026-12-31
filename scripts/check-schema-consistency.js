@@ -8,4 +8,10 @@ for(const [tab,def] of Object.entries(schema.tabs)){
   assert(skill.includes(joined)||skill.includes(def.headers.join(", ")),`skill missing ${tab}`);
 }
 assert(!skill.includes("google_email"),"contributors must not store google_email");
+for(const marker of ["1469598103934665603","f3d1d5ec-ba86-4bbf-a813-8ec8868c644f","隨機 UUID"]){
+  assert(index.includes(marker),`index missing identity marker ${marker}`);
+  assert(skill.includes(marker),`skill missing identity marker ${marker}`);
+  assert(JSON.stringify(schema).includes(marker),`schema missing identity marker ${marker}`);
+}
+assert(!skill.includes("查不到才建新 UUID")&&!skill.includes("（新 UUID"),"skill must not create random contributor UUID");
 console.log("schema consistency PASS",Object.keys(schema.tabs).length,"tabs");
