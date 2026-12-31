@@ -12,7 +12,7 @@ description: 把食譜連結（Threads、Facebook、YouTube 或其他網頁）�
 - 本 skill 只管 cookbook 格式的 Sheet（`recipes` / `editors` / `menu` / `menu_history` / `marks` / `comments` 分頁）。不處理其他食譜服務、其他資料庫或一般料理問答。
 - 名稱刻意用 `cookbook-keeper` 而非通用的 `cookbook`，避免與其他食譜 skill 撞名或誤觸發。
 - 只做 append 新增與查重；不覆蓋、不刪除、不搬移既有列。封存（`archived`）、菜單（`menu` 分頁）、已存菜單（`menu_history` 分頁）與標記（`marks` 分頁，一人一列）與留言（`comments` 分頁，一則一列）由網站管理，agent 不要手動改、不要刪列。
-- 多個 agent 同時寫同一張表靠 append-only + UUID 避開衝突：每道食譜一個新 UUID，永遠新增一列，不搶同一列。
+- 多個 agent 同時寫同一張表靠 append-only + UUID 避開列衝突，但 Sheets 沒有唯一索引／原子 CAS，查重後 append 不是 exactly-once；必須依下方 canonical 來源與逾時讀回規則處理，不能宣稱絕不重複。
 
 ## 前提
 
@@ -39,7 +39,7 @@ Sheet 裡不另設版本分頁，版本靠**表頭指紋**辨識：讀每個已�
 
 ## recipes 分頁欄位（12 欄，順序固定，不要改表頭）
 
-1. `id`：UUID（例如 `crypto.randomUUID()`），不可與現有列重複；無法產生 UUID 才用 `r` + 日期 + 隨機字串。
+1. `id`：每次新增意圖只產生一次 UUID（例如 `crypto.randomUUID()`）；逾時、重試沿用同一個 UUID 與同一列內容，不可換新 UUID。無法產生 UUID 才用 `r` + 日期 + 隨機字串，同樣只產生一次。
 2. `title`：料理名稱。
 3. `tags`：2–4 個標籤，逗號分隔。優先從網站五類詞彙挑，網站才能正確分組：
    - 主食材：豬肉、牛肉、雞肉、羊肉、海鮮、蝦、魚、貝類、蔬菜、蛋、豆腐、菇類
@@ -85,7 +85,12 @@ Sheet 裡不另設版本分頁，版本靠**表頭指紋**辨識：讀每個已�
 
 1. 打開食譜連結分析內容；影片要看完畫面與字幕／旁白，食材份量常只出現在畫面文字裡，不要只看標題或簡介猜。
 2. 寫入前先做上方「版本與寫入前檢查」：抓最新 `schema.json`、讀各分頁表頭比對，新增型差異自動補齊，異常就停下來回報。
-3. 寫入前先讀現有列查重（看 `source_url` 與 `title`）；重複就告訴使用者，不要重複寫。
+3. 查重與冪等（issue #12）：
+   - 分段讀完整個 `recipes` 的 `id`／`title`／`source_url`（依分頁 grid 列數讀完，不要只讀前 1000 列；任一段失敗就停下來回報讀取不完整，不要把未讀到當不存在）。
+   - 以 canonical 來源身分查重，原始連結仍存 `source_url`：YouTube 用影片 ID（`v`、`youtu.be/<id>`、`/shorts|live|embed/<id>`，忽略 `list`／`t`／`si` 等）；Instagram 用 `/reel|p|tv/<code>` 的 code；Threads 用 `/post/<code>` 或 `/t/<code>` 的 code（作者名不是身分）；Facebook 用 reel／video（`watch?v=`、`/videos/<id>`）／story（`story_fbid`）／photo（`fbid`）／post ID 並保留類型。未知平台規格化 HTTPS URL：主機小寫、移除 fragment 與 `utm_*`／`fbclid`／`gclid`／`igshid`／`si`／`feature`／`ref`／`spm` 等追蹤參數、其餘參數排序保留、尾斜線正規化；不要移除可能代表不同素材的 id／page 等有意義參數。短網址無法解析到最終來源時，明確回報無法確認 canonical 身分，不要宣稱已查重。
+   - canonical 相同：回報既有料理名稱／列號／id，不再 append。只有標題相同或相似是疑似重複；同名不同版本先請使用者確認，不要一律拒絕，也不要只憑標題合併。
+   - 每次意圖在第一次 append 前固定 UUID 與整列內容。append 逾時或結果不明時，先完整讀回查同一個 UUID、再查 canonical 來源：已存在就回報成功、不重送；完整讀回確定不存在才用同 UUID 重試；讀回不完整或無法判定就回報「待確認」並附 UUID／來源，不要再 append。
+   - 多 agent 並發時，寫完再完整掃一次 canonical 來源；若出現重複列，只回報各列列號與 id 請使用者確認，不自動刪除、合併或改寫（既有列可能已有留言／標記）。
 4. 用 append 新增一列寫入，不覆蓋、不刪除既有資料。
 5. 寫完回報：料理名稱、來源、哪些份量是來源沒給的、圖片有沒有處理；若有自動補齊分頁或表頭，一併說明。
 
