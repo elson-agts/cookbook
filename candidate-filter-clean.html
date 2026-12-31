@@ -459,7 +459,11 @@
   @keyframes fp-sheet-move{from{transform:translateY(0)}to{transform:translateY(var(--fp-sheet-t-end,0px))}}
   body.q-phase .fb-plane,body.q-phase .fb-sheet.sheet-sda{animation:none}
   body.q-phase .fb-bg-wrap{animation:none;transform:translateY(0)}
-  .fb-probe{position:absolute;visibility:hidden;pointer-events:none;height:min(36vh,350px);height:min(36svh,350px);width:1px}
+  /* probe 只量 cap 高：必須錨在文件頂，否則 absolute 無 top 以 static
+     position 落在 body 尾端、把 scrollHeight 撐高一個 cap，短清單／零結果
+     時 scrollY clamp 到假 maxY，sticky 工具列被 containing block 推到
+     header 下、面板遮住空狀態（issue #14；正式版 probe 在 track 內無此問題） */
+  .fb-probe{position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;height:min(36vh,350px);height:min(36svh,350px);width:1px}
   .fb-sec{margin-top:14px}
   .fb-sec:first-child{margin-top:6px}
   .fb-sec-h{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px}
@@ -5666,9 +5670,23 @@
     _toolsEl.style.setProperty("--sa-end",(fpAnchorA+Math.max(1,-fpInnerK))+"px");
     fpDiag("range",{why:why||""});
   }
+  /* 篩選按鈕單一 invariant：.on = 有已選條件或面板開啟；badge = 已選數。
+     所有開關路徑（按鈕／捲動關閉／settle／Esc／離頁 dispose／寬度變更／
+     重開）都經 fpSyncOpenUi 或 updateFilterBar 收斂到這裡，不各自維護，
+     避免捲動關閉後 .on 未依選取數重置（issue #14）。不清已選條件。 */
+  function fpSyncAdvButton(){
+    if (!_fb) return;
+    var fc=activeFilterCount();
+    _fb._adv.classList.toggle("on",fc>0||!!state.advOpen);
+    _fb._adv.setAttribute("aria-expanded",state.advOpen?"true":"false");
+    var badge=_fb._adv.querySelector(".badge");
+    if (fc&&!badge){ badge=document.createElement("span"); badge.className="badge"; _fb._adv.appendChild(badge); }
+    if (badge){ badge.textContent=fc; badge.style.display=fc?"":"none"; }
+  }
   function fpSyncOpenUi(openNow){
     state.advOpen=!!openNow;
-    if (_fb){ _fb._wasOpen=!!openNow; _fb._adv.setAttribute("aria-expanded",String(!!openNow)); }
+    if (_fb) _fb._wasOpen=!!openNow;
+    fpSyncAdvButton();
   }
   function fpSyncFadeUsable(){ fpSyncUsable(); }
   function fpWriteFade(f){
@@ -6464,12 +6482,7 @@
   }
   function updateFilterBar(){
     if (!_fb) return;
-    var fc = activeFilterCount();
-    _fb._adv.classList.toggle("on", fc > 0 || state.advOpen);
-    _fb._adv.setAttribute("aria-expanded", state.advOpen ? "true" : "false");
-    var badge = _fb._adv.querySelector(".badge");
-    if (fc && !badge) { badge = document.createElement("span"); badge.className = "badge"; _fb._adv.appendChild(badge); }
-    if (badge) { badge.textContent = fc; badge.style.display = fc ? "" : "none"; }
+    fpSyncAdvButton(); // .on／badge／aria-expanded 單一 invariant（見 fpSyncAdvButton）
     if (_fb._wasOpen !== !!state.advOpen) {
       var firstToggle = _fb._wasOpen === undefined;
       _fb._wasOpen = !!state.advOpen;
@@ -8573,6 +8586,47 @@ if (new URLSearchParams(location.search).has("selftest")) {
         adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(650);
         document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true})); await wait(650);
         check("esc-close",st().phase==="closed"&&document.activeElement===adv,JSON.stringify(st()));
+
+        // 捲動關閉後按鈕 .on 依選取數重置（issue #14）：有選取保留 .on＋badge，
+        // 無選取 .on 熄滅；已選條件不被清掉
+        var advBadge=function(){var b=adv.querySelector(".badge");return b&&b.style.display!=="none"?b.textContent:null;};
+        window.scrollTo(0,900); await wait(100);
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(700);
+        var tai2=document.querySelector('.fb-sheet [data-fb-tag="台式"]');
+        tai2.click(); await wait(300);
+        var sc1=st(); window.scrollTo(0,sc1.A+sc1.D+sc1.T+120); window.dispatchEvent(new Event("scroll")); await wait(250);
+        check("scroll-close-adv-on-with-selection",st().phase==="closed"&&adv.classList.contains("on")&&advBadge()==="1"&&adv.getAttribute("aria-expanded")==="false"&&tai2.classList.contains("on"),
+          "phase="+st().phase+" on="+adv.classList.contains("on")+" badge="+advBadge());
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(700);
+        tai2.click(); await wait(300);
+        var sc2=st(); window.scrollTo(0,sc2.A+sc2.D+sc2.T+120); window.dispatchEvent(new Event("scroll")); await wait(250);
+        check("scroll-close-adv-off-no-selection",st().phase==="closed"&&!adv.classList.contains("on")&&advBadge()===null&&adv.getAttribute("aria-expanded")==="false",
+          "phase="+st().phase+" on="+adv.classList.contains("on")+" badge="+advBadge());
+
+        // 短清單／零結果（issue #14）：頁中選 Instagram 再選「太難了」篩到 0 道，
+        // 工具列不得被 header 遮、搜尋與關閉鈕可操作、空狀態在面板下方可見；
+        // probe 不得撐高 scrollHeight 製造假 maxY
+        window.scrollTo(0,1501); await wait(120);
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(800);
+        var igChip=Array.prototype.find.call(document.querySelectorAll('[data-fb-key="platform"]'),function(c){return c.textContent.indexOf("Instagram")!==-1;});
+        igChip.click(); await wait(400);
+        var hardChip=Array.prototype.find.call(document.querySelectorAll('[data-fb-key="mark"]'),function(c){return c.textContent.indexOf("太難了")!==-1;});
+        hardChip.click(); await wait(500);
+        var zTools=document.querySelector(".list-tools").getBoundingClientRect(),
+            zHeader=document.querySelector("header").getBoundingClientRect(),
+            zPlane=document.querySelector(".fb-plane").getBoundingClientRect(),
+            zEmpty=document.querySelector(".empty"),
+            zAdv=adv.getBoundingClientRect(), zInp=document.querySelector("input.search").getBoundingClientRect(),
+            zAdvHit=document.elementFromPoint(zAdv.left+zAdv.width/2,Math.max(1,zAdv.top+zAdv.height/2)),
+            zInpHit=document.elementFromPoint(zInp.left+40,Math.max(1,zInp.top+zInp.height/2));
+        check("zero-results-tools-not-under-header",document.querySelectorAll(".recipe-card").length===0&&zTools.top>=zHeader.bottom-1&&(zAdvHit===adv||adv.contains(zAdvHit))&&zInpHit===document.querySelector("input.search"),
+          "toolsTop="+zTools.top.toFixed(1)+" headerBottom="+zHeader.bottom.toFixed(1)+" y="+window.scrollY+" docH="+document.documentElement.scrollHeight);
+        check("zero-results-empty-visible",!!zEmpty&&zEmpty.getBoundingClientRect().top>=zPlane.bottom-1,
+          "emptyTop="+(zEmpty?zEmpty.getBoundingClientRect().top.toFixed(1):"none")+" planeBottom="+zPlane.bottom.toFixed(1));
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(700);
+        var clearBtn=document.querySelector(".clear-cond-btn"); if(clearBtn) clearBtn.click(); await wait(300);
+        check("zero-results-clear-restores",document.querySelectorAll(".recipe-card").length>=10&&!adv.classList.contains("on"),
+          "cards="+document.querySelectorAll(".recipe-card").length);
       }catch(err){ out.push("FAIL exception "+err.message+" "+(err.stack||"")); }
       var pre=document.createElement("pre"); pre.id="candidate-selftest";
       pre.textContent=out.join("\n"); document.body.appendChild(pre);
