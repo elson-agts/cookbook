@@ -8328,7 +8328,7 @@
       if (!token()) preloadGis(); // 預載 GIS，點常駐列「同步」延展時能立即開登入
       if (state.view === "comments") { pulling=false; armed=false; return; } // 整頁留言往回捲看舊留言，不觸發下拉同步
       if (window.scrollY > 0 || state.loading || e.touches.length !== 1) { pulling=false; return; }
-      if (e.target.closest && state.advOpen || e.target.closest(".overlay,.drawer-overlay,.fb-expand,.fb-plane,.fb-clip-window,.list-tools,input,textarea,select,.notify-edit")) { pulling=false; return; }
+      if (e.target.closest && e.target.closest(".overlay,.drawer-overlay,.fb-expand,.fb-plane,.fb-clip-window,.list-tools,input,textarea,select,.notify-edit")) { pulling=false; return; }
       startY = e.touches[0].clientY; startX = e.touches[0].clientX; dist = 0; armed = true; pulling = false;
     }, {passive:true});
     document.addEventListener("touchmove", function(e){
@@ -8627,6 +8627,24 @@ if (new URLSearchParams(location.search).has("selftest")) {
         var clearBtn=document.querySelector(".clear-cond-btn"); if(clearBtn) clearBtn.click(); await wait(300);
         check("zero-results-clear-restores",document.querySelectorAll(".recipe-card").length>=10&&!adv.classList.contains("on"),
           "cards="+document.querySelectorAll(".recipe-card").length);
+
+        // 下拉同步範圍（issue #14 已裁決）：開面板時面板外下拉比照正式版可觸發，
+        // 面板內下拉仍阻擋；不得因 advOpen 全域阻擋
+        localStorage.setItem("recipeApp.authorized","1");
+        window.scrollTo(0,0); await wait(120);
+        adv.dispatchEvent(new MouseEvent("click",{bubbles:true})); await wait(900);
+        var pullTouch=function(target){
+          var mk=function(type,y){var t=new Touch({identifier:1,target:target,clientX:195,clientY:y});
+            target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:type==="touchend"?[]:[t],changedTouches:[t]}));};
+          mk("touchstart",300); for(var y=320;y<=460;y+=20) mk("touchmove",y);
+          var ready=document.getElementById("pull-sync").classList.contains("ready");
+          mk("touchend",460); return ready;
+        };
+        var pullOutside=pullTouch(document.querySelector(".recipe-card")||document.body);
+        await wait(400);
+        var pullInside=pullTouch(document.querySelector(".fb-sheet")||document.body);
+        check("pull-sync-open-outside-ready",pullOutside===true&&pullInside===false,
+          "outside="+pullOutside+" inside="+pullInside);
       }catch(err){ out.push("FAIL exception "+err.message+" "+(err.stack||"")); }
       var pre=document.createElement("pre"); pre.id="candidate-selftest";
       pre.textContent=out.join("\n"); document.body.appendChild(pre);
