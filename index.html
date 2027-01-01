@@ -3773,11 +3773,11 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       legend: "有已存菜單", unit: "份已存菜單", noneText: "沒有已存菜單",
       pickText: "點按只看這一天" + (state.historyLikedOnly ? "，並取消喜歡篩選" : ""),
       clearLabel: "全部日期",
-      onClear: function(){ state.historyFilter = ""; render(); },
+      onClear: function(){ state.historyFilter = ""; updateHistoryView(); },
       onPick: function(ds){
         state.historyFilter = "date:" + ds;
         state.historyLikedOnly = false; // 點指定日期自動取消「喜歡」篩選，避免點到沒被喜歡那天變空結果
-        render();
+        updateHistoryView();
       }
     });
   }
@@ -7699,6 +7699,99 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     });
     layoutNotifyStack();
   }
+  /* 已存菜單結果區：篩選點擊只重建這一區，篩選列與頁面捲動不動（小問題第2項） */
+  function buildHistoryResults(container){
+      container.innerHTML = "";
+      var isSpecificDate = state.historyFilter.indexOf("date:") === 0;
+      var entries = activeHistory().filter(function(e){
+        if (state.historyLikedOnly && !savedLikeCount(e.id)) return false;
+        if (!state.historyFilter) return true;
+        return (e.uses||[]).some(function(u){ return timeMatch(u.date, state.historyFilter); });
+      }).sort(function(a,b){
+        // 儲存菜單倒序：最新儲存（或再次儲存更新使用日期）的排最上方，
+        // 不看使用日期先後——剛存的即使選了過去的日期也先看到。
+        var ta = a.updatedAt || a.createdAt || "", tb = b.updatedAt || b.createdAt || "";
+        if (ta !== tb) return ta < tb ? 1 : -1;
+        var ca = a.createdAt || "", cb = b.createdAt || "";
+        return ca < cb ? 1 : ca > cb ? -1 : 0;
+      });
+      if (!entries.length) container.appendChild($('<div class="empty">' + (state.historyLikedOnly ? (state.historyFilter ? (isSpecificDate ? "這一天沒有被喜歡的已存菜單。" : "這個區間沒有被喜歡的已存菜單。") : "還沒有被喜歡的已存菜單。") : state.historyFilter ? (isSpecificDate ? "這一天沒有已存菜單。" : "這個區間沒有已存菜單。") : "還沒有已存菜單。在菜單頁按「儲存」。") + "</div>"));
+      entries.forEach(function(entry){
+        var card = $('<div class="card" style="display:block"></div>');
+        var titleRow = $('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"></div>');
+        titleRow.innerHTML = "<h2 class='hist-title'>" + esc(historyUsesTitle(entry)) + "</h2><span class='sub' style='flex:none'>" + entry.ids.length + " 道</span>";
+        card.appendChild(titleRow);
+        var dishBox = $('<div class="hist-dishes"></div>');
+        entry.ids.forEach(function(id, i){
+          if (i > 0) dishBox.appendChild($('<span class="hist-dish-sep">、</span>'));
+          var st = historyRecipeStatus(id);
+          var title = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
+          var stateLabel = st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "";
+          if (st === "deleted") {
+            var dishChip = $('<span class="hist-dish deleted"></span>');
+            dishChip.innerHTML = "<span class='hist-dish-inner'>" + esc(title) + "<span class='hist-dish-state'>" + stateLabel + "</span></span>";
+            dishBox.appendChild(dishChip);
+          } else {
+            var dishBtn = $('<button type="button" class="hist-dish' + (st === "archived" ? " archived" : "") + '"></button>');
+            dishBtn.innerHTML = "<span class='hist-dish-inner'>" + esc(title) + (stateLabel ? "<span class='hist-dish-state'>" + stateLabel + "</span>" : "") + "</span>"; // （已封存）小字貼近菜名，底線由外層連續繪製不中斷
+            dishBtn.addEventListener("click", function(e){
+              e.stopPropagation();
+              if (card._swipeSuppress) { card._swipeSuppress = false; return; }
+              if (card._swipeOpen) { card._swipeClose(); return; }
+              state.currentId = id; state.currentLocalKey = ""; state.detailFrom = "history"; state.view = "detail"; render(); window.scrollTo(0,0);
+            });
+            dishBox.appendChild(dishBtn);
+          }
+        });
+        card.appendChild(dishBox);
+        var likeRow = $('<div class="marks-row"></div>'); likeRow.appendChild(savedLikeBtn(entry, card)); likeRow.appendChild(commentButton("saved_menu", entry.id, historyUsesTitle(entry), card)); card.appendChild(likeRow);
+        var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
+        var cartBtn = $('<button aria-label="採買清單" style="position:absolute;left:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/></svg><span>採買清單</span></button>');
+        cartBtn.addEventListener("click", function(){
+          if (card._swipeClose) card._swipeClose();
+          var keep = [], skipped = 0;
+          entry.ids.forEach(function(id){
+            var r = state.recipes.filter(function(x){ return x.id === id; })[0];
+            if (!r) skipped++; else keep.push(r);
+          });
+          if (!keep.length) { toast("這份菜單的食譜都已刪除，跳過 " + skipped + " 道，無法產生採買清單"); return; }
+          var generated = generateCart(entry.id, keep);
+          if (skipped) toast("跳過已刪除 " + skipped + " 道");
+          openCart(entry.id, generated);
+        });
+        var shareHistBtn = $('<button aria-label="分享" style="position:absolute;left:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#4f7d7a;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg><span>分享</span></button>');
+        shareHistBtn.addEventListener("click", function(){
+          if (card._swipeClose) card._swipeClose();
+          shareMenuList(entry.ids.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0] || null; }));
+        });
+        var editBtn = $('<button aria-label="編輯" style="position:absolute;right:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#5b7a99;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/></svg><span>編輯</span></button>');
+        editBtn.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); openImportDialog(entry); });
+        var del = $('<button aria-label="刪除" style="position:absolute;right:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
+        del.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); deleteHistory(entry); });
+        card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0"; card.style.cursor = "default";
+        attachSwipe(card, true, true, function(){});
+        registerSwipeActions(card, [{ el:cartBtn, side:72 }, { el:shareHistBtn, side:72 }, { el:editBtn, side:-72 }, { el:del, side:-72 }]);
+        applyJumpFlash(card, "history", entry.id);
+        wrap.appendChild(cartBtn); wrap.appendChild(shareHistBtn); wrap.appendChild(editBtn); wrap.appendChild(del); wrap.appendChild(card);
+        container.appendChild(wrap);
+      });
+  }
+  function updateHistoryView(){
+    var bar = document.querySelector(".hist-filter"), box = document.querySelector(".hist-results");
+    if (state.view !== "history" || !bar || !box) { render(); return; }
+    var y = window.scrollY;
+    var like = bar.querySelector("[data-hist-like]");
+    if (like) { like.classList.toggle("on", !!state.historyLikedOnly); like.setAttribute("aria-pressed", String(!!state.historyLikedOnly)); }
+    bar.querySelectorAll("[data-hist-filter]").forEach(function(b){ b.classList.toggle("on", state.historyFilter === b.getAttribute("data-hist-filter")); });
+    var cal = bar.querySelector("[data-hist-cal]");
+    if (cal) {
+      var spec = state.historyFilter.indexOf("date:") === 0;
+      cal.classList.toggle("on", spec);
+      cal.textContent = spec ? "指定日期・" + (+state.historyFilter.slice(10,12)) + "/" + (+state.historyFilter.slice(13,15)) : "指定日期";
+    }
+    buildHistoryResults(box);
+    if (window.scrollY !== y) window.scrollTo(0, y);
+  }
   function render(){
     var keepListY=(_lastNav&&_lastNav.view==="list"&&state.view==="list")?window.scrollY:null;
     trackNav();
@@ -8147,7 +8240,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v456</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v457</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8640,95 +8733,26 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       histHead.appendChild(histUndoBtn); // 常駐佔位：復原出現時不推移頁面
       app.appendChild(histHead);
       var filterBar = $('<div class="hist-filter"></div>');
-      var likeFb = $('<button class="tag' + (state.historyLikedOnly ? " on" : "") + '" aria-pressed="' + !!state.historyLikedOnly + '">' + btnIcon(MARK_DEFS[0].icon) + '喜歡</button>');
-      likeFb.addEventListener("click", function(){ state.historyLikedOnly = !state.historyLikedOnly; render(); });
+      var likeFb = $('<button class="tag' + (state.historyLikedOnly ? " on" : "") + '" data-hist-like="1" aria-pressed="' + !!state.historyLikedOnly + '">' + btnIcon(MARK_DEFS[0].icon) + '喜歡</button>');
+      likeFb.addEventListener("click", function(){ state.historyLikedOnly = !state.historyLikedOnly; updateHistoryView(); });
       filterBar.appendChild(likeFb); // 「喜歡」放篩選第一項，與日期是兩組可同時生效的條件，分隔線＋讚圖示區分
       filterBar.appendChild($('<span class="hist-filter-sep" aria-hidden="true"></span>'));
       var isSpecificDate = state.historyFilter.indexOf("date:") === 0;
       [["全部日期",""],["今天","today"],["昨天","yesterday"],["本週","week"],["上週","lastweek"],["這個月","month"],["半年內","halfyear"],["今年","year"],["去年","lastyear"],["更早","earlier"]].forEach(function(pr, idx){
-        var fb = $('<button class="tag' + (state.historyFilter === pr[1] ? " on" : "") + '">' + pr[0] + "</button>");
-        fb.addEventListener("click", function(){ state.historyFilter = pr[1]; render(); });
+        var fb = $('<button class="tag' + (state.historyFilter === pr[1] ? " on" : "") + '" data-hist-filter="' + pr[1] + '">' + pr[0] + "</button>");
+        fb.addEventListener("click", function(){ state.historyFilter = (pr[1] && state.historyFilter === pr[1]) ? "" : pr[1]; updateHistoryView(); }); // 再點一次取消選取，回到全部日期
         filterBar.appendChild(fb);
         if (idx === 0) { // 「指定日期」放在全部日期後面，點開行事曆標記有菜單的日期
           var calLabel = isSpecificDate ? "指定日期・" + (+state.historyFilter.slice(10,12)) + "/" + (+state.historyFilter.slice(13,15)) : "指定日期";
-          var calFb = $('<button class="tag' + (isSpecificDate ? " on" : "") + '" aria-haspopup="dialog">' + calLabel + "</button>");
-          calFb.addEventListener("click", function(){ openHistoryCalendar(); });
+          var calFb = $('<button class="tag' + (isSpecificDate ? " on" : "") + '" data-hist-cal="1" aria-haspopup="dialog">' + calLabel + "</button>");
+          calFb.addEventListener("click", function(){ if (state.historyFilter.indexOf("date:") === 0) { state.historyFilter = ""; updateHistoryView(); } else openHistoryCalendar(); }); // 已選指定日期再點直接取消，不重開行事曆
           filterBar.appendChild(calFb);
         }
       });
       app.appendChild(filterBar);
-      var entries = activeHistory().filter(function(e){
-        if (state.historyLikedOnly && !savedLikeCount(e.id)) return false;
-        if (!state.historyFilter) return true;
-        return (e.uses||[]).some(function(u){ return timeMatch(u.date, state.historyFilter); });
-      }).sort(function(a,b){
-        // 儲存菜單倒序：最新儲存（或再次儲存更新使用日期）的排最上方，
-        // 不看使用日期先後——剛存的即使選了過去的日期也先看到。
-        var ta = a.updatedAt || a.createdAt || "", tb = b.updatedAt || b.createdAt || "";
-        if (ta !== tb) return ta < tb ? 1 : -1;
-        var ca = a.createdAt || "", cb = b.createdAt || "";
-        return ca < cb ? 1 : ca > cb ? -1 : 0;
-      });
-      if (!entries.length) app.appendChild($('<div class="empty">' + (state.historyLikedOnly ? (state.historyFilter ? (isSpecificDate ? "這一天沒有被喜歡的已存菜單。" : "這個區間沒有被喜歡的已存菜單。") : "還沒有被喜歡的已存菜單。") : state.historyFilter ? (isSpecificDate ? "這一天沒有已存菜單。" : "這個區間沒有已存菜單。") : "還沒有已存菜單。在菜單頁按「儲存」。") + "</div>"));
-      entries.forEach(function(entry){
-        var card = $('<div class="card" style="display:block"></div>');
-        var titleRow = $('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"></div>');
-        titleRow.innerHTML = "<h2 class='hist-title'>" + esc(historyUsesTitle(entry)) + "</h2><span class='sub' style='flex:none'>" + entry.ids.length + " 道</span>";
-        card.appendChild(titleRow);
-        var dishBox = $('<div class="hist-dishes"></div>');
-        entry.ids.forEach(function(id, i){
-          if (i > 0) dishBox.appendChild($('<span class="hist-dish-sep">、</span>'));
-          var st = historyRecipeStatus(id);
-          var title = entry.titles[i] || (state.recipes.filter(function(x){ return x.id === id; })[0] || {}).title || "（未知食譜）";
-          var stateLabel = st === "archived" ? "（已封存）" : st === "deleted" ? "（已刪除）" : "";
-          if (st === "deleted") {
-            var dishChip = $('<span class="hist-dish deleted"></span>');
-            dishChip.innerHTML = "<span class='hist-dish-inner'>" + esc(title) + "<span class='hist-dish-state'>" + stateLabel + "</span></span>";
-            dishBox.appendChild(dishChip);
-          } else {
-            var dishBtn = $('<button type="button" class="hist-dish' + (st === "archived" ? " archived" : "") + '"></button>');
-            dishBtn.innerHTML = "<span class='hist-dish-inner'>" + esc(title) + (stateLabel ? "<span class='hist-dish-state'>" + stateLabel + "</span>" : "") + "</span>"; // （已封存）小字貼近菜名，底線由外層連續繪製不中斷
-            dishBtn.addEventListener("click", function(e){
-              e.stopPropagation();
-              if (card._swipeSuppress) { card._swipeSuppress = false; return; }
-              if (card._swipeOpen) { card._swipeClose(); return; }
-              state.currentId = id; state.currentLocalKey = ""; state.detailFrom = "history"; state.view = "detail"; render(); window.scrollTo(0,0);
-            });
-            dishBox.appendChild(dishBtn);
-          }
-        });
-        card.appendChild(dishBox);
-        var likeRow = $('<div class="marks-row"></div>'); likeRow.appendChild(savedLikeBtn(entry, card)); likeRow.appendChild(commentButton("saved_menu", entry.id, historyUsesTitle(entry), card)); card.appendChild(likeRow);
-        var wrap = $('<div style="position:relative;overflow:hidden;border-radius:16px;margin-bottom:12px"></div>');
-        var cartBtn = $('<button aria-label="採買清單" style="position:absolute;left:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#d98e4a;color:#2b2118;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 3h2l2.4 12.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 7H6"/></svg><span>採買清單</span></button>');
-        cartBtn.addEventListener("click", function(){
-          if (card._swipeClose) card._swipeClose();
-          var keep = [], skipped = 0;
-          entry.ids.forEach(function(id){
-            var r = state.recipes.filter(function(x){ return x.id === id; })[0];
-            if (!r) skipped++; else keep.push(r);
-          });
-          if (!keep.length) { toast("這份菜單的食譜都已刪除，跳過 " + skipped + " 道，無法產生採買清單"); return; }
-          var generated = generateCart(entry.id, keep);
-          if (skipped) toast("跳過已刪除 " + skipped + " 道");
-          openCart(entry.id, generated);
-        });
-        var shareHistBtn = $('<button aria-label="分享" style="position:absolute;left:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#4f7d7a;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-right:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg><span>分享</span></button>');
-        shareHistBtn.addEventListener("click", function(){
-          if (card._swipeClose) card._swipeClose();
-          shareMenuList(entry.ids.map(function(id){ return state.recipes.filter(function(x){ return x.id === id; })[0] || null; }));
-        });
-        var editBtn = $('<button aria-label="編輯" style="position:absolute;right:0;top:1px;height:calc(50% - 1px);width:88px;border:0;background:#5b7a99;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5Z"/></svg><span>編輯</span></button>');
-        editBtn.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); openImportDialog(entry); });
-        var del = $('<button aria-label="刪除" style="position:absolute;right:0;bottom:1px;height:calc(50% - 1px);width:88px;border:0;background:#c0392b;color:#fff;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding-left:16px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg><span>刪除</span></button>');
-        del.addEventListener("click", function(){ if (card._swipeClose) card._swipeClose(); deleteHistory(entry); });
-        card.style.position = "relative"; card.style.transition = "transform .25s ease"; card.style.touchAction = "pan-y"; card.style.margin = "0"; card.style.cursor = "default";
-        attachSwipe(card, true, true, function(){});
-        registerSwipeActions(card, [{ el:cartBtn, side:72 }, { el:shareHistBtn, side:72 }, { el:editBtn, side:-72 }, { el:del, side:-72 }]);
-        applyJumpFlash(card, "history", entry.id);
-        wrap.appendChild(cartBtn); wrap.appendChild(shareHistBtn); wrap.appendChild(editBtn); wrap.appendChild(del); wrap.appendChild(card);
-        app.appendChild(wrap);
-      });
+      var histResults = $('<div class="hist-results"></div>');
+      app.appendChild(histResults);
+      buildHistoryResults(histResults);
       return;
     }
     if (state.view === "menu") {
