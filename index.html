@@ -52,7 +52,7 @@
   main:has(.detail){padding-bottom:calc(env(safe-area-inset-bottom) + 20px)} /* 詳細頁訊息條浮在留言輸入列上方（見 layoutNotifyStack），輸入列下方只留呼吸空間，不再預留訊息條高度留大空白 */
   .search{width:100%;height:48px;box-sizing:border-box;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px;outline:none}
   .search:focus{border-color:var(--accent)}
-  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:14px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
+  .tags{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;contain:layout paint;margin:0;padding:6px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}.tags::-webkit-scrollbar{display:none}.tags .tag{flex:none}
   .tag{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer}.tag-count{font-size:.78em;opacity:.62;margin-left:3px;font-weight:400}
   .tag.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .meta{color:var(--muted);font-size:13px;margin:10px 2px}
@@ -422,7 +422,7 @@
      共用 68% blur 背景 bg-window/bg-wrap/bg-plane，q 期間 wrapper neutral、
      child 與 plane 同源 inline 位移；刪除 sticky 雙 inset、plane surface
      clip-path、body 背景交接。搜尋／標籤／plane 透明，唯一底線在 bg-plane。 */
-  .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,52px)}
+  .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,44px)}
   .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0;opacity:1}
   body.fp-open .tag-slot>.tags{opacity:0;pointer-events:none}
   .fb-expand{position:relative;z-index:2;height:0;pointer-events:none;overflow-anchor:none}
@@ -441,9 +441,13 @@
   @supports not ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
     .fb-bg-plane{background:var(--bg)}
   }
+  /* v448：面板內容捲出上緣時，固定在 clip 上緣的 24px 漸層；JS 只依
+     實際捲出量調整 --fp-top-fade，靜止時為 0，不淡掉「來源」標題。 */
   .fb-clip-window{position:absolute;left:0;right:0;top:var(--fp-search-zone,70px);z-index:2;
     height:var(--fp-panel-h,265px);
-    overflow:clip;display:flow-root;visibility:hidden;pointer-events:none}
+    overflow:clip;display:flow-root;visibility:hidden;pointer-events:none;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fp-top-fade,0px));
+    mask-image:linear-gradient(to bottom,transparent 0,#000 var(--fp-top-fade,0px))}
   body.fp-open .fb-clip-window{visibility:visible}
   .fb-plane{position:absolute;left:0;right:0;top:0;height:var(--fp-panel-h,265px);
     background:transparent;border-bottom:1px solid transparent;overflow:hidden;pointer-events:auto}
@@ -454,7 +458,7 @@
   .fb-content-mask{position:absolute;left:0;right:0;top:0;height:var(--fp-panel-h,265px);overflow:hidden;touch-action:pan-y}
   .fb-content-mask.inner{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
   .fb-content-mask.inner::-webkit-scrollbar{display:none}
-  .fb-sheet{margin:0;padding:2px 16px 10px;background:transparent;will-change:transform;opacity:0}
+  .fb-sheet{margin:0;padding:0 16px 10px;background:transparent;will-change:transform;opacity:0}
   body.fp-open .fb-sheet{opacity:1}
   body.fp-open .fb-sheet.sheet-sda{animation:fp-sheet-move linear both;animation-timeline:scroll(root block);
     animation-range:var(--sa,0px) var(--sa-end,1px)}
@@ -514,7 +518,7 @@
      --bg 68%＋blur，搜尋列、面板間隙、面板透出程度一致；
      搜尋框與按鈕本身維持 --card 實色，文字可讀。 */
   /* v400：取消隨捲動收起／出現，工具列固定 sticky 不動（Yeh 真機回報不穩定） */
-  .list-tools-inner{position:relative;pointer-events:none;padding:14px 16px 6px}
+  .list-tools-inner{position:relative;pointer-events:none;padding:14px 16px 8px}
   /* v411 搜尋區常駐背景層：搜尋列下緣（--panel-top）再往下 12px 到
      面板消失邊際，開關面板都不切換；標籤區與面板背景見上方兩層。 */
   .list-tools-inner::before{display:none;content:"";position:absolute;left:0;right:0;top:0;height:var(--tools-bg-h,100%);z-index:0;background:color-mix(in srgb,var(--bg) 68%,transparent);backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);border-bottom:1px solid var(--line);pointer-events:none}
@@ -6135,7 +6139,8 @@
      唯一來源為 signed-k 內捲，不與舊 capture/restore 疊加。 */
   var _tagFullH = 0;
   var _fp = { phase:"closed", pendingOpen:false, gapRing:[], gapSeq:0 };
-  var fpSEARCH=70, fpT=58, fpBc=128, fpF=265, fpD=207, fpBo=335, fpCap=350, fpN=0;
+  var fpSEARCH=70, fpT=52, fpBc=122, fpF=265, fpD=213, fpBo=335, fpCap=350, fpN=0;
+  var fpFadeDist=58, fpTopFadePx=24, fpTopFadeShown=-1;
   var fpS=0, fpMaxY=0, fpAnchorA=null, fpMinEff=null, fpPrevY=null, fpPrevRaw=null;
   var fpQ={bRel:fpBc,R:0,u:0}, fpQAnim=null, fpQGen=0, fpRecycleTimer=0;
   var fpFDisplay=null, fpSettleAnim=null, fpSettleGen=0, fpSettleTimer=0, fpSettleArmed=false;
@@ -6186,10 +6191,29 @@
   function fpSheetUsable(on){ fpUsableKey=""; fpSyncUsable(); }
   function fpEffY(raw){ return Math.max(0, Math.min(fpMaxY, raw)); }
   function fpCNow(){ return fpAnchorA==null?0:Math.max(0,Math.min(fpD,fpEffY(window.scrollY)-fpAnchorA)); }
-  function fpFNow(){
+  /* v448：捲動淡化與最後一段收合重疊。正常 D>=58 時，面板下緣距定位
+     58px 開始淡化、定位當下 f=1 正式關閉；短面板 D<58 時淡化行程仍為
+     58px，避免全開就半透明。 */
+  function fpFadeStart(d){ return Math.max(0,(d==null?fpD:d)-fpFadeDist); }
+  function fpFAtY(y){
     if (fpAnchorA==null) return 0;
-    if (fpT<=0) return fpEffY(window.scrollY)>=fpAnchorA+fpD?1:0;
-    return Math.max(0,Math.min(1,(fpEffY(window.scrollY)-fpAnchorA-fpD)/fpT));
+    return Math.max(0,Math.min(1,(fpEffY(y)-fpAnchorA-fpFadeStart())/fpFadeDist));
+  }
+  function fpFNow(){ return fpFAtY(window.scrollY); }
+  function fpSyncTopFade(){
+    var e=fpEls(); if (!e) return;
+    var shown=0;
+    if (_fp.phase==="q-opening"||_fp.phase==="q-closing"){
+      var cEq=fpBo-fpQ.bRel;
+      var sheetT=fpInnerK<0?Math.min(cEq,-fpInnerK):-fpInnerK;
+      shown=cEq-sheetT-6;
+    } else if (_fp.phase==="open"){
+      shown=fpInnerMode?e.mask.scrollTop-6:fpCNow()+fpInnerK-6;
+    }
+    shown=Math.max(0,Math.min(fpTopFadePx,shown));
+    if (Math.abs(shown-fpTopFadeShown)<0.01) return;
+    fpTopFadeShown=shown;
+    e.clip.style.setProperty("--fp-top-fade",shown.toFixed(2)+"px");
   }
   function fpMeasure(){
     var e=fpEls(); if (!e || !_toolsInner) return null;
@@ -6197,7 +6221,7 @@
     var padTop=parseFloat(getComputedStyle(_toolsInner).paddingTop)||14;
     fpSEARCH=padTop+_fb.offsetHeight;
     var tagH=_tagFullH||(_tagSlot?_tagSlot.offsetHeight:0);
-    fpT=tagH+6;
+    fpT=tagH+8; /* 標籤槽高＋工具列下邊距 8，Bc 對齊工具列下緣 */
     fpN=e.sheet.offsetHeight;
     fpCap=e.probe.offsetHeight||350;
     fpF=Math.max(0,Math.min(fpN,fpCap));
@@ -6250,9 +6274,15 @@
   function fpSyncFadeUsable(){ fpSyncUsable(); }
   function fpWriteFade(f){
     var e=fpEls(); if (!e) return;
-    e.sheet.style.opacity=String(Math.max(0,Math.min(1,1-2*f)));
-    if (e.tags) e.tags.style.opacity=String(Math.max(0,Math.min(1,2*f-1)));
+    f=Math.max(0,Math.min(1,f));
+    e.sheet.style.opacity=String(1-f);
+    if (e.tags){
+      e.tags.style.opacity=String(f);
+      /* 標籤列下緣與面板下緣同步：f=0 時下移 58px，f=1 時回到定位。 */
+      e.tags.style.transform="translateY("+((1-f)*fpFadeDist).toFixed(2)+"px)";
+    }
     fpFadeJsF=f;
+    fpSyncTopFade();
   }
   function fpQueueFade(f){
     if (_fp.phase!=="open"||fpQAnim||fpSettleAnim) return;
@@ -6274,7 +6304,8 @@
       var f=fpFNow();
       if (fpFadeJsF===null||Math.abs(f-fpFadeJsF)>=0.0005) fpWriteFade(f);
     } else {
-      e.sheet.style.opacity=""; if (e.tags)e.tags.style.opacity="";
+      e.sheet.style.opacity="";
+      if (e.tags){ e.tags.style.opacity=""; e.tags.style.transform=""; }
       fpFadeJsF=null;
     }
     fpUsableKey=""; fpFDisplay=null; fpSyncUsable();
@@ -6373,7 +6404,7 @@
     var e=fpEls();
     if (!e||_fp.phase!=="open"||fpInnerMode) return false;
     var cg=fpCNow();
-    if (fpEffY(window.scrollY)-fpAnchorA>fpD) return false;
+    if (fpFNow()>0||fpEffY(window.scrollY)-fpAnchorA>fpD) return false;
     if (!fpN) fpN=e.sheet.offsetHeight;
     var g=fpInnerGeom(cg);
     if (g.V<=0||g.maxS<=0) return false;
@@ -6383,6 +6414,7 @@
     e.mask.classList.add("inner");
     e.mask.scrollTop=g.s; fpInnerEntryS=e.mask.scrollTop;
     fpDiag("enter-inner",{why:reason||"",cg:Math.round(cg),s:Math.round(fpInnerEntryS)});
+    fpSyncTopFade();
     return true;
   }
   function fpExitInner(cgAtExit,reason){
@@ -6396,14 +6428,14 @@
     e.mask.style.top="0px"; e.mask.style.height=fpF+"px"; e.mask.scrollTop=0;
     fpApplyOuterSheet();
     fpDiag("exit-inner",{why:reason||"",cg:Math.round(cg),s:Math.round(sNow)});
-    fpInnerEntryS=null;
+    fpInnerEntryS=null; fpSyncTopFade();
     return true;
   }
   /* render 完整布局後一次量測/補償：保留 innerMode、native scrollTop 與 cg。
      結果變短使 scrollY 被 clamp 時，錨點跟著當下 y 重錨，內捲不退出、
      不等下一手勢（prearm）才恢復。 */
   function fpRestoreInnerAfterRender(keep){
-    if (!keep||_fp.phase!=="open"||state.view!=="list") return;
+    if (!keep||_fp.phase!=="open"||state.view!=="list"||fpFNow()>0) return;
     var e=fpEls(); if (!e) return;
     fpMeasure();
     var y=window.scrollY, eff=fpEffY(y);
@@ -6429,7 +6461,7 @@
     fpDiag("render-restore-inner",{cg:Math.round(cg),s:Math.round(s),y:Math.round(y)});
   }
   function fpCanPrearm(){
-    return _fp.phase==="open"&&!fpInnerMode&&!fpFingerDown&&fpEffY(window.scrollY)-fpAnchorA<=fpD;
+    return _fp.phase==="open"&&!fpInnerMode&&!fpFingerDown&&fpFNow()<=0&&fpEffY(window.scrollY)-fpAnchorA<=fpD;
   }
   function fpSchedulePrearm(){
     clearTimeout(fpPrearmTimer);
@@ -6452,7 +6484,8 @@
     e.expand.style.height=Rcur+"px";
     document.body.classList.remove("fp-open");
     e.sheet.style.opacity="0";
-    if (e.tags) e.tags.style.opacity="1";
+    if (e.tags){ e.tags.style.opacity="1"; e.tags.style.transform=""; }
+    fpSyncTopFade();
     fpUsableKey=""; fpSyncUsable();
     fpSyncOpenUi(false);
     if (focusInSheet&&_fb) _fb._adv.focus({preventScroll:true});
@@ -6463,7 +6496,7 @@
   function fpCancelSettle(reanchor){
     clearTimeout(fpSettleTimer); fpSettleTimer=0;
     if (fpSettleAnim&&reanchor&&_fp.phase==="open"&&fpFDisplay!=null){
-      fpAnchorA=fpEffY(window.scrollY)-fpD-fpFDisplay*fpT;
+      fpAnchorA=fpEffY(window.scrollY)-fpFadeStart()-fpFDisplay*fpFadeDist;
       fpMinEff=fpAnchorA; fpPrevY=fpEffY(window.scrollY); fpPrevRaw=window.scrollY;
       fpWriteRange("settle-cancel"); fpApplyOuterSheet();
     }
@@ -6491,7 +6524,7 @@
       if (pr<1){ requestAnimationFrame(step); return; }
       fpSettleAnim=null; fpSettleY=null;
       if (target===1){ fpFinishFadeClose("settle"); return; }
-      fpAnchorA=fpEffY(window.scrollY)-fpD; fpMinEff=fpAnchorA;
+      fpAnchorA=fpEffY(window.scrollY)-fpFadeStart(); fpMinEff=fpAnchorA;
       fpFadeIntent=null; fpFadeIntentAcc=0;
       fpWriteRange("settle-restore"); fpApplyOuterSheet();
       fpClearFadeInline(); fpSyncFadeUsable(); fpSchedulePrearm();
@@ -6520,9 +6553,15 @@
     e.plane.style.transform="translateY("+rel+"px)";
     e.bgPlane.style.transform="translateY("+rel+"px)";
     e.expand.style.height=Math.max(0,fpQ.R)+"px";
-    if (e.tags) e.tags.style.opacity=String(Math.max(0,Math.min(1,1-2*fpQ.u)));
-    e.sheet.style.opacity=String(Math.max(0,Math.min(1,2*fpQ.u-1)));
-    fpSyncUsable();
+    var remaining=Math.max(0,fpQ.bRel-fpBc);
+    var qFadeDist=Math.min(fpFadeDist,Math.max(1,fpD));
+    var closedness=Math.max(0,Math.min(1,(qFadeDist-remaining)/qFadeDist));
+    if (e.tags){
+      e.tags.style.opacity=String(closedness);
+      e.tags.style.transform="translateY("+Math.min(remaining,fpFadeDist).toFixed(2)+"px)";
+    }
+    e.sheet.style.opacity=String(1-closedness);
+    fpSyncUsable(); fpSyncTopFade();
     var cEq=fpBo-fpQ.bRel;
     e.sheet.classList.remove("sheet-sda");
     e.sheet.style.transform="translateY("+((fpInnerK<0?Math.min(cEq,-fpInnerK):-fpInnerK))+"px)";
@@ -6532,8 +6571,8 @@
     e.plane.style.transform="";
     e.bgPlane.style.removeProperty("transform");
     e.expand.style.height="";
-    if (e.tags) e.tags.style.opacity="";
-    e.sheet.style.opacity=""; fpFadeJsF=null; fpFDisplay=null; fpUsableKey=""; fpSyncUsable();
+    if (e.tags){ e.tags.style.opacity=""; e.tags.style.transform=""; }
+    e.sheet.style.opacity=""; fpFadeJsF=null; fpFDisplay=null; fpUsableKey=""; fpSyncUsable(); fpSyncTopFade();
   }
   function fpInitColdRange(why){
     if (!_toolsEl||_toolsEl.style.getPropertyValue("--a")) return false;
@@ -6582,8 +6621,8 @@
     }
     if (o<=0.5) e.expand.style.height="0px";
     fpQ={bRel:fpBc,R:o,u:0};
-    if (e.tags) e.tags.style.opacity="1";
-    e.sheet.style.opacity="0"; fpUsableKey=""; fpSyncUsable();
+    if (e.tags){ e.tags.style.opacity="1"; e.tags.style.transform=""; }
+    e.sheet.style.opacity="0"; fpSyncTopFade(); fpUsableKey=""; fpSyncUsable();
     fpSyncOpenUi(false);
     if (fpQ.R>0.5){ fpArmReservePending(); fpScheduleRecycle(); }
     else fpClearReservePending();
@@ -6606,23 +6645,21 @@
       fpWriteRange("set-open"); fpApplyOuterSheet();
       fpQ={bRel:fpBo,R:fpD,u:1};
       e.expand.style.height="";
-      if (e.tags) e.tags.style.opacity="0";
-      e.sheet.style.opacity="1"; fpUsableKey=""; fpSyncUsable();
+      if (e.tags){ e.tags.style.opacity="0"; e.tags.style.transform="translateY("+fpFadeDist+"px)"; }
+      e.sheet.style.opacity="1"; fpSyncTopFade(); fpUsableKey=""; fpSyncUsable();
       fpSchedulePrearm();
     } else {
       fpResetInner(); fpQ={bRel:fpBc,R:0,u:0};
       e.expand.style.height="0px";
-      if (e.tags) e.tags.style.opacity="1";
-      e.sheet.style.opacity="0"; fpUsableKey=""; fpSyncUsable();
+      if (e.tags){ e.tags.style.opacity="1"; e.tags.style.transform=""; }
+      e.sheet.style.opacity="0"; fpSyncTopFade(); fpUsableKey=""; fpSyncUsable();
     }
     fpSyncOpenUi(!!next); fpUsableKey=""; if (next) fpSyncFadeUsable();
   }
   function fpStartQ(target){
     var e=fpEls(); if (!e) return;
     clearTimeout(fpPrearmTimer);
-    var fadeU=null;
     if (_fp.phase==="open"&&target===0){
-      fadeU=1-(fpFDisplay==null?fpFNow():fpFDisplay);
       fpCancelSettle(false); fpSettleArmed=false; fpFadeIntent=null; fpFadeIntentAcc=0;
     }
     if (reducedMotion.matches){ fpSetOpenInstant(!!target); return; }
@@ -6636,7 +6673,7 @@
     } else if (target===0&&_fp.phase==="open"){
       if (fpInnerMode) fpExitInner(fpCNow(),"q-close");
       var c=Math.max(0,Math.min(fpD,fpEffY(window.scrollY)-fpAnchorA));
-      from={bRel:fpBo-c,R:fpQ.R,u:fadeU==null?1:fadeU};
+      from={bRel:fpBo-c,R:fpQ.R,u:fpD>0?Math.max(0,Math.min(1,(fpBo-c-fpBc)/fpD)):0};
       fpQ={bRel:fpBo-c,R:fpQ.R,u:from.u};
     }
     _fp.phase=target?"q-opening":"q-closing";
@@ -6699,8 +6736,8 @@
       fpClearQInline();
       e.expand.style.height="0px";
       e.sheet.style.opacity="0";
-      if (e.tags) e.tags.style.opacity="1";
-      fpUsableKey=""; fpSyncUsable();
+      if (e.tags){ e.tags.style.opacity="1"; e.tags.style.transform=""; }
+      fpSyncTopFade(); fpUsableKey=""; fpSyncUsable();
     }
     fpClearReservePending();
     fpSyncOpenUi(false);
@@ -6716,7 +6753,7 @@
        q/f 值；全開/全關另有 CSS 基底承接 handoff 清空 inline 的當幀。 */
     if (_fp.phase==="q-opening"||_fp.phase==="q-closing") fpApplyQ();
     else if (_fp.phase==="open") fpWriteFade(fpFDisplay==null?fpFNow():fpFDisplay);
-    else { e.sheet.style.opacity="0"; if (e.tags) e.tags.style.opacity="1"; }
+    else { e.sheet.style.opacity="0"; if (e.tags){ e.tags.style.opacity="1"; e.tags.style.transform=""; } fpSyncTopFade(); }
     /* 幾何是否改變只看實際量測值（F/T/N/SEARCH/cap），不看內容長度：
        點選項只切換 chip 的 on class 會改變 innerHTML 長度，舊判斷誤判為
        幾何改變、退出內捲並重錨，面板內捲被重置、整頁被推。 */
@@ -6742,20 +6779,25 @@
     if (oldPhase==="open"){
       fpInnerK=oldK;
       var cNew=Math.min(oldC,fpD), yNow=window.scrollY;
-      if (fpT<=6&&oldF>0){
+      if (fpT<=8&&oldF>0){
         fpAnchorA=yNow-cNew; fpPrevY=fpEffY(yNow); fpPrevRaw=yNow;
         fpMinEff=Math.min(fpPrevY,fpAnchorA);
         fpWriteRange("render-no-tags"); fpApplyOuterSheet();
         fpFinishFadeClose("render-no-tags");
         return;
       }
-      fpAnchorA=(yNow<fpS&&cNew===0&&oldF===0)?fpS:yNow-cNew-oldF*fpT;
+      if (oldF>0){
+        cNew=Math.min(fpD,fpFadeStart()+oldF*fpFadeDist);
+        fpAnchorA=yNow-fpFadeStart()-oldF*fpFadeDist;
+      } else {
+        fpAnchorA=(yNow<fpS&&cNew===0)?fpS:yNow-cNew;
+      }
       fpMinEff=Math.min(fpEffY(yNow),fpAnchorA);
       fpPrevY=fpEffY(yNow); fpPrevRaw=yNow;
-      fpQ={bRel:fpBo-cNew,R:fpD+oldResidual,u:1};
+      fpQ={bRel:fpBo-cNew,R:fpD+oldResidual,u:fpD>0?Math.max(0,Math.min(1,(fpBo-cNew-fpBc)/fpD)):0};
       e.expand.style.height=oldResidual>0.5?(fpD+oldResidual)+"px":"";
       fpWriteRange("render"); fpApplyOuterSheet();
-      if (wasInner&&keepInnerS!=null){
+      if (wasInner&&keepInnerS!=null&&oldF<=0){
         /* 幾何真的改變才走到這裡：依新 maxS clamp 後恢復內捲模式與可視位置 */
         var cgNew=Math.min(keepCg,fpD), gNew=fpInnerGeom(cgNew);
         if (gNew.V>0&&gNew.maxS>0){
@@ -6801,8 +6843,8 @@
     if (raw===fpPrevRaw){ fpPrevY=y; return; }
     var dy=fpPrevY==null?0:y-fpPrevY;
     if (dy!==0){
-      var fBefore=fpT<=0?(fpPrevY>=fpAnchorA+fpD?1:0):Math.max(0,Math.min(1,(fpPrevY-fpAnchorA-fpD)/fpT));
-      var fAfter=fpT<=0?(y>=fpAnchorA+fpD?1:0):Math.max(0,Math.min(1,(y-fpAnchorA-fpD)/fpT));
+      var fBefore=fpFAtY(fpPrevY);
+      var fAfter=fpFAtY(y);
       if (fAfter>0||fBefore>0){
         fpFadeIntentAcc=dy>0?Math.max(0,fpFadeIntentAcc)+dy:Math.min(0,fpFadeIntentAcc)+dy;
         if (fpFadeIntentAcc>=6) fpFadeIntent=1;
@@ -6820,6 +6862,7 @@
     fpPrevY=y; fpPrevRaw=raw;
     var real=(source==="scroll"||source==="scrollend"||source==="key");
     if (real&&fpFNow()>=1){ fpFinishFadeClose("scroll"); return; }
+    fpSyncTopFade();
     fpQueueFade(fpFNow());
     fpSyncFadeUsable();
     if (fpSettleArmed&&!fpFingerDown) fpScheduleSettleCheck();
@@ -6827,7 +6870,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v447",
+    var lines=["cookbook filter gap diagnostic v448",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -6991,7 +7034,7 @@
     _fb = wrap; _fb._bar = bar; _fb._adv = adv; _fb._expand = expand;
     _fb._clip = clip; _fb._bgWindow = bgWindow; _fb._bgWrap = bgWrap; _fb._bgPlane = bgPlane; _fb._plane = plane; _fb._mask = mask; _fb._sheet = sheet; _fb._probe = probe;
     fpSheetUsable(false);
-    mask.addEventListener("scroll", function(){ fpGapSample("inner-scroll"); }, { passive: true });
+    mask.addEventListener("scroll", function(){ fpSyncTopFade(); fpGapSample("inner-scroll"); }, { passive: true });
     document.addEventListener("keydown", function(e){
       if (e.key === "Escape" && state.advOpen && state.view === "list") {
         state.advOpen = false; updateFilterBar();
@@ -7991,7 +8034,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v447</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v448</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8723,10 +8766,10 @@
       _tagSlot.appendChild(tagBar);
       var prevTagH = _tagFullH;
       _tagFullH = tagBar.offsetHeight;
-      fpSyncTagGeometry(prevTagH, _tagFullH); // v421: 標籤列 0→52 時 reserve 同步縮，面板不與列表分離
+      fpSyncTagGeometry(prevTagH, _tagFullH); // v421: 標籤列 0→44 時 reserve 同步縮，面板不與列表分離
       fpAfterContentSync(); // render 重建標籤列後還原淡出值
       _tagSlot.style.setProperty("--tag-h", _tagFullH + "px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", _tagFullH + "px");
-    } else { var prevTagH0 = _tagFullH; _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); fpSyncTagGeometry(prevTagH0, 0); fpAfterContentSync(); } // v421: 清除後標籤列 52→0，背景高同步更新不延伸
+    } else { var prevTagH0 = _tagFullH; _tagFullH = 0; _tagSlot.style.setProperty("--tag-h", "0px"); if (_toolsInner) _toolsInner.style.setProperty("--tag-h", "0px"); fpSyncTagGeometry(prevTagH0, 0); fpAfterContentSync(); } // v421: 清除後標籤列 44→0，背景高同步更新不延伸
 
     var list = filtered();
     /* 結果先在 detached fragment 建好，再一次換入常駐 results 容器：
