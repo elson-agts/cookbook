@@ -463,7 +463,10 @@
     background:transparent;border-bottom:1px solid transparent;overflow:hidden;pointer-events:auto}
   body:not(.fp-open) .fb-plane{pointer-events:none}
   body.fp-open .fb-plane{animation:fp-move linear both;animation-timeline:scroll(root block);
-    animation-range:var(--a,0px) var(--a-end,1px)}
+    animation-range:var(--a,0px) var(--a-end,1px);border-bottom-color:var(--line)}
+  /* v450：開啟期間底線改由 plane 承擔，與內容同一 SDA carrier；
+     bg blur layer 只保留背景，closed/reserve 才由 bg 顯示底線。 */
+  body.fp-open .fb-bg-plane{border-bottom-color:transparent}
   @keyframes fp-move{from{transform:translateY(0)}to{transform:translateY(calc(-1 * var(--fp-d,0px)))}}
   .fb-content-mask{position:absolute;left:0;right:0;top:0;height:var(--fp-panel-h,265px);overflow:hidden;touch-action:pan-y}
   .fb-content-mask.inner{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
@@ -6168,6 +6171,7 @@
   var _fp = { phase:"closed", pendingOpen:false, gapRing:[], gapSeq:0 };
   var fpSEARCH=70, fpT=52, fpBc=122, fpF=265, fpD=213, fpBo=335, fpCap=350, fpN=0;
   var fpFadeDist=58, fpTopFadePx=24, fpTopFadeShown=-1;
+  var fpSdaFade=!!(window.CSS&&CSS.supports&&CSS.supports("animation-timeline: scroll()"));
   var fpS=0, fpMaxY=0, fpAnchorA=null, fpMinEff=null, fpPrevY=null, fpPrevRaw=null;
   var fpQ={bRel:fpBc,R:0,u:0}, fpQAnim=null, fpQGen=0, fpRecycleTimer=0;
   var fpFDisplay=null, fpSettleAnim=null, fpSettleGen=0, fpSettleTimer=0, fpSettleArmed=false;
@@ -6276,20 +6280,33 @@
     fpMaxY=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);
     return {S:fpS,maxY:fpMaxY};
   }
-  function fpWriteRange(why){
+  function fpWriteRange(why,skipAnchorVar,epsilon){
     if (!_toolsEl || fpAnchorA==null) return;
-    _toolsEl.style.setProperty("--a",fpAnchorA+"px");
-    _toolsEl.style.setProperty("--a-end",(fpAnchorA+Math.max(1,fpD))+"px");
-    _toolsEl.style.setProperty("--sa",fpAnchorA+"px");
-    _toolsEl.style.setProperty("--sa-end",(fpAnchorA+Math.max(1,-fpInnerK))+"px");
+    var a=fpAnchorA+(epsilon||0);
+    _toolsEl.style.setProperty("--a",a+"px");
+    _toolsEl.style.setProperty("--a-end",(a+Math.max(1,fpD))+"px");
+    _toolsEl.style.setProperty("--sa",a+"px");
+    _toolsEl.style.setProperty("--sa-end",(a+Math.max(1,-fpInnerK))+"px");
     /* v449 淡化 SDA 範圍：與 fpFAtY 同公式，標籤／sheet 淡化與
        plane／bg 收合共用 scroll timeline，不經 JS rAF。 */
-    _toolsEl.style.setProperty("--fa",(fpAnchorA+fpFadeStart())+"px");
-    _toolsEl.style.setProperty("--fa-end",(fpAnchorA+fpFadeStart()+fpFadeDist)+"px");
-    /* 結果區最低高度需含 anchor：在頁面中段開啟／篩到少數結果時，
-       maxY 仍要 >= anchor+D 才捲得完收合行程。 */
-    document.documentElement.style.setProperty("--fp-anchor",Math.max(0,fpAnchorA)+"px");
+    _toolsEl.style.setProperty("--fa",(a+fpFadeStart())+"px");
+    _toolsEl.style.setProperty("--fa-end",(a+fpFadeStart()+fpFadeDist)+"px");
+    if (!skipAnchorVar){
+      /* 結果區最低高度需含 anchor：在頁面中段開啟／篩到少數結果時，
+         maxY 仍要 >= anchor+D 才捲得完收合行程。settle 逐幀移動
+         anchor 時不寫此變數，避免逐幀改結果區 min-height。 */
+      document.documentElement.style.setProperty("--fp-anchor",Math.max(0,fpAnchorA)+"px");
+    }
     fpDiag("range",{why:why||""});
+  }
+  /* v450：文件高度或 q handoff 後，Safari 可能未即時重算 SDA range。
+     先以 +0.01px 寫入迫使 range 失效，下一幀寫回精確值；幾何差可忽略。 */
+  function fpWakeRange(why){
+    if (_fp.phase!=="open"||fpAnchorA==null) return;
+    fpWriteRange((why||"wake")+"-epsilon",true,0.01);
+    requestAnimationFrame(function(){
+      if (_fp.phase==="open"&&fpAnchorA!=null&&!fpSettleAnim) fpWriteRange((why||"wake")+"-exact");
+    });
   }
   /* 篩選按鈕單一 invariant：.on = 有已選條件或面板開啟；badge = 已選數。
      所有開關路徑（按鈕／捲動關閉／settle／Esc／離頁 dispose／寬度變更／
@@ -6349,6 +6366,7 @@
   }
   function fpQueueFade(f){
     if (_fp.phase!=="open"||fpQAnim||fpSettleAnim) return;
+    if (fpSdaFade){ fpSyncFadeUsable(); fpSyncTopFade(); return; }
     if (fpFadeJsF===null&&f<=0) return;
     if (fpFadeJsF!==null&&Math.abs(f-fpFadeJsF)<0.0005) return;
     if (fpFadeRaf) return;
@@ -6364,7 +6382,11 @@
   function fpClearFadeInline(){
     var e=fpEls(); if (!e) return;
     if (fpSettleAnim&&fpFDisplay!=null){ fpWriteFade(fpFDisplay); fpSyncFadeUsable(); return; }
-    if (_fp.phase==="open"&&!fpQAnim){
+    if (_fp.phase==="open"&&!fpQAnim&&fpSdaFade){
+      e.sheet.style.opacity="";
+      if (e.tags){ e.tags.style.opacity=""; e.tags.style.transform=""; }
+      fpFadeJsF=null; fpSyncTopFade();
+    } else if (_fp.phase==="open"&&!fpQAnim){
       var f=fpFNow();
       if (fpFadeJsF===null||Math.abs(f-fpFadeJsF)>=0.0005) fpWriteFade(f);
     } else {
@@ -6564,17 +6586,11 @@
   }
   function fpCancelSettle(reanchor){
     clearTimeout(fpSettleTimer); fpSettleTimer=0;
-    if (fpSettleAnim&&reanchor&&_fp.phase==="open"&&fpFDisplay!=null){
-      fpAnchorA=fpEffY(window.scrollY)-fpFadeStart()-fpFDisplay*fpFadeDist;
-      fpMinEff=fpAnchorA; fpPrevY=fpEffY(window.scrollY); fpPrevRaw=window.scrollY;
-      fpWriteRange("settle-cancel");
-      fpClearSettleInline(); fpApplyOuterSheet();
-    } else if (fpSettleAnim){
-      fpClearSettleInline();
-    }
-    fpSettleGen++; fpSettleAnim=null; fpSettleY=null;
-    if (fpFDisplay!=null) fpClearFadeInline();
-    if (_fp.phase==="open") fpSyncFadeUsable();
+    /* v450：settle 逐幀移動 anchor，取消當下 anchor 已代表目前
+       視覺 f；保留 anchor 即可，不停用／重啟 SDA，也不做 inline 交接。 */
+    fpSettleGen++; fpSettleAnim=null; fpSettleY=null; fpFDisplay=null;
+    document.body.classList.remove("fp-settling");
+    if (_fp.phase==="open"){ fpWriteRange("settle-cancel"); fpSyncFadeUsable(); fpSyncTopFade(); }
   }
   function fpStartSettle(){
     if (_fp.phase!=="open"||fpQAnim||fpSettleAnim||fpFingerDown||!fpSettleArmed) return false;
@@ -6587,20 +6603,26 @@
     if (reducedMotion.matches) dur=1;
     var gen=++fpSettleGen, start=null;
     fpSettleAnim={gen:gen,target:target}; fpSettleY=window.scrollY;
-    document.body.classList.add("fp-settling");
-    fpRenderFade(from);
+    /* v450：不加 fp-settling、不停用 SDA。逐幀移動 anchor/range，
+       plane／bg／sheet／tags 始終由同一 scroll timeline 決定，避免
+       交界反向放手時 animation detach/attach 閃回全版面面板。 */
+    fpFDisplay=from;
     var step=function(now){
       if (gen!==fpSettleGen||!fpSettleAnim) return;
       if (start===null) start=now;
       var pr=Math.min(1,(now-start)/dur), e2=1-Math.pow(1-pr,3);
-      fpRenderFade(from+(target-from)*e2);
+      var f=from+(target-from)*e2;
+      fpFDisplay=f;
+      fpAnchorA=fpEffY(window.scrollY)-fpFadeStart()-f*fpFadeDist;
+      fpMinEff=Math.min(fpEffY(window.scrollY),fpAnchorA);
+      fpWriteRange("settle-range",true);
+      fpSyncFadeUsable(); fpSyncTopFade();
       if (pr<1){ requestAnimationFrame(step); return; }
-      fpSettleAnim=null; fpSettleY=null;
+      fpSettleAnim=null; fpSettleY=null; fpFDisplay=null;
       if (target===1){ fpFinishFadeClose("settle"); return; }
-      fpAnchorA=fpEffY(window.scrollY)-fpFadeStart(); fpMinEff=fpAnchorA;
       fpFadeIntent=null; fpFadeIntentAcc=0;
       fpWriteRange("settle-restore");
-      fpClearSettleInline(); fpApplyOuterSheet();
+      fpApplyOuterSheet();
       fpClearFadeInline(); fpSyncFadeUsable(); fpSchedulePrearm();
     };
     requestAnimationFrame(step);
@@ -6677,6 +6699,7 @@
     fpClearQInline();
     if (o>0.5) e.expand.style.height=(fpD+o)+"px";
     fpSyncOpenUi(true); fpUsableKey=""; fpSyncFadeUsable(); fpSchedulePrearm();
+    fpWakeRange("q-open-handoff");
     fpDiag("q-open-done",{residual:Math.round(o)});
   }
   function fpFinishQClose(){
@@ -6830,6 +6853,7 @@
     /* render 會重建 tags 節點：新節點沒有 inline opacity，必須重寫目前
        q/f 值；全開/全關另有 CSS 基底承接 handoff 清空 inline 的當幀。 */
     if (_fp.phase==="q-opening"||_fp.phase==="q-closing") fpApplyQ();
+    else if (_fp.phase==="open"&&fpSdaFade){ fpClearFadeInline(); fpSyncFadeUsable(); }
     else if (_fp.phase==="open") fpWriteFade(fpFDisplay==null?fpFNow():fpFDisplay);
     else { e.sheet.style.opacity="0"; if (e.tags){ e.tags.style.opacity="1"; e.tags.style.transform=""; } fpSyncTopFade(); }
     /* 幾何是否改變只看實際量測值（F/T/N/SEARCH/cap），不看內容長度：
@@ -6948,7 +6972,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v449",
+    var lines=["cookbook filter gap diagnostic v450",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -8112,7 +8136,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v449</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v450</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8919,6 +8943,9 @@
     _listResultsEl.replaceChildren(resultsFrag);
     if (keepListY!=null&&Math.abs(window.scrollY-keepListY)>0.5) window.scrollTo(0,keepListY);
     fpRestoreInnerAfterRender(keepInnerRender);
+    /* v450：結果換入後文件高度才確定。此時刷新 maxY 並喚醒 SDA
+       range，修清除篩選後列表變長、面板捲動時不縮短的問題。 */
+    if (_fp.phase==="open"&&fpAnchorA!=null){ fpRefreshBounds(); fpWakeRange("render-results"); }
     restoreFilterScroll(keepFilterScroll);
     if (keepToolsFocus && keepToolsFocus.el.isConnected && document.activeElement !== keepToolsFocus.el) {
       try { keepToolsFocus.el.focus({preventScroll:true});
