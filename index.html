@@ -316,8 +316,9 @@
   .card-icon-btn{appearance:none;border:0;background:transparent;color:var(--muted);width:34px;height:34px;min-height:34px;padding:0;border-radius:50%;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .card-icon-btn svg{width:19px;height:19px;flex:none}
   .card-icon-btn:active{opacity:.65}
-  .card-menu-btn{appearance:none;border:0;background:transparent;color:var(--ink);min-height:34px;padding:3px 2px 3px 6px;margin-left:auto;border-radius:999px;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .card-menu-btn{appearance:none;border:0;background:transparent;color:var(--accent);font-weight:650;min-height:34px;padding:3px 2px 3px 6px;margin-left:auto;border-radius:999px;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   .card-menu-btn svg{width:16px;height:16px;flex:none}
+  .card-menu-btn.in-menu span{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
   .card-menu-btn:active{opacity:.65}
   .hero{width:100%;max-height:300px;object-fit:cover;border-radius:16px;margin:10px 0 4px}
   .source-box{background:var(--chip);border-radius:12px;padding:10px 14px;margin:12px 0;font-size:14px}
@@ -3928,7 +3929,7 @@
     var inMenu = loadMenu().indexOf(r.id) !== -1;
     var menuLabel = inMenu ? (r.archived ? "移出菜單" : "已在菜單") : "加入菜單";
     var menuIcon = inMenu ? (r.archived ? MINUS_ICON : CHECK_ICON) : PLUS_ICON;
-    var menuBtn = $('<button type="button" class="card-menu-btn" aria-pressed="' + inMenu + '" aria-label="' + menuLabel + '">'
+    var menuBtn = $('<button type="button" class="card-menu-btn' + (inMenu ? " in-menu" : "") + '" aria-pressed="' + inMenu + '" aria-label="' + menuLabel + '">'
       + menuIcon + "<span>" + menuLabel + "</span></button>");
     menuBtn.addEventListener("click", function(e){
       e.stopPropagation();
@@ -6972,7 +6973,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v450",
+    var lines=["cookbook filter gap diagnostic v452",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -8136,7 +8137,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v450</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v452</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
