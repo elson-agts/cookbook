@@ -2,7 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- viewport 直接鎖縮放（Yeh 2027-01-02 裁決）：本站不需雙指縮放，也避免 Picker iframe 小字級輸入框觸發 iOS 自動放大 -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script>if("scrollRestoration" in history)history.scrollRestoration="manual";</script>
 <title>我的食譜</title>
 <meta name="description" content="個人食譜蒐集，資料來自 Google Sheets">
@@ -5991,22 +5992,6 @@
   // Picker iframe 插入／取得焦點時，iOS 可能把背景頁捲到底。開啟前記下位置，
   // 開啟期間與關閉後短時間內把背景頁拉回原位；不鎖捲動（不用 overflow:hidden）。
   var pickerScrollY = null, pickerScrollReleaseTimer = null;
-  // Picker 搜尋框在 Google 的 iframe 裡、字級小於 16px，iOS 聚焦會自動放大整個頁面，
-  // 選完還要手動縮小。開啟期間暫時鎖 maximum-scale=1，關閉後還原 viewport，
-  // 不影響平常的雙指縮放（開 Picker 前若已放大，會先回到 1 倍）。
-  var pickerViewportOriginal = null;
-  function beginPickerViewportGuard(){
-    var meta = document.querySelector('meta[name="viewport"]');
-    if (!meta || pickerViewportOriginal !== null) return;
-    pickerViewportOriginal = meta.getAttribute("content") || "";
-    meta.setAttribute("content", pickerViewportOriginal + ", maximum-scale=1, user-scalable=no");
-  }
-  function endPickerViewportGuard(){
-    var meta = document.querySelector('meta[name="viewport"]');
-    if (!meta || pickerViewportOriginal === null) return;
-    meta.setAttribute("content", pickerViewportOriginal);
-    pickerViewportOriginal = null;
-  }
   function restorePickerScroll(){
     if (pickerScrollY === null) return;
     if (Math.abs((window.scrollY || 0) - pickerScrollY) > 1) window.scrollTo(0, pickerScrollY);
@@ -6027,7 +6012,6 @@
       window.removeEventListener("scroll", restorePickerScroll);
       pickerScrollY = null;
       pickerScrollReleaseTimer = null;
-      endPickerViewportGuard();
     }, delay || 800);
   }
   function openPicker(){
@@ -6037,7 +6021,6 @@
     var t = token();
     if (!t) { state.view = "login"; render(); return; }
     beginPickerScrollGuard();
-    beginPickerViewportGuard();
     loadPicker(function(){
       var view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS)
         .setMimeTypes("application/vnd.google-apps.spreadsheet")
@@ -8157,7 +8140,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v454</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v455</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
