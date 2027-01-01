@@ -422,9 +422,19 @@
      共用 68% blur 背景 bg-window/bg-wrap/bg-plane，q 期間 wrapper neutral、
      child 與 plane 同源 inline 位移；刪除 sticky 雙 inset、plane surface
      clip-path、body 背景交接。搜尋／標籤／plane 透明，唯一底線在 bg-plane。 */
-  .tag-slot{position:relative;z-index:3;pointer-events:auto;overflow:visible;margin:0 -16px;height:var(--tag-h,44px)}
-  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0;opacity:1}
+  /* v449：標籤槽只佔幾何、不攔點擊。v448「來源」標題上緣與標籤上緣
+     對齊後，槽身正好蓋住「平台／頻道」切換；點擊只交給標籤列本身。 */
+  .tag-slot{position:relative;z-index:3;pointer-events:none;overflow:visible;margin:0 -16px;height:var(--tag-h,44px)}
+  .tag-slot>.tags{position:absolute;left:0;right:0;bottom:0;opacity:1;pointer-events:auto}
   body.fp-open .tag-slot>.tags{opacity:0;pointer-events:none}
+  /* v449：捲動淡化改與 plane／bg 同一條 scroll timeline（--fa..--fa-end），
+     不再由 JS rAF 追趕捲動位置，標籤位移與面板下緣同幀。q 按鈕開關與
+     settle 半淡補完由 JS 同步寫入，期間停用 SDA 避免兩套進度打架。 */
+  body.fp-open:not(.q-phase):not(.fp-settling) .tag-slot>.tags{
+    animation:fp-tag-fade linear both;animation-timeline:scroll(root block);
+    animation-range:var(--fa,0px) var(--fa-end,58px)}
+  @keyframes fp-tag-fade{from{opacity:0;transform:translateY(58px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes fp-sheet-fade{from{opacity:1}to{opacity:0}}
   .fb-expand{position:relative;z-index:2;height:0;pointer-events:none;overflow-anchor:none}
   body.fp-open .fb-expand{height:var(--fp-d,0px)}
   .fb-bg-window{position:absolute;left:0;right:0;top:0;z-index:0;overflow:clip;pointer-events:none;
@@ -460,10 +470,16 @@
   .fb-content-mask.inner::-webkit-scrollbar{display:none}
   .fb-sheet{margin:0;padding:0 16px 10px;background:transparent;will-change:transform;opacity:0}
   body.fp-open .fb-sheet{opacity:1}
-  body.fp-open .fb-sheet.sheet-sda{animation:fp-sheet-move linear both;animation-timeline:scroll(root block);
-    animation-range:var(--sa,0px) var(--sa-end,1px)}
+  body.fp-open:not(.q-phase):not(.fp-settling) .fb-sheet{
+    animation:fp-sheet-fade linear both;animation-timeline:scroll(root block);
+    animation-range:var(--fa,0px) var(--fa-end,58px)}
+  body.fp-open:not(.q-phase):not(.fp-settling) .fb-sheet.sheet-sda{
+    animation:fp-sheet-move linear both,fp-sheet-fade linear both;
+    animation-timeline:scroll(root block),scroll(root block);
+    animation-range:var(--sa,0px) var(--sa-end,1px),var(--fa,0px) var(--fa-end,58px)}
   @keyframes fp-sheet-move{from{transform:translateY(0)}to{transform:translateY(var(--fp-sheet-t-end,0px))}}
   body.q-phase .fb-plane,body.q-phase .fb-sheet.sheet-sda{animation:none}
+  body.fp-settling .fb-plane,body.fp-settling .fb-bg-wrap{animation:none}
   body.q-phase .fb-bg-wrap{animation:none;transform:translateY(0)}
   /* probe 只量 cap 高：必須錨在文件頂，否則 absolute 無 top 以 static
      position 落在 body 尾端、把 scrollHeight 撐高一個 cap，短清單／零結果
@@ -514,6 +530,17 @@
   .clear-cond-btn:active{opacity:.7}
   @media (prefers-reduced-motion: reduce){.fb-expand,.tag-slot,.list-tools-inner{transition:none}}
   .list-tools{position:sticky;top:var(--header-h,61px);z-index:9;margin:-14px -16px 0}
+  /* v449：面板開啟／reserve 待回收時工具列整層在結果之上（舊
+     .panel-open class 從未掛上，z35 規則一直沒生效），避免 iOS 把
+     捲到面板下方的數量列合成到面板內容上方造成破圖。 */
+  body.fp-open .list-tools,body.fp-reserve .list-tools{z-index:35;isolation:isolate}
+  /* v449：篩選後只剩少數結果時，文件高度不足以捲完面板收合行程，
+     往上捲只剩 Safari 工具列收放／overscroll，面板與結果不同步破圖。
+     面板開啟與 reserve 待回收期間給結果區最低高度，保證有真實捲動
+     行程可把面板捲到關閉；回收 reserve 時一併移除，不留空白頁尾。 */
+  body.fp-open .list-results,body.fp-reserve .list-results{
+    min-height:calc(100vh + var(--fp-anchor,0px) - var(--header-h,61px) - var(--fp-search-zone,70px) - var(--fp-tag-zone,52px) - 120px);
+    min-height:calc(100lvh + var(--fp-anchor,0px) - var(--header-h,61px) - var(--fp-search-zone,70px) - var(--fp-tag-zone,52px) - 120px)}
   /* 搜尋工具列與篩選面板同一半透明模糊（v391）：整條工具列一層
      --bg 68%＋blur，搜尋列、面板間隙、面板透出程度一致；
      搜尋框與按鈕本身維持 --card 實色，文字可讀。 */
@@ -6208,7 +6235,11 @@
       var sheetT=fpInnerK<0?Math.min(cEq,-fpInnerK):-fpInnerK;
       shown=cEq-sheetT-6;
     } else if (_fp.phase==="open"){
-      shown=fpInnerMode?e.mask.scrollTop-6:fpCNow()+fpInnerK-6;
+      /* settle 補完期間捲動位置不變，改以 settle 進度推 c，上緣漸層
+         與 plane／標籤同一進度，不停在放手當下。 */
+      var cNow=fpSettleAnim&&fpFDisplay!=null
+        ? Math.min(fpD,fpFadeStart()+fpFDisplay*fpFadeDist) : fpCNow();
+      shown=fpInnerMode?e.mask.scrollTop-6:cNow+fpInnerK-6;
     }
     shown=Math.max(0,Math.min(fpTopFadePx,shown));
     if (Math.abs(shown-fpTopFadeShown)<0.01) return;
@@ -6251,6 +6282,13 @@
     _toolsEl.style.setProperty("--a-end",(fpAnchorA+Math.max(1,fpD))+"px");
     _toolsEl.style.setProperty("--sa",fpAnchorA+"px");
     _toolsEl.style.setProperty("--sa-end",(fpAnchorA+Math.max(1,-fpInnerK))+"px");
+    /* v449 淡化 SDA 範圍：與 fpFAtY 同公式，標籤／sheet 淡化與
+       plane／bg 收合共用 scroll timeline，不經 JS rAF。 */
+    _toolsEl.style.setProperty("--fa",(fpAnchorA+fpFadeStart())+"px");
+    _toolsEl.style.setProperty("--fa-end",(fpAnchorA+fpFadeStart()+fpFadeDist)+"px");
+    /* 結果區最低高度需含 anchor：在頁面中段開啟／篩到少數結果時，
+       maxY 仍要 >= anchor+D 才捲得完收合行程。 */
+    document.documentElement.style.setProperty("--fp-anchor",Math.max(0,fpAnchorA)+"px");
     fpDiag("range",{why:why||""});
   }
   /* 篩選按鈕單一 invariant：.on = 有已選條件或面板開啟；badge = 已選數。
@@ -6281,8 +6319,33 @@
       /* 標籤列下緣與面板下緣同步：f=0 時下移 58px，f=1 時回到定位。 */
       e.tags.style.transform="translateY("+((1-f)*fpFadeDist).toFixed(2)+"px)";
     }
+    if (fpSettleAnim){
+      /* v449 settle：plane／bg／sheet 內容與標籤共用同一 f 逐幀寫入。
+         原本只動標籤與 opacity，plane／bg 的 SDA 停在放手位置、
+         最後一幀才跳到定位（阿點複核 v448）。c 上限 fpD 與捲動
+         SDA 終點一致，短面板不 overshoot。 */
+      var cEq=Math.min(fpD,fpFadeStart()+f*fpFadeDist);
+      e.plane.style.transform="translateY("+(-cEq).toFixed(2)+"px)";
+      e.bgPlane.style.transform="translateY("+(-cEq).toFixed(2)+"px)";
+      e.sheet.style.transform="translateY("+
+        ((fpInnerK<0?Math.min(cEq,-fpInnerK):-fpInnerK)).toFixed(2)+"px)";
+    }
     fpFadeJsF=f;
     fpSyncTopFade();
+  }
+  /* settle 結束／取消：移除 fp-settling 讓 SDA 接手前，先清掉 JS
+     寫入的 plane／bg／sheet transform 與淡化 inline，同一幀交接
+     不跳變。呼叫端須先把 anchor／range 更新到與當下 f 一致。 */
+  function fpClearSettleInline(){
+    var e=fpEls();
+    document.body.classList.remove("fp-settling");
+    if (!e) return;
+    e.plane.style.transform="";
+    e.bgPlane.style.removeProperty("transform");
+    e.sheet.style.transform="";
+    e.sheet.style.opacity="";
+    if (e.tags){ e.tags.style.opacity=""; e.tags.style.transform=""; }
+    fpFadeJsF=null;
   }
   function fpQueueFade(f){
     if (_fp.phase!=="open"||fpQAnim||fpSettleAnim) return;
@@ -6300,6 +6363,7 @@
   function fpRenderFade(f){ fpFDisplay=f; fpWriteFade(f); fpSyncFadeUsable(); }
   function fpClearFadeInline(){
     var e=fpEls(); if (!e) return;
+    if (fpSettleAnim&&fpFDisplay!=null){ fpWriteFade(fpFDisplay); fpSyncFadeUsable(); return; }
     if (_fp.phase==="open"&&!fpQAnim){
       var f=fpFNow();
       if (fpFadeJsF===null||Math.abs(f-fpFadeJsF)>=0.0005) fpWriteFade(f);
@@ -6313,9 +6377,13 @@
   function fpReservePending(){ return _fp.phase==="closed"&&fpQ.R>0.5; }
   function fpArmReservePending(){
     fpPendingGen++; fpPendingPrevY=window.scrollY;
+    document.body.classList.add("fp-reserve"); /* 結果區最低高度延續到回收 */
     fpDiag("reserve-pending",{R:Math.round(fpQ.R)});
   }
-  function fpClearReservePending(){ fpPendingGen++; fpPendingPrevY=null; }
+  function fpClearReservePending(){
+    fpPendingGen++; fpPendingPrevY=null;
+    document.body.classList.remove("fp-reserve");
+  }
   function fpScrollStable(){ return !fpFingerDown&&performance.now()-fpLastScrollAt>=140; }
   function fpRecyclePlan(o,y){
     if (o<=0.5) return {amt:0,terminal:0};
@@ -6478,6 +6546,7 @@
     var Rcur=e.expand.getBoundingClientRect().height;
     if (Rcur<=0.5) Rcur=fpQ.R>0.5?fpQ.R:fpD;
     var focusInSheet=e.sheet.contains(document.activeElement);
+    fpClearSettleInline();
     fpResetInner();
     _fp.phase="closed"; fpFadeResidual=true; fpFadeCloseCount++;
     fpQ={bRel:fpBc,R:Rcur,u:0};
@@ -6498,7 +6567,10 @@
     if (fpSettleAnim&&reanchor&&_fp.phase==="open"&&fpFDisplay!=null){
       fpAnchorA=fpEffY(window.scrollY)-fpFadeStart()-fpFDisplay*fpFadeDist;
       fpMinEff=fpAnchorA; fpPrevY=fpEffY(window.scrollY); fpPrevRaw=window.scrollY;
-      fpWriteRange("settle-cancel"); fpApplyOuterSheet();
+      fpWriteRange("settle-cancel");
+      fpClearSettleInline(); fpApplyOuterSheet();
+    } else if (fpSettleAnim){
+      fpClearSettleInline();
     }
     fpSettleGen++; fpSettleAnim=null; fpSettleY=null;
     if (fpFDisplay!=null) fpClearFadeInline();
@@ -6515,6 +6587,7 @@
     if (reducedMotion.matches) dur=1;
     var gen=++fpSettleGen, start=null;
     fpSettleAnim={gen:gen,target:target}; fpSettleY=window.scrollY;
+    document.body.classList.add("fp-settling");
     fpRenderFade(from);
     var step=function(now){
       if (gen!==fpSettleGen||!fpSettleAnim) return;
@@ -6526,7 +6599,8 @@
       if (target===1){ fpFinishFadeClose("settle"); return; }
       fpAnchorA=fpEffY(window.scrollY)-fpFadeStart(); fpMinEff=fpAnchorA;
       fpFadeIntent=null; fpFadeIntentAcc=0;
-      fpWriteRange("settle-restore"); fpApplyOuterSheet();
+      fpWriteRange("settle-restore");
+      fpClearSettleInline(); fpApplyOuterSheet();
       fpClearFadeInline(); fpSyncFadeUsable(); fpSchedulePrearm();
     };
     requestAnimationFrame(step);
@@ -6659,7 +6733,11 @@
   function fpStartQ(target){
     var e=fpEls(); if (!e) return;
     clearTimeout(fpPrearmTimer);
+    var settleC=null;
     if (_fp.phase==="open"&&target===0){
+      /* settle 補完中按按鈕關閉：自 settle 當下進度接續，不跳回捲動位置 */
+      if (fpSettleAnim&&fpFDisplay!=null)
+        settleC=Math.min(fpD,fpFadeStart()+fpFDisplay*fpFadeDist);
       fpCancelSettle(false); fpSettleArmed=false; fpFadeIntent=null; fpFadeIntentAcc=0;
     }
     if (reducedMotion.matches){ fpSetOpenInstant(!!target); return; }
@@ -6672,7 +6750,7 @@
       from={bRel:fpBc,R:fpQ.R,u:0}; fpQ={bRel:fpBc,R:fpQ.R,u:0};
     } else if (target===0&&_fp.phase==="open"){
       if (fpInnerMode) fpExitInner(fpCNow(),"q-close");
-      var c=Math.max(0,Math.min(fpD,fpEffY(window.scrollY)-fpAnchorA));
+      var c=settleC!=null?settleC:Math.max(0,Math.min(fpD,fpEffY(window.scrollY)-fpAnchorA));
       from={bRel:fpBo-c,R:fpQ.R,u:fpD>0?Math.max(0,Math.min(1,(fpBo-c-fpBc)/fpD)):0};
       fpQ={bRel:fpBo-c,R:fpQ.R,u:from.u};
     }
@@ -6731,7 +6809,7 @@
     _fp.phase="closed"; _fp.pendingOpen=false; fpFadeResidual=false;
     fpQ={bRel:fpBc,R:0,u:0}; fpAnchorA=null; fpMinEff=null; fpPrevY=null; fpPrevRaw=null;
     fpFadeIntent=null; fpFadeIntentAcc=0; fpSettleArmed=false;
-    document.body.classList.remove("fp-open","q-phase");
+    document.body.classList.remove("fp-open","q-phase","fp-settling");
     if (e){
       fpClearQInline();
       e.expand.style.height="0px";
@@ -6870,7 +6948,7 @@
   }
   function fpGapSample(){ fpDiag("gap-sample",{Bc:fpBc,Bo:fpBo,D:fpD,F:fpF,T:fpT}); }
   function fpGapDiagText(){
-    var lines=["cookbook filter gap diagnostic v448",
+    var lines=["cookbook filter gap diagnostic v449",
       "phase="+_fp.phase+" SEARCH="+fpSEARCH+" T="+fpT+" F="+fpF+" D="+fpD+" Bc="+fpBc+" Bo="+fpBo,
       "S="+Math.round(fpS)+" A="+(fpAnchorA==null?"-":Math.round(fpAnchorA))+
       " y="+Math.round(window.scrollY)+" R="+Math.round(fpQ.R)+" innerK="+Math.round(fpInnerK)];
@@ -8034,7 +8112,7 @@
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v448</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v449</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8836,6 +8914,7 @@
       resultsFrag.appendChild(moreBtn);
     }
     if (!_listResultsEl) _listResultsEl = document.createElement("div");
+    _listResultsEl.className = "list-results";
     if (_listResultsEl.parentNode !== app) app.appendChild(_listResultsEl);
     _listResultsEl.replaceChildren(resultsFrag);
     if (keepListY!=null&&Math.abs(window.scrollY-keepListY)>0.5) window.scrollTo(0,keepListY);
