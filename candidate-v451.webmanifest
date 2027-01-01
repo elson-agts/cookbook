@@ -1,0 +1,20 @@
+{
+  "background_color": "#fffaf3",
+  "description": "Cookbook v451 候選版：獨立資料空間與唯讀，用來驗證進階篩選修正",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": "./candidate-v451.html",
+  "lang": "zh-Hant",
+  "name": "我的食譜（v451 候選版）",
+  "scope": "./candidate-v451.html",
+  "short_name": "食譜 v451",
+  "start_url": "./candidate-v451.html",
+  "theme_color": "#b34724"
+}
