@@ -738,6 +738,23 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     if (!DATA_VIEWS[view] || canAccessData()) return null;
     return token() ? "settings" : "login";
   }
+  /* 待前往的深連結目標存同分頁 sessionStorage：網址回 root 後重新整理
+     （含 SW 更新自動重載）仍能還原；只存 route 本身，不存憑證或資料。
+     成功前往或使用者明確改去其他資料頁時清除。 */
+  function setPendingRoute(r){
+    _pendingRoute = r || null;
+    try {
+      if (r) sessionStorage.setItem("recipeApp.pendingRoute", JSON.stringify(r));
+      else sessionStorage.removeItem("recipeApp.pendingRoute");
+    } catch(e){}
+  }
+  function restorePendingRoute(){
+    try {
+      var r = JSON.parse(sessionStorage.getItem("recipeApp.pendingRoute") || "null");
+      if (r && DATA_VIEWS[r.view] && r.view !== "list") return r;
+    } catch(e){}
+    return null;
+  }
   function routeTitle(){
     var labels = { menu:"菜單", history:"已存菜單", archived:"封存", random:"隨機推薦", inbox:"訊息中心", settings:"設定", about:"關於", help:"協助", login:"登入" };
     if (state.view === "detail" || (state.view === "comments" && state.commentTargetType === "recipe")) {
@@ -763,9 +780,10 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
   function syncRoute(){
     document.title = routeTitle();
     if (!_routeReady || _applyingRoute) return;
-    if (_pendingRoute) {
+    if (_pendingRoute && (state.view === "login" || state.view === "settings")) {
       // 深連結等登入／選表完成：目標先記住，網址暫時回到 root（或設定頁），
       // 不露出 #/login，也不讓返回鍵回到被擋的頁面；完成後 applyRoute 再前往目標。
+      // 等待期間去 help/about 等公開頁照常同步路由，pending 保留。
       var waitRoute = state.view === "settings" ? "#/settings" : "#/";
       if (location.hash !== waitRoute) { try { history.replaceState(routeHistoryState(waitRoute, 0), "", waitRoute); } catch(e){} }
       return;
@@ -806,10 +824,11 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     var newDepth = typeof st.depth === "number" ? st.depth : _routeDepth;
     var forward = newDepth > _routeDepth;
     _routeDepth = newDepth;
-    _pendingRoute = null;
     var blocked = r ? guardView(r.view) : null;
+    if (!blocked && r && DATA_VIEWS[r.view]) setPendingRoute(null); // 已能進資料頁：舊目標作廢
     if (blocked) {
-      if (r.view !== "list") _pendingRoute = r; // 深連結記住目標，登入選表後前往
+      if (r.view !== "list") setPendingRoute(r); // 深連結記住目標，登入選表後前往
+      else setPendingRoute(null);
       state.view = blocked; state.error = "";
       if (blocked === "settings") state.needsPick = true;
       _applyingRoute = true; _navBack = true;
@@ -2023,7 +2042,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       if (state.filters.platform && !state.recipes.some(function(r){ return platformOf(r) === state.filters.platform; })) {
         state.filters.platform = ""; state.filters.channel = ""; state.platformExplicit = false;
       }
-      if (_pendingRoute) { var pr = _pendingRoute; _pendingRoute = null; applyRoute(pr); }
+      if (_pendingRoute) { var pr = _pendingRoute; setPendingRoute(null); applyRoute(pr); }
       else if (state.view === "login") state.view = "list";
       render();
       notifyNewRecipes(id, beforeKnownIds, state.recipes, cacheOwner);
@@ -8275,7 +8294,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v458</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v459</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -9134,15 +9153,25 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
   var _bootCacheOwner = token() ? locallyVerifiedTokenIdentity() : sessionIdentity;
   var _hasCache = _bootCacheOwner ? loadCache(_bootCacheOwner) : false; // token 指紋與本機已驗證 session 相符才顯示快取；新 token 未驗證不猜 owner
   var _initialRoute = parseRoute(location.hash);
-  if (_initialRoute && (_hasCache || (token() && sheetId()) || _initialRoute.view === "login" || _initialRoute.view === "help" || _initialRoute.view === "about")) {
-    applyRoute(_initialRoute); // 重新整理／分享連結：停在指定頁（資料未到時詳細／留言頁先顯示載入中）
+  var _bootBlocked = _initialRoute ? guardView(_initialRoute.view) : null; // boot 與 hashchange 共用同一守衛
+  if (_initialRoute && !_bootBlocked) {
+    applyRoute(_initialRoute); // 重新整理／分享連結：停在指定頁（help/about/settings 不擋）
+    if (DATA_VIEWS[_initialRoute.view]) setPendingRoute(null);
   } else if (_initialRoute && _initialRoute.view !== "list") {
-    _pendingRoute = _initialRoute; // 未登入／未選表：先記住深連結目標，網址回 root，完成後停在該頁
-    state.view = token() ? "settings" : "login";
-    if (token()) state.needsPick = true;
-  } else {
-    state.view = _hasCache ? "list" : (token() && !sheetId() ? "settings" : "login");
+    setPendingRoute(_initialRoute); // 未登入／未選表：先記住深連結目標，網址回 root，完成後停在該頁
+    state.view = _bootBlocked;
     if (state.view === "settings") state.needsPick = true;
+  } else {
+    var _restoredPending = restorePendingRoute(); // root 重載（SW 更新等）：還原先前被擋的深連結目標
+    if (_restoredPending && guardView(_restoredPending.view)) {
+      _pendingRoute = _restoredPending;
+      state.view = guardView(_restoredPending.view);
+      if (state.view === "settings") state.needsPick = true;
+    } else {
+      if (_restoredPending) setPendingRoute(null);
+      state.view = _hasCache ? "list" : (token() && !sheetId() ? "settings" : "login");
+      if (state.view === "settings") state.needsPick = true;
+    }
   }
   _routeReady = true;
   if (!location.hash || _pendingRoute || location.hash === "#/login") {
