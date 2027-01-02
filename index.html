@@ -7971,9 +7971,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       // 未登入公開頁入口（Yeh 2027-01-02 裁決 A 方案）：介紹頁最底部低調文字連結列
       var foot = $('<div style="margin:36px 0 8px;text-align:center;font-size:13px;color:var(--muted)"></div>');
       [["協助", function(){ openHelp(""); }],
-       ["關於", function(){ state.view = "about"; state.error = ""; render(); window.scrollTo(0,0); }],
-       ["設定", function(){ state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); }],
-       ["隱私權政策", function(){ window.open("privacy.html", "_blank", "noopener"); }]].forEach(function(it, i){
+       ["隱私權政策", function(){ location.href = "privacy.html"; }]].forEach(function(it, i){
         if (i) foot.appendChild(document.createTextNode("・"));
         var lk = $('<button style="background:none;border:0;padding:6px 4px;font-size:13px;color:var(--muted);cursor:pointer"></button>');
         lk.textContent = it[0];
@@ -8307,7 +8305,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v462</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v463</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -9079,7 +9077,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     [["食譜列表","list"],["訊息中心","inbox"],["隨機推薦","random"],["菜單","menu"],["已存菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私權政策","privacy"]].forEach(function(it){
       var b = $('<button class="drawer-item"></button>');
       b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : it[1]==="inbox" && inboxUnreadCount() ? "<span class='drawer-count'>" + (inboxUnreadCount() > 99 ? "99+" : inboxUnreadCount()) + "</span>" : "");
-      b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { window.open("privacy.html", "_blank", "noopener"); return; } if (DATA_VIEWS[it[1]]) setPendingRoute(null); if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
+      b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { location.href = "privacy.html"; return; } if (DATA_VIEWS[it[1]]) setPendingRoute(null); if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
       panel.appendChild(b);
     });
     ov.appendChild(panel);

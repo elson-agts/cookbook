@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>我的食譜 — 隱私權政策</title>
-<style>body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;max-width:680px;margin:0 auto;padding:24px 18px;line-height:1.7;color:#2b2118;background:#fffaf3}h1{font-size:24px}h2{font-size:17px;margin-top:26px}</style>
+<style>.back{display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:6px 0;font-size:15px;color:#2b2118;cursor:pointer}body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;max-width:680px;margin:0 auto;padding:24px 18px;line-height:1.7;color:#2b2118;background:#fffaf3}h1{font-size:24px}h2{font-size:17px;margin-top:26px}</style>
 </head>
 <body>
+<button class="back" onclick="if(history.length>1){history.back()}else{location.href='./'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>返回</button>
 <h1>我的食譜 — 隱私權政策</h1>
 <p>「我的食譜」是一個個人食譜蒐集工具，食譜資料儲存在使用者自己的 Google Sheets 中。</p>
 <h2>我們存取什麼資料</h2>
-<p>本應用使用 Google 的 <code>drive.file</code> 權限，只能存取使用者透過 Google 檔案選擇器（Picker）親自選給本應用的特定檔案；另使用 <code>userinfo.email</code> 與 <code>userinfo.profile</code> 取得登入帳號的 email、名字與帳號圖，用來區分料理標記與留言是誰寫的、並在點反應藥丸時列出點反應的人與標示留言作者，寫入使用者選的 Sheet 的 marks 與 comments 分頁（同一份 Sheet 的人看得到）。本應用讀取該試算表中的食譜內容（標題、食材、做法、備註與來源連結）；封存、菜單、已存菜單、標記與留言同步時，會寫入使用者選的同一張 Sheet（archived 欄位與 menu、menu_history、marks、comments 分頁，需該 Sheet 的編輯權限），登入權杖（token）會保存在此裝置約一小時以維持登入狀態；Google 端撤銷授權不會遠端刪除已存的本機快照。用於在使用者裝置上顯示，並可能存成本機離線快照（登出或清除快取時移除）。編輯者頭像若為遠端網址，載入時會連到該圖片來源。</p>
+<p>本應用使用 Google 的 <code>drive.file</code> 權限，只能存取使用者透過 Google 檔案選擇器（Picker）親自選給本應用的特定檔案；另使用 <code>userinfo.email</code> 與 <code>userinfo.profile</code> 取得登入帳號的 email、名字與帳號圖，用來區分料理標記與留言是誰寫的、並在點反應藥丸時列出點反應的人與標示留言作者，名字與帳號圖會同步寫入使用者選的 Sheet 的 contributors 分頁，標記與留言寫入 marks 與 comments 分頁（同一份 Sheet 的人看得到；contributors 不儲存明文 email）。本應用讀取該試算表中的食譜內容（標題、食材、做法、備註與來源連結）；封存、菜單、已存菜單、標記與留言同步時，會寫入使用者選的同一張 Sheet（archived 欄位與 menu、menu_history、marks、comments 分頁，需該 Sheet 的編輯權限），登入權杖（token）會保存在此裝置約一小時以維持登入狀態；Google 端撤銷授權不會遠端刪除已存的本機快照。用於在使用者裝置上顯示，並可能存成本機離線快照；本機另存有待同步變更、訊息中心、採買清單勾選與未讀狀態，登出或清除快取時一併移除。編輯者頭像若為遠端網址，載入時會連到該圖片來源。</p>
 <h2>資料如何處理</h2>
 <p>本應用沒有自己的伺服器。食譜資料直接從 Google Sheets 傳送到使用者的瀏覽器，並快取在使用者的裝置上供離線查看。我們不蒐集、不儲存、不分享使用者的個人資料或食譜內容給任何第三方。</p>
 <h2>撤銷存取</h2>
 <p>使用者可隨時在 Google 帳號的「第三方存取權」設定中撤銷本應用的存取權，撤銷後本應用將無法再讀寫任何檔案。</p>
 <h2>聯絡方式</h2>
-<p>如有隱私相關問題，請透過應用程式同意畫面上顯示的支援信箱與我們聯絡。</p>
-<p>最後更新：2026 年 12 月 23 日</p>
+<p>如有隱私相關問題，請透過分享這個網站給你的人，或 Google 登入同意畫面上顯示的支援信箱與我們聯絡。</p>
+<p>最後更新：2027 年 1 月 2 日</p>
+<button class="back" onclick="if(history.length>1){history.back()}else{location.href='./'}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>返回</button>
 </body>
 </html>
