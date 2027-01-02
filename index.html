@@ -8294,7 +8294,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v460</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v461</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -9066,18 +9066,18 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     [["食譜列表","list"],["訊息中心","inbox"],["隨機推薦","random"],["菜單","menu"],["已存菜單","history"],["封存","archived"],["關於","about"],["設定","settings"],["協助","help"],["隱私權政策","privacy"]].forEach(function(it){
       var b = $('<button class="drawer-item"></button>');
       b.innerHTML = drawerIcons[it[1]] + "<span>" + it[0] + "</span>" + (it[1]==="menu" && n ? "<span class='drawer-count'>" + n + "</span>" : it[1]==="inbox" && inboxUnreadCount() ? "<span class='drawer-count'>" + (inboxUnreadCount() > 99 ? "99+" : inboxUnreadCount()) + "</span>" : "");
-      b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { window.open("privacy.html", "_blank", "noopener"); return; } if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
+      b.addEventListener("click", function(){ ov.remove(); if (it[1] === "privacy") { window.open("privacy.html", "_blank", "noopener"); return; } if (DATA_VIEWS[it[1]]) setPendingRoute(null); if (it[1] === "random") { openRandom(); return; } if (it[1] === "help") { openHelp(""); return; } state.view = it[1]; state.error=""; render(); window.scrollTo(0,0); });
       panel.appendChild(b);
     });
     ov.appendChild(panel);
     ov.addEventListener("click", function(e){ if (e.target === ov) ov.remove(); });
     document.body.appendChild(ov);
   });
-  function goHome(){ state.view = "list"; state.error = ""; render(); window.scrollTo(0,0); }
+  function goHome(){ setPendingRoute(null); state.view = "list"; state.error = ""; render(); window.scrollTo(0,0); }
   document.getElementById("app-title").addEventListener("click", goHome);
   document.getElementById("app-title").addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goHome(); } });
-  document.getElementById("btn-inbox").addEventListener("click", function(){ if (state.view === "inbox") goBack(); else openInbox(); });
-  document.getElementById("btn-cart").addEventListener("click", function(){ state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
+  document.getElementById("btn-inbox").addEventListener("click", function(){ if (state.view === "inbox") goBack(); else { setPendingRoute(null); openInbox(); } });
+  document.getElementById("btn-cart").addEventListener("click", function(){ setPendingRoute(null); state.view = state.view === "menu" ? "list" : "menu"; render(); window.scrollTo(0,0); });
   document.getElementById("btn-settings").addEventListener("click", function(){
     if (!token() && !state.recipes.length) { state.view = "login"; state.error = ""; render(); window.scrollTo(0,0); return; }
     state.view = state.view === "settings" ? "list" : "settings";
