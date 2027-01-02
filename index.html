@@ -8294,7 +8294,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v459</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v460</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -9154,28 +9154,27 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
   var _hasCache = _bootCacheOwner ? loadCache(_bootCacheOwner) : false; // token 指紋與本機已驗證 session 相符才顯示快取；新 token 未驗證不猜 owner
   var _initialRoute = parseRoute(location.hash);
   var _bootBlocked = _initialRoute ? guardView(_initialRoute.view) : null; // boot 與 hashchange 共用同一守衛
+  var _restoredPending = restorePendingRoute(); // 先讀待恢復目標：等待頁（root/settings/help）重載都要還原
   if (_initialRoute && !_bootBlocked) {
     applyRoute(_initialRoute); // 重新整理／分享連結：停在指定頁（help/about/settings 不擋）
-    if (DATA_VIEWS[_initialRoute.view]) setPendingRoute(null);
+    if (DATA_VIEWS[_initialRoute.view] && _initialRoute.view !== "list") setPendingRoute(null); // 明確改去其他資料頁：舊目標作廢
+    else if (_restoredPending) _pendingRoute = _restoredPending; // 等待頁重載或剛具讀取條件：保留至同步成功後前往
   } else if (_initialRoute && _initialRoute.view !== "list") {
     setPendingRoute(_initialRoute); // 未登入／未選表：先記住深連結目標，網址回 root，完成後停在該頁
     state.view = _bootBlocked;
     if (state.view === "settings") state.needsPick = true;
+  } else if (_restoredPending && guardView(_restoredPending.view)) {
+    _pendingRoute = _restoredPending; // root 重載（SW 更新等）：還原先前被擋的深連結目標
+    state.view = guardView(_restoredPending.view);
+    if (state.view === "settings") state.needsPick = true;
   } else {
-    var _restoredPending = restorePendingRoute(); // root 重載（SW 更新等）：還原先前被擋的深連結目標
-    if (_restoredPending && guardView(_restoredPending.view)) {
-      _pendingRoute = _restoredPending;
-      state.view = guardView(_restoredPending.view);
-      if (state.view === "settings") state.needsPick = true;
-    } else {
-      if (_restoredPending) setPendingRoute(null);
-      state.view = _hasCache ? "list" : (token() && !sheetId() ? "settings" : "login");
-      if (state.view === "settings") state.needsPick = true;
-    }
+    if (_restoredPending) _pendingRoute = _restoredPending; // 已具讀取條件：同步成功後消費前往
+    state.view = _hasCache ? "list" : (token() && !sheetId() ? "settings" : "login");
+    if (state.view === "settings") state.needsPick = true;
   }
   _routeReady = true;
-  if (!location.hash || _pendingRoute || location.hash === "#/login") {
-    var _bootRoute = _pendingRoute ? (state.view === "settings" ? "#/settings" : "#/") : routeForState();
+  if (!location.hash || (_pendingRoute && (state.view === "login" || state.view === "settings")) || location.hash === "#/login") {
+    var _bootRoute = (_pendingRoute && (state.view === "login" || state.view === "settings")) ? (state.view === "settings" ? "#/settings" : "#/") : routeForState();
     try { history.replaceState({ route:_bootRoute, scrollY:0, depth:0 }, "", _bootRoute); } catch(e){}
   }
   else saveRouteScroll();
