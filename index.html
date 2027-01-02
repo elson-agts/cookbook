@@ -8305,7 +8305,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v464</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v465</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8340,7 +8340,6 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示");
         }
-        devBtn("複製篩選 gap 診斷（" + _fp.gapRing.length + " 筆・目標 8px）", function(){
           var text = fpGapDiagText();
           function done(){ toast("已複製 gap 診斷（" + _fp.gapRing.length + " 筆）"); }
           function fallback(){
@@ -8353,7 +8352,6 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
           if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
           else fallback();
         });
-        devBtn("清除篩選 gap 診斷", function(){ _fp.gapRing = []; _fp.gapSeq = 0; render(); toast("已清除 gap 診斷"); });
         devBtn("模擬同步失敗 401（通知條・延展並同步按鈕）", function(){ devSyncNotice("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
         devBtn("模擬同步失敗 403（常駐列提示・選擇 Sheet）", function(){ devSyncNotice("CB-SYNC-403", "（模擬）Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。"); });
         devBtn("模擬同步失敗 404（通知條・去設定重新選擇）", function(){ devSyncNotice("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); });
@@ -8361,12 +8359,6 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
         devBtn("模擬同步失敗 NET（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-NET", "（模擬）網路請求失敗。"); });
         devBtn("模擬同步失敗 500（通知條・稍後重試）", function(){ devSyncNotice("CB-SYNC-500", "（模擬）Sheets API 回 HTTP 500。"); });
         devBtn("模擬同步失敗 DATA-001（通知條・格式有問題）", function(){ devSyncNotice("CB-DATA-001", "（模擬）Sheets API 回 400：讀不到約定的分頁（recipes／editors／menu／menu_history／marks），或分頁名稱、表頭與約定格式不同。"); });
-        devBtn("模擬換表驗證失敗（格式不對・沒有切換）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.pickFail = "這張表格式不對，沒有切換"; state.pickFailCode = "CB-DATA-001"; state.pickFailDetail = "（模擬）新選的 Sheet recipes 第一列表頭與約定格式不同。"; render(); window.scrollTo(0,0); });
-        devBtn("模擬登入元件載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google 登入元件（GIS）載入失敗。", "登入元件載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
-        devBtn("模擬檔案選擇器載入失敗（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-SYNC-NET", "（模擬）Google Picker 元件載入失敗。", "檔案選擇器載入失敗，請檢查網路"); render(); window.scrollTo(0,0); });
-        devBtn("模擬網站設定未完成（具體短句通知）", function(){ devReset(); state.view = "list"; setIssue("CB-CONFIG-001", "（模擬）config.js 設定不完整。", "網站設定未完成，請聯絡分享給你的人"); render(); window.scrollTo(0,0); });
-        devBtn("模擬離線快取（常駐通知）", function(){ devReset(); state.view = "list"; state.fromCache = true; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示"); });
-        devBtn("模擬延展失敗（自動消失通知）", function(){ toast("延展失敗，仍是離線狀態，請稍後重試"); });
         devBtn("模擬設定頁情境：未授權（無快取）", function(){
           devReset();
           state.devSaved = { recipes: state.recipes, editors: state.editors, fromCache: state.fromCache };
@@ -8392,10 +8384,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐通知不會顯示");
         });
-        devBtn("模擬資料提醒（可關閉通知）", function(){ devReset(); state.view = "list"; state.noticeCode = "CB-DATA-001"; state.noticeDetail = "（模擬）recipes 第一列表頭與約定格式不同。"; state.notices = [{ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:state.noticeDetail }]; render(); window.scrollTo(0,0); });
         devBtn("模擬寫入失敗（可關閉通知＋協助）", function(){ devReset(); state.view = "list"; state.writeFailed = true; setIssue("CB-WRITE-001", "（模擬）菜單寫入未確認，部分變更可能已寫入 Sheet；本機菜單待同步，下次同步會重讀確認。"); render(); window.scrollTo(0,0); });
-        devBtn("模擬通知堆疊（常駐＋兩條可關閉＋自動消失）", function(){ devReset(); state.view = "list"; state.fromCache = true; state.syncFailed = true; setIssue("CB-SYNC-404", "（模擬）同步失敗可關閉通知，與離線快取常駐並存。"); state.notices = [{ code:"CB-DATA-001", short:"食譜表格式有問題，顯示可能不正確", detail:"（模擬）" }]; state.noticeCode = "CB-DATA-001"; render(); window.scrollTo(0,0); if (!state.recipes.length) toast("目前沒有食譜，離線快取常駐不會顯示"); else toast("已加入菜單（自動消失，不列入上限）"); });
-        devBtn("模擬長文案通知（可點文字編輯，非真實訊息）", function(){ devReset(); state.view = "list"; state.devEditableNotify = true; state.devLongText = "這是一則故意寫得很長的模擬通知，用來確認小螢幕上換成兩到三行時版面仍然成立，請忽略內容"; setIssue("CB-DATA-002", "（模擬）故意長文案，點通知文字可直接編輯刪減，驗證版面變化，不是真實訊息。"); render(); window.scrollTo(0,0); });
         devBtn("模擬多人反應（前 3 道料理・只改本機畫面、不寫 Sheet）", function(){
           devReset();
           var pool = state.recipes.filter(function(r){ return !r.archived; }).slice(0, 3);
