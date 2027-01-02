@@ -690,7 +690,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       case "settings": return "#/settings";
       case "about": return "#/about";
       case "help": return "#/help" + (state.helpCode ? "?code=" + encodeURIComponent(state.helpCode) : "");
-      case "login": return "#/login";
+      case "login": return "#/"; // 未登入網址保持 root，不出現 #/login（小問題第1項）
       default: return "#/";
     }
   }
@@ -727,6 +727,17 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     if (r.view === "random") { state.randomId = r.randomId || ""; state.randomTag = r.randomTag || ""; }
     if (r.view === "help") state.helpCode = r.helpCode || "";
   }
+  /* 路由守衛（小問題第1項，Yeh 2027-01-02 採用建議包）：
+     能不能進資料頁看裝置現在能不能使用資料，不只看有沒有登入。
+     有快取（token 過期離線）或已登入且已選 Sheet → 可進；
+     已登入未選 Sheet → 設定頁「還差一步」；未登入無快取 → root 登入頁。
+     help/about/settings 不擋。被擋的深連結存 _pendingRoute，登入選表後前往。 */
+  var DATA_VIEWS = { list:1, detail:1, comments:1, menu:1, history:1, archived:1, random:1, inbox:1 };
+  function canAccessData(){ return state.recipes.length > 0 || (!!token() && !!sheetId()); }
+  function guardView(view){
+    if (!DATA_VIEWS[view] || canAccessData()) return null;
+    return token() ? "settings" : "login";
+  }
   function routeTitle(){
     var labels = { menu:"菜單", history:"已存菜單", archived:"封存", random:"隨機推薦", inbox:"訊息中心", settings:"設定", about:"關於", help:"協助", login:"登入" };
     if (state.view === "detail" || (state.view === "comments" && state.commentTargetType === "recipe")) {
@@ -752,7 +763,13 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
   function syncRoute(){
     document.title = routeTitle();
     if (!_routeReady || _applyingRoute) return;
-    if (_pendingRoute) return; // 深連結等登入／選表／同步完成：網址保留目標頁，不被中途頁面蓋掉 // 深連結等登入／選表：網址保留目標頁，不被登入頁蓋掉
+    if (_pendingRoute) {
+      // 深連結等登入／選表完成：目標先記住，網址暫時回到 root（或設定頁），
+      // 不露出 #/login，也不讓返回鍵回到被擋的頁面；完成後 applyRoute 再前往目標。
+      var waitRoute = state.view === "settings" ? "#/settings" : "#/";
+      if (location.hash !== waitRoute) { try { history.replaceState(routeHistoryState(waitRoute, 0), "", waitRoute); } catch(e){} }
+      return;
+    }
     var r = routeForState();
     if (state.view === "detail" && state.currentLocalKey && r === location.hash &&
         (!history.state || history.state.currentLocalKey !== state.currentLocalKey)) {
@@ -790,6 +807,18 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     var forward = newDepth > _routeDepth;
     _routeDepth = newDepth;
     _pendingRoute = null;
+    var blocked = r ? guardView(r.view) : null;
+    if (blocked) {
+      if (r.view !== "list") _pendingRoute = r; // 深連結記住目標，登入選表後前往
+      state.view = blocked; state.error = "";
+      if (blocked === "settings") state.needsPick = true;
+      _applyingRoute = true; _navBack = true;
+      render();
+      _applyingRoute = false;
+      syncRoute(); // 網址取代回 root／設定頁，返回不回被擋頁
+      window.scrollTo(0,0);
+      return;
+    }
     _applyingRoute = true; _navBack = true; // 瀏覽器上下頁：不另外堆 _navStack
     applyRoute(r);
     if (r && r.view === "detail" && typeof st.currentLocalKey === "string") state.currentLocalKey = st.currentLocalKey;
@@ -797,7 +826,8 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     if (r && r.view === "comments" && forward) state._commentsEnter = true;
     render();
     _applyingRoute = false;
-    if (r && r.view === "random") syncRoute(); // 舊版帶參數網址正規化為 #/random
+    if (!r || r.view === "login") _routeReplaceNext = true; // #/login 與不認得的 hash 正規化回 root，不堆歷史
+    syncRoute();
     var y = typeof st.scrollY === "number" ? st.scrollY : 0;
     requestAnimationFrame(function(){ window.scrollTo(0, y); });
     if (r && r.view === "help" && r.helpCode) focusHelpSection(r.helpCode);
@@ -7793,6 +7823,11 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
     if (window.scrollY !== y) window.scrollTo(0, y);
   }
   function render(){
+    var _blocked = guardView(state.view);
+    if (_blocked) {
+      state.view = _blocked; state.error = "";
+      if (_blocked === "settings") state.needsPick = true;
+    }
     var keepListY=(_lastNav&&_lastNav.view==="list"&&state.view==="list")?window.scrollY:null;
     trackNav();
     syncRoute(); // 頁面切換同步 hash 網址（上下頁／重新整理／分享指定頁）
@@ -8240,7 +8275,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v457</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v458</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -9102,13 +9137,18 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
   if (_initialRoute && (_hasCache || (token() && sheetId()) || _initialRoute.view === "login" || _initialRoute.view === "help" || _initialRoute.view === "about")) {
     applyRoute(_initialRoute); // 重新整理／分享連結：停在指定頁（資料未到時詳細／留言頁先顯示載入中）
   } else if (_initialRoute && _initialRoute.view !== "list") {
-    _pendingRoute = _initialRoute; // 未登入／未選表：先登入選表，網址保留目標頁，完成後停在該頁
-    state.view = "login";
+    _pendingRoute = _initialRoute; // 未登入／未選表：先記住深連結目標，網址回 root，完成後停在該頁
+    state.view = token() ? "settings" : "login";
+    if (token()) state.needsPick = true;
   } else {
-    state.view = _hasCache ? "list" : "login";
+    state.view = _hasCache ? "list" : (token() && !sheetId() ? "settings" : "login");
+    if (state.view === "settings") state.needsPick = true;
   }
   _routeReady = true;
-  if (!location.hash) { try { history.replaceState({ route:routeForState(), scrollY:0, depth:0 }, "", routeForState()); } catch(e){} }
+  if (!location.hash || _pendingRoute || location.hash === "#/login") {
+    var _bootRoute = _pendingRoute ? (state.view === "settings" ? "#/settings" : "#/") : routeForState();
+    try { history.replaceState({ route:_bootRoute, scrollY:0, depth:0 }, "", _bootRoute); } catch(e){}
+  }
   else saveRouteScroll();
   render();
   window.scrollTo(0,0);
