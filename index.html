@@ -7968,6 +7968,19 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       });
       pathBox.appendChild(cpBtn);
       box.appendChild(pathBox);
+      // 未登入公開頁入口（Yeh 2027-01-02 裁決 A 方案）：介紹頁最底部低調文字連結列
+      var foot = $('<div style="margin:36px 0 8px;text-align:center;font-size:13px;color:var(--muted)"></div>');
+      [["協助", function(){ openHelp(""); }],
+       ["關於", function(){ state.view = "about"; state.error = ""; render(); window.scrollTo(0,0); }],
+       ["設定", function(){ state.view = "settings"; state.error = ""; render(); window.scrollTo(0,0); }],
+       ["隱私權政策", function(){ window.open("privacy.html", "_blank", "noopener"); }]].forEach(function(it, i){
+        if (i) foot.appendChild(document.createTextNode("・"));
+        var lk = $('<button style="background:none;border:0;padding:6px 4px;font-size:13px;color:var(--muted);cursor:pointer"></button>');
+        lk.textContent = it[0];
+        lk.addEventListener("click", it[1]);
+        foot.appendChild(lk);
+      });
+      box.appendChild(foot);
       app.appendChild(box);
       return;
     }
@@ -8294,7 +8307,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v461</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v462</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
