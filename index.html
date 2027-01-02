@@ -7971,7 +7971,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       // 未登入公開頁入口（Yeh 2027-01-02 裁決 A 方案）：介紹頁最底部低調文字連結列
       var foot = $('<div style="margin:36px 0 8px;text-align:center;font-size:13px;color:var(--muted)"></div>');
       [["協助", function(){ openHelp(""); }],
-       ["隱私權政策", function(){ location.href = "privacy.html"; }]].forEach(function(it, i){
+       ["隱私權政策與條款", function(){ location.href = "privacy.html"; }]].forEach(function(it, i){
         if (i) foot.appendChild(document.createTextNode("・"));
         var lk = $('<button style="background:none;border:0;padding:6px 4px;font-size:13px;color:var(--muted);cursor:pointer"></button>');
         lk.textContent = it[0];
@@ -8305,7 +8305,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v463</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v464</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
