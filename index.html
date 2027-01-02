@@ -8305,7 +8305,7 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
       actions.appendChild(back);
       wrap.appendChild(actions);
       // 隱藏開發者介面：連點版本號 5 次開啟；模擬只改本機畫面狀態，不動 token / Sheet / 快取資料。
-      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v465</button>');
+      var verBtn = $('<button type="button" style="display:block;margin:28px auto 0;background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;padding:8px 16px">版本 v466</button>');
       verBtn.addEventListener("click", function(){
         if (state.devUnlocked) return;
         state.devTaps++;
@@ -8340,18 +8340,6 @@ document.addEventListener("touchmove",function(e){if(e.touches&&e.touches.length
           render(); window.scrollTo(0,0);
           if (!state.recipes.length) toast("目前沒有食譜，常駐通知不會顯示");
         }
-          var text = fpGapDiagText();
-          function done(){ toast("已複製 gap 診斷（" + _fp.gapRing.length + " 筆）"); }
-          function fallback(){
-            var ta = document.createElement("textarea");
-            ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-            document.body.appendChild(ta); ta.select();
-            try { document.execCommand("copy"); done(); } catch(e){ toast("複製失敗"); }
-            ta.remove();
-          }
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
-          else fallback();
-        });
         devBtn("模擬同步失敗 401（通知條・延展並同步按鈕）", function(){ devSyncNotice("CB-SYNC-401", "（模擬）Sheets API 回 401：登入憑證到期、被撤銷或提早失效。"); });
         devBtn("模擬同步失敗 403（常駐列提示・選擇 Sheet）", function(){ devSyncNotice("CB-SYNC-403", "（模擬）Sheets API 回 403：這個網站還沒有被授權讀取這張 Sheet，或分享權限已被收回。"); });
         devBtn("模擬同步失敗 404（通知條・去設定重新選擇）", function(){ devSyncNotice("CB-SYNC-404", "（模擬）Sheets API 回 404：Sheet 不存在、連結 ID 錯誤，或登入帳號沒有權限。"); });
